@@ -7,6 +7,7 @@
 colecovision 8192 45bedc4cbdeac66c7df59e9e599195c778d86a92 colecovision.rom
 intellivision-exec 8192 5a65b922b562cb1f57dab51b73151283f0e20c7a exec.bin
 intellivision-grom 2048 f9608bb4ad1cfe3640d02844c7ad8e0bcd974917 grom.bin
+famicom-disk 8192 57fe1bdee955bb48d357e463ccbf129496930b62 disksys.rom
 sega-cd 131072 f4f315adcef9b8feb0364c21ab7f0eaf5457f3ed bios_CD_U.bin
 sega-cd 131072 f891e0ea651e2232af0c5c4cb46a0cae2ee8f356 bios_CD_E.bin
 sega-cd 131072 4846f448160059a7da0215a5df12ca160f26dd69 bios_CD_J.bin

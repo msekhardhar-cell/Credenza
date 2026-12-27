@@ -291,7 +291,7 @@ impl System {
                 (Select, "Swap controllers"),
             ],
             System::Vectrex => &[(East, "1"), (South, "2"), (North, "3"), (West, "4")],
-            System::Nes | System::GameBoy => &[
+            System::Nes | System::FamicomDisk | System::GameBoy => &[
                 (East, "A"),
                 (South, "B"),
                 (North, "Turbo A"),

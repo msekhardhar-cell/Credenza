@@ -293,7 +293,7 @@ impl Drawing {
             System::ColecoVision => &other::COLECOVISION,
             System::Intellivision => &other::INTELLIVISION,
             System::Vectrex => &other::VECTREX,
-            System::Nes => &nintendo::NES,
+            System::Nes | System::FamicomDisk => &nintendo::NES,
             System::Snes => &nintendo::SNES,
             System::Nintendo64 => &nintendo::N64,
             System::GameCube => &nintendo::GAMECUBE,

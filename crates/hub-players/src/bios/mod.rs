@@ -182,6 +182,7 @@ pub(crate) const OF_CORES: &[Console] = &[
         System::Intellivision,
         &[part("intellivision-exec"), part("intellivision-grom")],
     ),
+    needed(System::FamicomDisk, &[part("famicom-disk")]),
     needed(System::SegaCd, &[part("sega-cd")]),
     needed(System::Saturn, &[part("saturn")]),
     better(needed(System::Dreamcast, &[part("dreamcast")])),

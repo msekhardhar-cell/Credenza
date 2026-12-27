@@ -29,8 +29,10 @@ pub enum System {
     Intellivision,
     /// Vectrex.
     Vectrex,
-    /// Nintendo Entertainment System / Famicom, and its Disk System.
+    /// Nintendo Entertainment System / Famicom.
     Nes,
+    /// Nintendo Famicom Disk System, which needs a BIOS.
+    FamicomDisk,
     /// Super Nintendo Entertainment System / Super Famicom.
     Snes,
     /// Nintendo 64.
@@ -110,7 +112,7 @@ struct Profile {
 
 impl System {
     /// Every system.
-    pub const ALL: [System; 38] = [
+    pub const ALL: [System; 39] = [
         System::Atari2600,
         System::Atari5200,
         System::Atari7800,
@@ -120,6 +122,7 @@ impl System {
         System::Intellivision,
         System::Vectrex,
         System::Nes,
+        System::FamicomDisk,
         System::Snes,
         System::Nintendo64,
         System::GameCube,
@@ -229,12 +232,18 @@ impl System {
             },
             System::Nes => Profile {
                 label: "NES",
-                databases: &[
-                    "Nintendo - Nintendo Entertainment System",
-                    "Nintendo - Family Computer Disk System",
-                ],
-                folders: &["famicom", "fc", "fds"],
-                own: &["nes", "unf", "unif", "fds"],
+                databases: &["Nintendo - Nintendo Entertainment System"],
+                folders: &["famicom", "fc"],
+                own: &["nes", "unf", "unif"],
+                shared: &[],
+                archives: true,
+                core: Some("fceumm"),
+            },
+            System::FamicomDisk => Profile {
+                label: "Famicom Disk System",
+                databases: &["Nintendo - Family Computer Disk System"],
+                folders: &["fds"],
+                own: &["fds"],
                 shared: &[],
                 archives: true,
                 core: Some("fceumm"),
@@ -703,6 +712,7 @@ mod tests {
             ("sega32x", System::Sega32x),
             ("sg-1000", System::Sg1000),
             ("xbox360", System::Xbox360),
+            ("fds", System::FamicomDisk),
         ] {
             assert_eq!(System::from_name(name), Some(system), "{name}");
         }
@@ -742,6 +752,8 @@ mod tests {
     #[test]
     fn ambiguous_extensions_need_a_folder() {
         assert_eq!(System::from_extension("SFC"), Some(System::Snes));
+        assert_eq!(System::from_extension("fds"), Some(System::FamicomDisk));
+        assert!(!System::Nes.accepts("fds"));
         for shared in ["zip", "bin", "md", "iso", "chd", "rvz", "txt"] {
             assert_eq!(System::from_extension(shared), None, "{shared}");
         }

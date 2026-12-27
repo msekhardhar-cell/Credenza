@@ -52,6 +52,7 @@ BIOS files, in `games/bios/`, for whoever puts them there by hand (ADR-0048):
 |---|---|
 | ColecoVision | `colecovision.rom` |
 | Intellivision | `exec.bin` and `grom.bin` |
+| Famicom Disk System | `disksys.rom` |
 | Sega CD | `bios_CD_U.bin`, `bios_CD_E.bin` or `bios_CD_J.bin`, by region |
 | Saturn | `mpr-17933.bin`, or `sega_101.bin` for Japan |
 | PC Engine CD | `syscard3.pce` |
