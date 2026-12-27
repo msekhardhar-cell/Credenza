@@ -1,6 +1,7 @@
 //! What the user presses, as what it does here.
 //!
-//! There are few buttons on purpose: everything else is reached by moving to it.
+//! There are few buttons on purpose: everything else is reached by moving to it. The menu has one,
+//! as it does everywhere in Hub (ADR-0077).
 
 use hub_input::{NavInput, Way};
 
@@ -15,6 +16,8 @@ pub enum Press {
     Right,
     Confirm,
     Back,
+    /// Opens the menu, or closes it.
+    Menu,
     /// Plays or pauses, whatever is open.
     Toggle,
     /// One turn of the wheel, up or down.
@@ -45,6 +48,7 @@ pub fn of(nav: NavInput) -> Option<Press> {
         NavInput::Scroll(Way::Down) => Press::Turn { up: false },
         NavInput::Confirm => Press::Confirm,
         NavInput::Back => Press::Back,
+        NavInput::Menu => Press::Menu,
         // Start, which pauses everywhere.
         NavInput::Search => Press::Toggle,
         _ => return None,
@@ -60,6 +64,7 @@ pub fn named(name: &str) -> Option<Press> {
         "right" => Press::Right,
         "confirm" => Press::Confirm,
         "back" => Press::Back,
+        "menu" => Press::Menu,
         "toggle" => Press::Toggle,
         _ => return None,
     })

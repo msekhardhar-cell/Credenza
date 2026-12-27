@@ -37,10 +37,10 @@ pub const POP: &str = "Pop";
 pub const JAZZ: &str = "Jazz";
 pub const CLASSICAL: &str = "Classical";
 pub const ELECTRONIC: &str = "Electronic";
-pub const REPLAY_GAIN: &str = "Even loudness";
-pub const BY_TRACK: &str = "By track";
-pub const BY_ALBUM: &str = "By album";
-pub const GAPLESS: &str = "Without gaps";
+pub const REPLAY_GAIN: &str = "ReplayGain";
+pub const BY_TRACK: &str = "Track";
+pub const BY_ALBUM: &str = "Album";
+pub const GAPLESS: &str = "Gapless";
 pub const SLEEP: &str = "Sleep timer";
 pub const END_OF_TRACK: &str = "End of track";
 pub const ON: &str = "On";
@@ -78,6 +78,13 @@ pub fn time(time: Duration) -> String {
     }
 }
 
+/// How much is left of a track of this `length`, as over a video.
+pub fn time_left(position: Duration, length: Duration) -> String {
+    // In whole seconds, so that it changes together with the position.
+    let left = length.as_secs().saturating_sub(position.as_secs());
+    format!("-{}", time(Duration::from_secs(left)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,5 +93,20 @@ mod tests {
     fn times_have_hours_only_where_there_are_any() {
         let written = [5, 65, 3_661].map(|seconds| time(Duration::from_secs(seconds)));
         assert_eq!(written, ["0:05", "1:05", "1:01:01"]);
+    }
+
+    #[test]
+    fn what_is_left_changes_together_with_the_position() {
+        let left = |position, length| {
+            time_left(
+                Duration::from_millis(position),
+                Duration::from_millis(length),
+            )
+        };
+        assert_eq!(left(0, 156_700), "-2:36");
+        assert_eq!(left(11_999, 156_700), "-2:25");
+        assert_eq!(left(12_000, 156_700), "-2:24");
+        assert_eq!(left(60_000, 3_721_000), "-1:01:01");
+        assert_eq!(left(157_000, 156_700), "-0:00");
     }
 }

@@ -316,7 +316,8 @@ export component PlayerWindow inherits Window {
     in property <string> problem;
 
     in property <string> position;
-    in property <string> length;
+    // How much is left.
+    in property <string> left;
     in property <float> share;
 
     // Whether the cover is round, with room for what moves around it.
@@ -497,7 +498,7 @@ export component PlayerWindow inherits Window {
                 spacing: 16 * Unit.u;
 
                 Label {
-                    width: 72 * Unit.u;
+                    width: 80 * Unit.u;
                     text: root.position;
                     horizontal-alignment: right;
                 }
@@ -528,8 +529,8 @@ export component PlayerWindow inherits Window {
                     }
                 }
                 Label {
-                    width: 72 * Unit.u;
-                    text: root.length;
+                    width: 80 * Unit.u;
+                    text: root.left;
                 }
             }
             Rectangle {

@@ -104,6 +104,7 @@ impl View {
         let act = match press {
             Press::Toggle => Some(Action::Toggle),
             Press::Click(control) => self.push(control, queue, mode),
+            Press::Menu => self.push(Control::Menu, queue, mode),
             _ => match self.overlay {
                 None => return self.press_bare(press, queue, mode, shown),
                 Some(Overlay::Queue(row, part)) => self.press_queue(press, (row, part), queue),
@@ -323,6 +324,22 @@ mod tests {
         assert_eq!(only(view, &[Back, Back]), None);
         assert_eq!((view.overlay, view.focus), (None, Focus::Bar));
         assert_eq!(only(view, &[Back]), Some(Wish::Leave));
+    }
+
+    #[test]
+    fn the_menu_opens_and_closes_from_anywhere() {
+        use Press::Menu;
+        let view = &mut View::default();
+        assert_eq!(only(view, &[Menu]), None);
+        assert_eq!(view.overlay, Some(Overlay::Menu(0)));
+        assert_eq!(only(view, &[Down, Menu]), None);
+        assert_eq!((view.overlay, view.focus), (None, Focus::Bar));
+        assert_eq!(only(view, &[Press::Click(Control::Queue), Menu]), None);
+        assert_eq!(view.overlay, Some(Overlay::Menu(0)));
+        // Also while the controls cannot be seen.
+        let view = &mut View::default();
+        assert_eq!(view.press(Menu, &queue(1), &Mode::default(), false), None);
+        assert_eq!(view.overlay, Some(Overlay::Menu(0)));
     }
 
     #[test]

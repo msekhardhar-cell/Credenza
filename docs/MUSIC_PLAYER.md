@@ -18,10 +18,11 @@ time: started again, it hands what it was given to the one that is there.
 | Go to the buttons, and back to the bar | Down, Up | ↓ ↑ | |
 | Do what the button does; on the bar, play or pause | A | Enter | Click |
 | Play or pause, whatever is open | Start | Space | Click beside the buttons |
+| Open the menu, or close it | Select | M | Its button |
 | Louder, quieter | In the menu | In the menu | Wheel |
 | Close what is open; else leave | B | Esc | Right click |
 
-There are no other keys. Under the bar are the buttons for the track before, for playing and for the next track,
+There are no other keys. At the end of the bar is the time that is left. Under it are the buttons for the track before, for playing and for the next track,
 and at the right those for what moves with the music (each press goes to the next one), for the favorite (when Credenza is
 running), the queue and the menu.
 
@@ -78,7 +79,7 @@ then. They come from the first of these that is there:
 With times, as `[01:23.45]` before a line, the line that is sung is in the middle and the brightest. Without
 any, they pass by evenly for as long as the track is. A file can be in UTF-8 or UTF-16, have several times
 before one line, and an `[offset:]`. Times of single words are left out, and so are the times that MP3 files can
-have in their tags (`SYLT`). `L` hides the lyrics, and that is kept.
+have in their tags (`SYLT`). **Lyrics** in the menu hides them, and that is kept.
 
 ## Equalizer
 

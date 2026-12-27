@@ -740,7 +740,8 @@ impl App {
         let position = to.unwrap_or_else(|| playback.position());
         let length = playback.length();
         window.set_position(texts::time(position).into());
-        window.set_length(length.map(texts::time).unwrap_or_default().into());
+        let left = length.map(|length| texts::time_left(position, length));
+        window.set_left(left.unwrap_or_default().into());
         let share = length.map_or(0.0, |length| {
             position.as_secs_f32() / length.as_secs_f32().max(0.001)
         });
