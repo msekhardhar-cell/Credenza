@@ -94,6 +94,10 @@ impl Keys {
                 Key::Shift => self.shift = !self.shift,
                 Key::Done => return true,
             },
+            Press::Erase => {
+                self.text.pop();
+            }
+            Press::Done => return true,
             _ => {}
         }
         false
@@ -182,6 +186,16 @@ mod tests {
         assert_eq!((&*keys.text, &*focused(&keys)), ("Disc ", "Delete"));
         assert!(press(&mut keys, &[Right, Confirm]));
         assert!(!press(&mut Keys::new(String::new()), &[Left, Confirm]));
+    }
+
+    #[test]
+    fn deleting_and_being_done_have_buttons_too() {
+        let mut keys = Keys::new("ab".into());
+        assert!(!press(&mut keys, &[Press::Erase]));
+        assert_eq!((&*keys.text, &*focused(&keys)), ("a", "q"));
+        assert!(!press(&mut keys, &[Press::Erase, Press::Erase]));
+        assert_eq!(keys.text, "");
+        assert!(press(&mut keys, &[Press::Done]));
     }
 
     #[test]

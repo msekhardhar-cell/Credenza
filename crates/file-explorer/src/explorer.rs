@@ -289,7 +289,7 @@ impl Explorer {
                 let rows = self.menu();
                 self.over = Some(Over::Menu { rows, focused: 0 });
             }
-            Press::Menu | Press::Left | Press::Right => {}
+            Press::Menu | Press::Left | Press::Right | Press::Erase | Press::Done => {}
         }
         self.follow();
         None
@@ -376,7 +376,7 @@ impl Explorer {
             Press::PageDown | Press::Last => focused = last,
             Press::Back | Press::Menu => return None,
             Press::Pick(index) => focused = index.min(last),
-            Press::Confirm | Press::Left | Press::Right => {}
+            Press::Confirm | Press::Left | Press::Right | Press::Erase | Press::Done => {}
         }
         let row = *rows.get(focused)?;
         let ahead = press != Press::Left;

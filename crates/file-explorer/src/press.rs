@@ -17,6 +17,9 @@ pub enum Press {
     Confirm,
     Back,
     Menu,
+    /// While a name is written: to delete the last letter, and to be done.
+    Erase,
+    Done,
     /// What was clicked: a file, a row of the menu, or an answer, by its place.
     Pick(usize),
 }
@@ -32,12 +35,13 @@ pub fn of(nav: NavInput) -> Option<Press> {
         NavInput::Back => Press::Back,
         NavInput::PrevTab => Press::PageUp,
         NavInput::NextTab => Press::PageDown,
-        NavInput::Menu | NavInput::Filter => Press::Menu,
-        NavInput::PrevSection
-        | NavInput::NextSection
-        | NavInput::Favorite
-        | NavInput::Search
-        | NavInput::Pick(_) => return None,
+        NavInput::Menu => Press::Menu,
+        // As on the keyboard of Hub (ADR-0077).
+        NavInput::Favorite => Press::Erase,
+        NavInput::Search => Press::Done,
+        NavInput::PrevSection | NavInput::NextSection | NavInput::Filter | NavInput::Pick(_) => {
+            return None;
+        }
     })
 }
 
@@ -55,6 +59,21 @@ pub fn named(name: &str) -> Option<Press> {
         "confirm" => Press::Confirm,
         "back" => Press::Back,
         "menu" => Press::Menu,
+        "erase" => Press::Erase,
+        "done" => Press::Done,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buttons_mean_what_they_do_in_hub() {
+        assert_eq!(of(NavInput::Menu), Some(Press::Menu));
+        assert_eq!(of(NavInput::Filter), None);
+        assert_eq!(of(NavInput::Favorite), Some(Press::Erase));
+        assert_eq!(of(NavInput::Search), Some(Press::Done));
+    }
 }

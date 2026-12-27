@@ -30,7 +30,7 @@ to go the menu then begins with a row that puts it there. **Select** is for seve
 menu is about all that is selected, and B ends it.
 
 A name is written with the keys on the screen, or on a keyboard if no gamepad is connected. A file keeps
-its extension.
+its extension. As in Credenza, X deletes a letter and Start is the same as **Done**.
 
 ## What happens to files
 
@@ -74,7 +74,7 @@ The order of files and whether hidden ones are shown are kept in `settings.json`
 ## Trying it without a person
 
 `FILE_EXPLORER_NAV` has what to press, separated by commas: `up`, `down`, `left`, `right`, `page-up`,
-`page-down`, `first`, `last`, `confirm`, `back` and `menu`. `wait:500` waits for so many milliseconds,
+`page-down`, `first`, `last`, `confirm`, `back`, `menu`, `erase` and `done`. `wait:500` waits for so many milliseconds,
 `key:Left` presses a key, `click:X:Y` clicks, `wheel:N` turns the wheel up, and `shot:FILE` writes the
 screen to a file, as raw RGBA with its size in `FILE.dims`. `FILE_EXPLORER_SNAPSHOT` is a file for the
 screen at the end, and `FILE_EXPLORER_SIZE` the size of the window with `--windowed`, such as
