@@ -253,7 +253,7 @@ pub(super) const TEXTS: Texts = Texts {
         output: "Sound output",
         system_output: "Same as the system",
         sound_volume: "Interface sounds",
-        music_volume: "Music volume",
+        music_volume: "Background music volume",
 
         music: "Background music",
         everywhere: "Everywhere",

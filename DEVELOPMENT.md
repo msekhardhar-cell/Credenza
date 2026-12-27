@@ -241,6 +241,11 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0069 — `credenza` is also a command**, which asks the running Hub over D-Bus, or opens the database if there is none. A new
   setting needs a name in `config.rs`. Keys go in and never come out. See [`docs/COMMAND_LINE.md`](./docs/COMMAND_LINE.md).
 
+- **0077 — A button, a sign and a name mean one thing in all programs of Credenza.** Select opens the menu everywhere, over a video its
+  settings, and always when it is let go, as held it is for captures. Start searches in Hub and pauses what plays; X deletes and Start
+  is done while text is written. What a button does in Hub it does elsewhere, or nothing. The sign for playing is what pressing does,
+  and a bar ends with the time that is left. A setting is called the same in Hub and in its player.
+
 ### Devices
 
 - **0033 — `hub-input`, on SDL3 with the community database**, as `gilrs` does not know many clones. Buttons go by their place. One
@@ -288,7 +293,8 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   pictures of moments. See [`docs/VIDEO.md`](./docs/VIDEO.md).
 - **0052 — *Settings* over a video count for that playback only**; what is to stay is set in Hub.
 - **0063 — Seeking in video and music is the same**: 10 seconds a press, faster while held, and the player goes there once on release.
-  `controls.lua` and `seek.rs` have the same numbers. Few shortcuts: everything else is a button one moves to.
+  `controls.lua` and `seek.rs` have the same numbers. Few shortcuts: everything else is a button one moves to, but for the menu,
+  which Select opens (ADR-0077).
 
 ### Music ([`docs/MUSIC_PLAYER.md`](./docs/MUSIC_PLAYER.md))
 

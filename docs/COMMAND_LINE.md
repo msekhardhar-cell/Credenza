@@ -61,7 +61,7 @@ set, and the player decides.
 | `time.date` | `on`, `off`: the date in the top bar |
 | `time.date-format` | `iso`, `day-first`, `month-first` |
 | `time.zone` | `system`, or a name such as `Europe/Paris` |
-| `volume.sounds`, `volume.music` | 0 to 100 |
+| `volume.sounds`, `volume.music` | 0 to 100: sounds of the interface, and background music |
 | `output` | `system`, or the name of a device for sound |
 | `background-music.everywhere`, `.games`, `.video`, `.comics` | `default`, `off`, or a file |
 | `folders.games`, `.video`, `.music`, `.comics`, `.playlists`, `.thumbnails` | One or more folders, or `none` |
