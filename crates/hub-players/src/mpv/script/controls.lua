@@ -239,6 +239,8 @@ local function icon(name, x, y, size, color, back)
     if name == "pause" then
         part(6, 4.5, 4.2, 15, 1)
         part(13.8, 4.5, 4.2, 15, 1)
+    elseif name == "play" then
+        outline({6, 3.5, 20.5, 12, 6, 20.5})
     elseif name == "settings" then
         local teeth = {}
         for i = 0, 7 do
@@ -610,9 +612,8 @@ function draw.controls(now_placed)
         draw_bar(8, on_buttons and 14 or 22)
     end
     draw_buttons(on_buttons and button_at or 0)
-    if mp.get_property_bool("pause") then
-        icon("pause", EDGE - 4, H - 114, 48, WHITE)
-    end
+    -- What A does, as on the button of the music-player.
+    icon(mp.get_property_bool("pause") and "play" or "pause", EDGE - 4, H - 114, 48, WHITE)
 end
 
 function draw.seek(now_placed)
@@ -1206,6 +1207,38 @@ local function back()
     end
 end
 
+-- Opens the settings, or closes them with all that was opened from them. A video without any only
+-- has the controls.
+local function menu()
+    if hold then
+        return
+    end
+    if view == "list" and list.button == "settings" then
+        list.parent = nil
+        leave_list()
+        return
+    end
+    for _, button in ipairs(buttons()) do
+        if button.name == "settings" then
+            button.open()
+            return
+        end
+    end
+    if view == "controls" then
+        close()
+    else
+        open_controls()
+    end
+end
+
+-- Select does it once it is let go, as held it is for pictures and videos of the screen: mpv says
+-- that it was canceled when another button is pressed meanwhile.
+local function menu_let_go(event, canceled)
+    if (event == "up" or event == "press") and not canceled then
+        menu()
+    end
+end
+
 local pointer = nil
 
 local function to_point(name)
@@ -1243,7 +1276,8 @@ local function wheel(way)
     end
 end
 
--- What does what. Everything else is reached by moving to it. Those with `held` are told when they are held and let go.
+-- What does what. Everything else is reached by moving to it. Those with `held` are told when they are
+-- held and let go.
 local BINDINGS = {
     {keys = {"GAMEPAD_DPAD_LEFT", "GAMEPAD_LEFT_STICK_LEFT", "LEFT"}, act = sideways(-1), held = true},
     {keys = {"GAMEPAD_DPAD_RIGHT", "GAMEPAD_LEFT_STICK_RIGHT", "RIGHT"}, act = sideways(1), held = true},
@@ -1252,6 +1286,8 @@ local BINDINGS = {
     {keys = {"GAMEPAD_ACTION_DOWN", "ENTER", "KP_ENTER"}, act = confirm},
     {keys = {"GAMEPAD_ACTION_RIGHT", "ESC"}, act = back},
     {keys = {"GAMEPAD_START"}, act = toggle_pause},
+    {keys = {"GAMEPAD_BACK"}, act = menu_let_go, held = true},
+    {keys = {"m"}, act = menu},
     {keys = {"MBTN_LEFT"}, act = click},
     {keys = {"WHEEL_UP"}, act = wheel(-1), open_only = true},
     {keys = {"WHEEL_DOWN"}, act = wheel(1), open_only = true},
@@ -1262,7 +1298,7 @@ local function each_key(run)
         for _, key in ipairs(binding.keys) do
             local act = binding.act
             if binding.held then
-                act = function(happened) binding.act(happened.event) end
+                act = function(happened) binding.act(happened.event, happened.canceled) end
             end
             run(key, act, {complex = binding.held or false}, binding.open_only)
         end

@@ -17,6 +17,7 @@ is.
 | A | Enter | Pause and go on; choose what has the focus |
 | Start | Space | Pause and go on |
 | B | Esc | Close what is open; else back to Credenza |
+| Select | M | Open the settings, or close them; the controls, if the video has nothing to set. A gamepad does it when the button is let go, as [Select with X or Y](./CAPTURES.md) is for captures |
 | Left and right | the same | 10 seconds back or on. Held: go through the video with a picture of the place, faster and faster, and go on there when let go |
 | Up and down | the same | Show the controls, and move between the bar and the buttons under it |
 
@@ -36,7 +37,7 @@ While paused, the controls stay until B closes them. The next episode is announc
 Buttons that were assigned in Credenza count in mpv too. mpv reads one gamepad only. A D-pad that calls itself a stick,
 as on many clones, is a D-pad for mpv (ADR-0063). What `input.conf`
 has for a button or key wins over the script, except in what is open. All other keys do what they
-always do in mpv. Another interface for mpv, such as uosc, would be shown as well: leave it out of the
+always do in mpv; M, which mutes there, is the menu here, as in all of Credenza (ADR-0077). Another interface for mpv, such as uosc, would be shown as well: leave it out of the
 `scripts` folder.
 
 ### Settings while watching
@@ -53,8 +54,7 @@ again, are as set in Credenza (ADR-0052).
 | Subtitle delay | subtitles are on | Left and right: 0.1 seconds, up to 5 either way |
 
 Left and right go on while held, and A does the same as right. B goes back from the tracks to the
-settings. They close by themselves after 10 seconds, but not while paused. X and Y open the
-subtitles and the audio tracks at once.
+settings. They close by themselves after 10 seconds, but not while paused.
 
 ## Going on where a video was left
 
