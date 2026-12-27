@@ -53,8 +53,11 @@ pub fn of(nav: NavInput) -> Option<Press> {
         NavInput::NextTab => Press::JumpAhead,
         NavInput::PrevSection => Press::ZoomOut,
         NavInput::NextSection => Press::ZoomIn,
-        NavInput::Menu | NavInput::Filter | NavInput::Search => Press::Menu,
-        NavInput::Favorite | NavInput::Pick(_) => return None,
+        NavInput::Menu => Press::Menu,
+        // They mean something else in Hub, and nothing here (ADR-0077).
+        NavInput::Filter | NavInput::Search | NavInput::Favorite | NavInput::Pick(_) => {
+            return None;
+        }
     })
 }
 
@@ -100,6 +103,14 @@ pub fn named(name: &str) -> Option<Press> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_button_for_the_menu_opens_it() {
+        assert_eq!(of(NavInput::Menu), Some(Press::Menu));
+        for other in [NavInput::Filter, NavInput::Search, NavInput::Favorite] {
+            assert_eq!(of(other), None);
+        }
+    }
 
     #[test]
     fn a_click_depends_on_where_it_is() {

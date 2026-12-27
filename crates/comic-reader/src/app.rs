@@ -1,6 +1,6 @@
 //! The window, and what connects it to the comic, the pages and the user.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use slint::{
     VecModel,
 };
 
-use crate::book::{Book, name_of};
+use crate::book::{Book, name_of, title_of};
 use crate::menu;
 use crate::names::next_comic;
 use crate::options::Options;
@@ -42,6 +42,8 @@ struct Open {
     pages: Pages,
     /// The one after it.
     next: Option<PathBuf>,
+    /// What that is called, once somebody wants to know: it takes opening it.
+    next_title: OnceCell<String>,
     /// How far it was read when that was stored last.
     stored: Progress,
 }
@@ -460,6 +462,7 @@ impl App {
             reader,
             pages,
             next,
+            next_title: OnceCell::new(),
             stored,
         })
     }
@@ -628,12 +631,13 @@ impl App {
         };
         self.window.set_focused(focused as i32);
         if let Some(Overlay::End(_)) = overlay {
-            let next = open.next.as_deref().map(name_of);
+            let next = open.next.as_deref();
+            let next = next.map(|next| open.next_title.get_or_init(|| title_of(next)));
             self.window.set_end_heading(match next {
                 Some(_) => texts::UP_NEXT.into(),
                 None => texts::THE_END.into(),
             });
-            let title = next.as_ref().unwrap_or(&open.book.title);
+            let title = next.unwrap_or(&open.book.title);
             self.window.set_end_title(title.into());
             let answers = reader.answers().iter().map(|answer| match answer {
                 Answer::Next => texts::READ.into(),

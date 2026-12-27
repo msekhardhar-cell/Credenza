@@ -29,7 +29,9 @@ on evenly until let go, and scrolling gets faster.
 Left and Right follow the direction of reading: in a comic that is read from right to left,
 Left goes on. When a page is wider than the screen, they show the rest of it first.
 
-These are the buttons of an Xbox gamepad; what is in the same place counts on others.
+These are the buttons of an Xbox gamepad; what is in the same place counts on others. The others do nothing.
+
+At the end, the next comic is named as it calls itself in its `ComicInfo.xml`, or else by its file.
 
 ## Options
 

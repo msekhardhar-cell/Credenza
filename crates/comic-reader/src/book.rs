@@ -79,9 +79,8 @@ impl Book {
         });
         let sizes = sizes.collect();
         let right_to_left = info.is_right_to_left();
-        let title = info.title.filter(|title| !title.trim().is_empty());
         Ok(Self {
-            title: title.unwrap_or_else(|| name_of(path)),
+            title: info.title_of(path),
             right_to_left,
             path: path.into(),
             sizes,
@@ -114,7 +113,19 @@ pub fn cover(path: &Path) -> Result<(RgbImage, Region)> {
     Ok((page, Region::whole(size).half(front)))
 }
 
+/// What the comic at `path` calls itself, or else its file.
+pub fn title_of(path: &Path) -> String {
+    let info = Archive::open(path).and_then(|mut archive| Ok(archive.contents()?.1));
+    // Whoever opens it will be told what is wrong with it.
+    info.unwrap_or_default().title_of(path)
+}
+
 impl Info {
+    fn title_of(self, path: &Path) -> String {
+        let title = self.title.filter(|title| !title.trim().is_empty());
+        title.unwrap_or_else(|| name_of(path))
+    }
+
     fn is_right_to_left(&self) -> bool {
         self.manga.as_deref() == Some("YesAndRightToLeft")
     }
@@ -243,6 +254,7 @@ mod tests {
         );
         let book = Book::open(&path).unwrap();
         assert_eq!(book.title, "Tom & Jerry");
+        assert_eq!(title_of(&path), "Tom & Jerry");
         assert!(book.right_to_left);
         let sizes: Vec<_> = book.sizes.iter().map(|s| (s.width, s.height)).collect();
         assert_eq!(sizes, [(16, 24), (20, 10), (30, 40)]);
@@ -270,6 +282,8 @@ mod tests {
         assert!(Book::open(&none).is_err());
         std::fs::write(dir.path().join("no.cbz"), "text").unwrap();
         assert!(Book::open(&dir.path().join("no.cbz")).is_err());
+        assert_eq!(title_of(&dir.path().join("no.cbz")), "no");
+        assert_eq!(title_of(&path), "b 1");
         assert!(Book::open(&dir.path().join("missing.cbz")).is_err());
     }
 }
