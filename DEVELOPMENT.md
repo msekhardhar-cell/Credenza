@@ -272,7 +272,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 
 - **0041 — Hub comes with a RetroArch of its own**, in fixed versions, and writes its whole configuration for each launch. No menu
   in a game, and Hub does not talk to it: `SIGTERM` ends it and saves. OpenGL, but Vulkan without vsync for PPSSPP, whose core
-  crashes otherwise. Saves are kept by console, states by core. Leaving saves a state, and the next start goes on from it.
+  crashes otherwise, and for Nintendo 64, where GLideN64 left some games black. Saves are kept by console, states by core. Leaving saves a state, and the next start goes on from it.
   Users can add emulators with scripts, or have Hub install DuckStation, Flycast, PCSX2, PPSSPP, RPCS3 and xemu from their
   releases, checked by SHA-256. *Why no libretro frontend of our own:* 3D cores, shaders, sound without lag and rewinding would
   all have to be made again, and heavy consoles need external programs anyway. *To be built:* holding Select and Start for five
@@ -284,6 +284,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   six it installs.
 - **0067 — How 3D is drawn is set in Hub**: resolution, anti-aliasing, widescreen and wobbling. A row is only there where the
   emulator can do it. Not set is as on the console, and is written each time. Hub changes only these lines in an emulator's file.
+  Nintendo 64 is drawn by ParaLLEl-RDP, which is true to the console and only knows the resolution.
 
 ### Video
 

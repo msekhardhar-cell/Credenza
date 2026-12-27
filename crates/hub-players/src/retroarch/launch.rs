@@ -83,8 +83,9 @@ const DRAWING: &[(&str, &str)] = &[("video_driver", "glcore"), ("video_vsync", "
 const DRAWING_WITH_VULKAN: &[(&str, &str)] =
     &[("video_driver", "vulkan"), ("video_vsync", "false")];
 
-/// The cores that crash with OpenGL on Wayland, because their GLEW asks for an X server.
-const VULKAN_CORES: &[&str] = &["ppsspp"];
+/// The cores that need it: PPSSPP crashes with OpenGL on Wayland, because its GLEW asks for an X
+/// server, and what draws Nintendo 64 as it should is made for Vulkan alone.
+const VULKAN_CORES: &[&str] = &["mupen64plus_next", "ppsspp"];
 
 /// How the core with this base name can draw 3D.
 pub(super) fn graphics(core: &str) -> Graphics {
@@ -93,8 +94,7 @@ pub(super) fn graphics(core: &str) -> Graphics {
         "flycast" | "pcsx2" => (8, false, true),
         // PPSSPP has an option for smooth edges too, but crashes with it: it calls something of
         // Vulkan that RetroArch does not turn on.
-        "melondsds" | "ppsspp" => (8, false, false),
-        "mupen64plus_next" => (8, true, true),
+        "melondsds" | "mupen64plus_next" | "ppsspp" => (8, false, false),
         "pcsx_rearmed" => (2, false, false),
         _ => (1, false, false),
     };
@@ -140,23 +140,19 @@ fn options(core: &str, picture: Picture) -> Vec<(&'static str, String)> {
                 ("melonds_opengl_resolution", scale.to_string()),
             ]
         }
+        // GLideN64, which it takes by itself, draws nothing or noise in some games. This one is
+        // true to the console, and only knows these sizes.
         "mupen64plus_next" => {
-            // What it draws is then made this large, so that has to fit. There are only some.
-            let wide_size = match scale {
-                1 => "640x360",
-                2 => "960x540",
-                3 => "1280x720",
-                4 => "1920x1080",
-                5 | 6 => "2560x1440",
-                _ => "3840x2160",
+            let about = match scale {
+                1 => "1x",
+                2 | 3 => "2x",
+                4..=7 => "4x",
+                _ => "8x",
             };
-            let shape = if wide { "16:9 adjusted" } else { "4:3" };
             vec![
-                ("mupen64plus-EnableNativeResFactor", scale.to_string()),
-                ("mupen64plus-43screensize", size(320, 240)),
-                ("mupen64plus-169screensize", wide_size.into()),
-                ("mupen64plus-aspect", shape.into()),
-                ("mupen64plus-MultiSampling", samples.to_string()),
+                ("mupen64plus-rdp-plugin", "parallel".into()),
+                ("mupen64plus-rsp-plugin", "parallel".into()),
+                ("mupen64plus-parallel-rdp-upscaling", about.into()),
             ]
         }
         "pcsx2" => {
@@ -554,6 +550,17 @@ mod tests {
         let usual = options(System::PlayStationPortable, None);
         assert!(usual.starts_with("ppsspp_internal_resolution = \"480x272\"\n"));
         assert_eq!(options(System::Snes, Some(3)), "");
+        for (scale, expected) in [
+            (None, "1x"),
+            (Some(2), "2x"),
+            (Some(6), "4x"),
+            (Some(8), "8x"),
+        ] {
+            let options = options(System::Nintendo64, scale);
+            let value = |key| config::value(&options, key);
+            assert_eq!(value("mupen64plus-parallel-rdp-upscaling"), Some(expected));
+            assert_eq!(value("mupen64plus-rdp-plugin"), Some("parallel"));
+        }
     }
 
     #[test]
@@ -582,10 +589,10 @@ mod tests {
         let (shape, options) = drawn(System::Wii);
         assert_eq!(shape, "0");
         has(&options, "dolphin_widescreen_hack", "disabled");
-        let (_, options) = drawn(System::Nintendo64);
-        has(&options, "mupen64plus-aspect", "16:9 adjusted");
-        has(&options, "mupen64plus-169screensize", "3840x2160");
-        // It cannot.
+        // They cannot.
+        let (shape, options) = drawn(System::Nintendo64);
+        assert_eq!(shape, "0");
+        has(&options, "mupen64plus-parallel-rdp-upscaling", "8x");
         assert_eq!(drawn(System::Snes), ("0".into(), String::new()));
     }
 
@@ -595,6 +602,7 @@ mod tests {
         for (system, driver, waits) in [
             (System::Snes, "glcore", "true"),
             (System::PlayStationPortable, "vulkan", "false"),
+            (System::Nintendo64, "vulkan", "false"),
         ] {
             let plan = plan(system, "/a", &options).unwrap();
             let value = |key| config::value(settings(&plan), key);
