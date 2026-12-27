@@ -171,7 +171,7 @@ impl SettingsPages {
     /// What the menu showing is about, by name.
     pub(crate) fn menu(&self) -> Option<&str> {
         let bios = self.bios.as_ref().filter(|_| self.is_apart);
-        let console = bios.and_then(|bios| bios.systems.first());
+        let console = bios.and_then(|bios| bios.lacks.first());
         let capture = self.capture.as_ref();
         let subject = self.subject.as_ref();
         let fixed = self.fixed.as_ref();
@@ -179,7 +179,7 @@ impl SettingsPages {
             .map(|subject| subject.title.as_str())
             .or_else(|| fixed.map(|(title, _)| title.as_str()))
             .or_else(|| capture.map(|(title, _)| title.as_str()))
-            .or_else(|| console.map(|console| console.label()))
+            .or_else(|| console.map(|lack| lack.system.label()))
             .or_else(|| {
                 self.naming
                     .is_some()

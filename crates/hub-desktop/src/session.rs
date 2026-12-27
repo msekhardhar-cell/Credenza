@@ -10,7 +10,7 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 use hub_core::{
     Adding, BiosQuestion, BiosStage, Candidate, Capture, CollectionChange, ContentKind, Edits,
-    Flow, Group, Hidden, Hub, Installed, ItemDetails, ItemId, KeptItem, Layout, Library,
+    Flow, Group, Hidden, Hub, Installed, ItemDetails, ItemId, KeptItem, Lack, Layout, Library,
     LibraryItem, Listing, Matches, Member, Metadata, NowPlaying, Own, Preferences, Question,
     RETROARCH, Reached, SettingsRequest, System, Tab, Target,
 };
@@ -123,11 +123,11 @@ impl Session {
         self.hub.borrow().state().shows_emulator(id)
     }
 
-    /// The console of this game, if the emulator with this id lacks a BIOS file for it.
-    pub fn lacking(&self, id: &str, game: ItemId) -> Vec<System> {
-        let system = self.system_of(&Target::Item(game));
-        let system = system.and_then(|system| System::from_label(&system));
-        self.players.emulators.needs(id).lacking(system)
+    /// What this game lacks of BIOS files to be played by the emulator with this id.
+    pub fn lacking(&self, id: &str, game: ItemId) -> Vec<Lack> {
+        let hub = self.hub.borrow();
+        let game = hub.state().library().get(game).and_then(console_of);
+        self.players.emulators.needs(id).lacking(game)
     }
 
     /// Whether an external player has the screen.
@@ -372,15 +372,24 @@ impl Session {
 
     /// The consoles there are games for.
     pub fn systems(&self) -> HashSet<System> {
+        let consoles = self.consoles().into_iter();
+        consoles.map(|(system, _)| system).collect()
+    }
+
+    /// The same, each with the regions its games are from.
+    pub fn consoles(&self) -> HashSet<(System, Option<String>)> {
         let hub = self.hub.borrow();
         let items = hub.state().library().items().iter();
         let labels: HashSet<_> = items
             .filter_map(|item| match &item.details {
-                ItemDetails::Game { system, .. } => Some(system.as_str()),
+                ItemDetails::Game { system, region } => Some((system.as_str(), region.as_deref())),
                 _ => None,
             })
             .collect();
-        labels.into_iter().filter_map(System::from_label).collect()
+        let consoles = labels.into_iter().filter_map(|(label, region)| {
+            Some((System::from_label(label)?, region.map(String::from)))
+        });
+        consoles.collect()
     }
 
     /// Marks the library as being scanned and draws the first frame.
@@ -729,17 +738,14 @@ impl Session {
 
     /// What is asked before `game` is started, if a BIOS file is missing.
     fn missing_bios(&self, game: &LibraryItem, anew: bool) -> Option<BiosQuestion> {
-        let ItemDetails::Game { system, .. } = &game.details else {
-            return None;
-        };
-        let system = System::from_label(system)?;
+        let (system, region) = console_of(game)?;
         let emulator = self.known_emulator(game, system)?;
         let needs = self.players.emulators.needs(&emulator);
         needs.prefer_originals();
-        let systems = needs.lacking([system]);
-        (!systems.is_empty()).then_some(BiosQuestion {
+        let lacks = needs.lacking([(system, region)]);
+        (!lacks.is_empty()).then_some(BiosQuestion {
             emulator,
-            systems,
+            lacks,
             game: Some(game.id),
             anew,
             stage: BiosStage::Looking,
@@ -826,6 +832,16 @@ impl Session {
                 None => PlayerRequest::Start { item, plan },
             });
         }
+    }
+}
+
+/// What a game is for, and the region it is from if that is known.
+fn console_of(game: &LibraryItem) -> Option<(System, Option<&str>)> {
+    match &game.details {
+        ItemDetails::Game { system, region } => {
+            Some((System::from_label(system)?, region.as_deref()))
+        }
+        _ => None,
     }
 }
 

@@ -1,14 +1,14 @@
 use std::path::PathBuf;
 
 use super::*;
-use crate::asking::{BiosQuestion, BiosStage};
+use crate::asking::{BiosQuestion, BiosStage, Lack};
 use crate::settings::{Files, Listing};
 use crate::system::System;
 
 fn question(stage: BiosStage, game: Option<ItemId>) -> BiosQuestion {
     BiosQuestion {
         emulator: "pcsx2".into(),
-        systems: vec![System::PlayStation2],
+        lacks: vec![Lack::new(System::PlayStation2, None)],
         game,
         anew: false,
         stage,
@@ -92,13 +92,18 @@ fn the_settings_stay_open_below_the_folders() {
 #[test]
 fn consoles_are_named_together() {
     let mut app = AppState::new(library());
-    let systems = [System::Saturn, System::ThreeDo, System::SegaCd];
+    let lacks = [
+        Lack::new(System::Saturn, Some("Japan")),
+        Lack::new(System::ThreeDo, None),
+        Lack::new(System::SegaCd, None),
+    ];
     for (count, expected) in [
-        (2, "Saturn and 3DO need their BIOS."),
-        (3, "Saturn, 3DO and Sega CD need their BIOS."),
+        (1, "Saturn (Japan) needs its BIOS."),
+        (2, "Saturn (Japan) and 3DO need their BIOS."),
+        (3, "Saturn (Japan), 3DO and Sega CD need their BIOS."),
     ] {
         app.ask_for_bios(BiosQuestion {
-            systems: systems[..count].into(),
+            lacks: lacks[..count].into(),
             ..question(BiosStage::Missing, None)
         });
         assert_eq!(title(&app), expected);

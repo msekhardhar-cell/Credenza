@@ -9,7 +9,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use hub_core::System;
+use hub_core::{Lack, System};
 
 use crate::checksum;
 use crate::release::{Download, Releases};
@@ -40,6 +40,8 @@ struct Part {
     name: &'static str,
     /// The folder where the emulator takes any, if there is one.
     folder: Option<&'static str>,
+    /// Those that only do for games from some regions, by their places. Of the others, any does.
+    regions: &'static [(&'static str, &'static [&'static str])],
     /// What is in one that is not known by its checksum.
     holds: &'static [&'static [u8]],
     /// Where one is that may be passed on.
@@ -97,6 +99,7 @@ const fn part(name: &'static str) -> Part {
     Part {
         name,
         folder: None,
+        regions: &[],
         holds: &[],
         source: None,
         given: None,
@@ -175,6 +178,35 @@ pub(crate) const XBOX: Console = needed(
     ],
 );
 
+/// Where games run that were made for European televisions, as the names of files say it.
+const EUROPE: &[&str] = &[
+    "Europe",
+    "Australia",
+    "France",
+    "Germany",
+    "Italy",
+    "Spain",
+    "Sweden",
+];
+
+/// Cores take the one for the region of the disc, and none in place of it.
+const SEGA_CD: Part = Part {
+    regions: &[
+        ("bios_CD_U.bin", &["USA"]),
+        ("bios_CD_E.bin", EUROPE),
+        ("bios_CD_J.bin", &["Japan"]),
+    ],
+    ..part("sega-cd")
+};
+const SATURN: Part = Part {
+    regions: &[
+        ("mpr-17933.bin", &["USA"]),
+        ("mpr-17933.bin", EUROPE),
+        ("sega_101.bin", &["Japan"]),
+    ],
+    ..part("saturn")
+};
+
 /// What the cores need that come with Hub. Those of the other consoles do as well without.
 pub(crate) const OF_CORES: &[Console] = &[
     needed(System::ColecoVision, &[part("colecovision")]),
@@ -183,8 +215,8 @@ pub(crate) const OF_CORES: &[Console] = &[
         &[part("intellivision-exec"), part("intellivision-grom")],
     ),
     needed(System::FamicomDisk, &[part("famicom-disk")]),
-    needed(System::SegaCd, &[part("sega-cd")]),
-    needed(System::Saturn, &[part("saturn")]),
+    needed(System::SegaCd, &[SEGA_CD]),
+    needed(System::Saturn, &[SATURN]),
     better(needed(System::Dreamcast, &[part("dreamcast")])),
     needed(System::PcEngineCd, &[part("pc-engine-cd")]),
     needed(
@@ -222,6 +254,23 @@ impl Part {
                 place: words.next()?,
             })
         })
+    }
+
+    /// The places of those for games from this `region`, which can be several. There are none if
+    /// any does, or if nobody knows.
+    fn places_for(&self, region: Option<&str>) -> Vec<&'static str> {
+        let from: Vec<_> = region.into_iter().flat_map(|all| all.split(", ")).collect();
+        let is_known = |one: &&str| {
+            self.regions
+                .iter()
+                .any(|(_, regions)| regions.contains(one))
+        };
+        if !from.iter().all(is_known) {
+            return Vec::new();
+        }
+        let regions = self.regions.iter();
+        let regions = regions.filter(|(_, regions)| from.iter().any(|one| regions.contains(one)));
+        regions.map(|(place, _)| *place).collect()
     }
 
     /// The files in its folder that can be one.
@@ -307,16 +356,29 @@ impl Needs {
         self
     }
 
-    /// Those of `systems` whose games do not start, as something is not there.
-    pub fn lacking(&self, systems: impl IntoIterator<Item = System>) -> Vec<System> {
-        let systems = systems.into_iter().filter(|system| {
+    /// What does not start of games for these consoles, each from a region if that is known, as
+    /// something is not there.
+    pub fn lacking<'a>(
+        &self,
+        games: impl IntoIterator<Item = (System, Option<&'a str>)>,
+    ) -> Vec<Lack> {
+        let lacks = games.into_iter().filter_map(|(system, region)| {
             let mut consoles = self.consoles.iter();
-            consoles.any(|console| {
-                let lacks = |part: &Part| !self.has(part);
-                console.system == *system && console.is_needed && console.parts.iter().any(lacks)
-            })
+            let console = consoles.find(|console| console.system == system && console.is_needed)?;
+            if console.parts.iter().any(|part| !self.has(part)) {
+                return Some(Lack::new(system, None));
+            }
+            let mut parts = console.parts.iter();
+            let lacks = parts.any(|part| !self.has_for(part, region));
+            lacks.then(|| Lack::new(system, region))
         });
-        systems.collect()
+        let mut lacks: Vec<_> = lacks.collect();
+        lacks.sort_by(|a, b| {
+            let by = |lack: &Lack| (lack.system.label(), lack.region.clone());
+            by(a).cmp(&by(b))
+        });
+        lacks.dedup();
+        lacks
     }
 
     fn parts(&self) -> impl Iterator<Item = &'static Part> {
@@ -329,6 +391,13 @@ impl Needs {
         }
         let is_there = |row: Row| row.is_as_large_as(&self.bios.join(row.place));
         part.rows().any(is_there) || !part.in_folder(&self.bios).is_empty()
+    }
+
+    /// Whether there is one for games from this `region`.
+    fn has_for(&self, part: &Part, region: Option<&str>) -> bool {
+        let places = part.places_for(region);
+        let mut rows = part.rows().filter(|row| places.contains(&row.place));
+        places.is_empty() || rows.any(|row| row.is_as_large_as(&self.bios.join(row.place)))
     }
 
     /// Whether there is one of the user's in the folder that it takes any from.

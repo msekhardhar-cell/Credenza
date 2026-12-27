@@ -13,14 +13,23 @@ pub(crate) const LEAVE: usize = 1;
 pub struct BiosQuestion {
     /// The id of the emulator that lacks them.
     pub emulator: String,
-    /// The consoles they are for. There is at least one.
-    pub systems: Vec<System>,
+    /// What they are for. There is at least one.
+    pub lacks: Vec<Lack>,
     /// The game that is to be played once they are there.
     pub game: Option<ItemId>,
     /// Whether that is not to go on where it was left.
     pub anew: bool,
     /// How far this is.
     pub stage: BiosStage,
+}
+
+/// A console whose games do not start without a BIOS file that is missing.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Lack {
+    /// The console.
+    pub system: System,
+    /// Where these games were sold, if there is one for others.
+    pub region: Option<String>,
 }
 
 /// How far getting BIOS files is.
@@ -70,7 +79,8 @@ impl Asking {
                     BiosStage::Missing => texts.bios.needed,
                     BiosStage::NotThere => texts.bios.not_there,
                 };
-                title(&question.consoles())
+                let consoles: Vec<_> = question.lacks.iter().map(Lack::name).collect();
+                title(&consoles.iter().map(String::as_str).collect::<Vec<_>>())
             }
         };
         ViewDialog {
@@ -81,9 +91,20 @@ impl Asking {
     }
 }
 
-impl BiosQuestion {
-    /// What the consoles are called.
-    pub(crate) fn consoles(&self) -> Vec<&'static str> {
-        self.systems.iter().map(|system| system.label()).collect()
+impl Lack {
+    /// Of all games for `system`, or only of those from a `region`.
+    pub fn new(system: System, region: Option<&str>) -> Self {
+        Self {
+            system,
+            region: region.map(Into::into),
+        }
+    }
+
+    fn name(&self) -> String {
+        let label = self.system.label();
+        match &self.region {
+            Some(region) => format!("{label} ({region})"),
+            None => label.into(),
+        }
     }
 }

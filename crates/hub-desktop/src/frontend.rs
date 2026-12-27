@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use hub_core::language::MessageTexts;
 use hub_core::{
     BiosQuestion, BiosStage, ContentKind, Core, Edit, Emulator, Field, Files, GameSettings, Group,
-    KeptItem, Layout, Match, Output, Preferences, RETROARCH, Scope, Secret, Service,
-    SettingsRequest, System, Target, Upkeep,
+    KeptItem, Lack, Layout, Match, Output, Preferences, RETROARCH, Scope, Secret, Service,
+    SettingsRequest, Target, Upkeep,
 };
 use hub_display::images::own::OwnImages;
 use hub_display::theme::look::default_theme;
@@ -626,7 +626,8 @@ impl Frontend {
             stage: then,
             ..question
         };
-        self.installs.supply(&id, &question.systems, folders);
+        let systems: Vec<_> = question.lacks.iter().map(|lack| lack.system).collect();
+        self.installs.supply(&id, &systems, folders);
         self.getting.borrow_mut().insert(id, question);
     }
 
@@ -637,7 +638,7 @@ impl Frontend {
         let session = &self.session;
         let waiting = getting.map(|question| (question.stage, question.game, question.anew));
         let (stage, game, anew) = waiting.unwrap_or((BiosStage::Missing, None, false));
-        let systems = match game {
+        let lacks = match game {
             None if !session.shows_emulator(id) => return,
             None => self.lacking(id),
             // The user did not want to wait any longer.
@@ -651,10 +652,10 @@ impl Frontend {
                 lacking
             }
         };
-        if !systems.is_empty() {
+        if !lacks.is_empty() {
             session.ask_for_bios(BiosQuestion {
                 emulator: id.into(),
-                systems,
+                lacks,
                 game,
                 anew,
                 stage,
@@ -662,20 +663,20 @@ impl Frontend {
         }
     }
 
-    /// The consoles there are games for which the emulator with this id cannot play, as it lacks
-    /// a BIOS file.
-    fn lacking(&self, id: &str) -> Vec<System> {
-        let mut systems: Vec<_> = self.session.systems().into_iter().collect();
-        systems.sort_by_key(|system| system.label());
+    /// What the emulator with this id cannot play of the games there are, as it lacks a BIOS file.
+    fn lacking(&self, id: &str) -> Vec<Lack> {
+        let mut consoles = self.session.consoles();
         if id == RETROARCH {
             // Others have something else to play them.
             let players = self.storage.players.borrow();
-            systems.retain(|system| {
+            consoles.retain(|(system, _)| {
                 let emulator = players.games(&Scope::all_of(*system)).emulator;
                 emulator.is_none_or(|emulator| emulator == RETROARCH)
             });
         }
-        self.session.players().emulators.needs(id).lacking(systems)
+        let consoles = consoles.iter();
+        let consoles = consoles.map(|(system, region)| (*system, region.as_deref()));
+        self.session.players().emulators.needs(id).lacking(consoles)
     }
 
     /// How it is with the emulator with this id.

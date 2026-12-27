@@ -278,6 +278,8 @@ fn words(text: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use hub_core::Lack;
+
     use super::*;
 
     fn emulators() -> Emulators {
@@ -391,8 +393,9 @@ mod tests {
         assert_eq!(give.program(), program);
         assert_eq!(give.args_slice(), ["--installfw", "/a.pup"]);
         assert!(give.env_slice().contains(&variable));
-        let lacking = |id| emulators.needs(id).lacking([System::PlayStation3]);
-        assert_eq!(lacking("rpcs3"), [System::PlayStation3]);
+        let games = [(System::PlayStation3, None)];
+        let lacking = |id| emulators.needs(id).lacking(games);
+        assert_eq!(lacking("rpcs3"), [Lack::new(System::PlayStation3, None)]);
         assert!(lacking(RETROARCH).is_empty() && lacking("1").is_empty());
 
         // A newer version is as the user set up the one before.

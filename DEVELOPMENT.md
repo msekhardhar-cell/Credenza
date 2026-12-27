@@ -280,6 +280,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   seconds to stop a player that hangs.
 - **0048 — BIOS files: one row, `Update`, does everything.** Files are found by checksum in the folders with games. Only what may be
   passed on is downloaded (OpenPS2BIOS, Sony's PS3 firmware, xemu's empty disk), never an original BIOS from elsewhere.
+  A disc for Saturn or Sega CD needs the file for its region, which the name of the game tells.
 - **0051, 0065 — Buttons and keys for each console**, assigned on a drawing of its gamepad. There are 24 places, each used once. Escape
   and F1 to F12 are Hub's. Other emulators get the gamepad through SDL's mapping, and Hub writes the keys into the files of the
   six it installs.

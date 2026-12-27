@@ -39,6 +39,12 @@ impl Folder {
     }
 }
 
+/// The consoles of which it lacks something, whatever region games are from.
+fn lacking<const N: usize>(needs: &Needs, systems: [System; N]) -> Vec<System> {
+    let lacks = needs.lacking(systems.map(|system| (system, None)));
+    lacks.into_iter().map(|lack| lack.system).collect()
+}
+
 impl Drop for Folder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
@@ -105,10 +111,10 @@ fn what_is_found_goes_where_it_belongs() {
         System::Snes,
     ];
     // The Dreamcast does without, and nothing is known to be needed for the SNES.
-    let lacking = [System::Intellivision, System::NeoGeo];
-    assert_eq!(needs.lacking(all), lacking);
+    let expected = [System::Intellivision, System::NeoGeo];
+    assert_eq!(lacking(&needs, all), expected);
     let only = needs.clone().only_for(&[System::NeoGeo]);
-    assert_eq!(only.lacking(all), [System::NeoGeo]);
+    assert_eq!(lacking(&only, all), [System::NeoGeo]);
     assert!(folder.found(&needs).is_empty());
 
     let exec = folder.file("games/bios/EXEC.BIN", b"", 8192);
@@ -127,10 +133,10 @@ fn what_is_found_goes_where_it_belongs() {
     folder.file("bios/exec.bin", b"", 8192);
     folder.file("bios/grom.bin", b"", 100);
     folder.file("bios/fbneo/neogeo.zip", archive, 0);
-    assert_eq!(needs.lacking(all), [System::Intellivision]);
+    assert_eq!(lacking(&needs, all), [System::Intellivision]);
     assert!(folder.found(&needs).is_empty());
     folder.file("bios/grom.bin", b"", 2048);
-    assert!(needs.lacking(all).is_empty());
+    assert!(lacking(&needs, all).is_empty());
 }
 
 #[test]
@@ -143,10 +149,10 @@ fn a_stand_in_gives_way_to_an_original() {
     let downloads = needs.downloads();
     assert_eq!(downloads.len(), 1);
     assert_eq!(downloads[0].1, stand_in);
-    assert_eq!(needs.lacking(system), system);
+    assert_eq!(lacking(&needs, system), system);
 
     let there = folder.file("bios/pcsx2/bios/OpenPS2BIOS.bin", b"", size);
-    assert!(needs.lacking(system).is_empty());
+    assert!(lacking(&needs, system).is_empty());
     assert_eq!(needs.downloads().len(), 1, "there may be a newer one");
     needs.prefer_originals();
     assert!(there.is_file());
@@ -162,7 +168,7 @@ fn a_stand_in_gives_way_to_an_original() {
     assert!(needs.downloads().is_empty());
     needs.prefer_originals();
     assert!(!there.exists());
-    assert!(needs.lacking(system).is_empty());
+    assert!(lacking(&needs, system).is_empty());
 }
 
 #[test]
@@ -180,7 +186,7 @@ fn what_an_emulator_is_given_is_not_copied() {
     assert_eq!(source.fixed().unwrap().size, 206_197_916);
 
     folder.file(&format!("own/{}", given.has), b"x", 0);
-    assert!(needs.lacking([System::PlayStation3]).is_empty());
+    assert!(lacking(&needs, [System::PlayStation3]).is_empty());
     assert!(folder.found(&needs).is_empty() && needs.downloads().is_empty());
 }
 
@@ -190,4 +196,47 @@ fn looking_can_be_given_up() {
     folder.file("games/exec.bin", b"", 8192);
     let needs = folder.needs(OF_CORES);
     assert!(needs.find(&[folder.0.join("games")], &|| true).is_empty());
+}
+
+#[test]
+fn a_disc_needs_the_file_for_its_region() {
+    let folder = Folder::new("regions");
+    let needs = folder.needs(OF_CORES);
+    let lacks = |system, region| needs.lacking([(system, region)]);
+    let japan = Some("Japan");
+    assert_eq!(
+        lacks(System::Saturn, japan),
+        [Lack::new(System::Saturn, None)]
+    );
+
+    folder.file("bios/mpr-17933.bin", b"", 524_288);
+    for region in [None, Some("USA"), Some("France"), Some("Japan, USA")] {
+        assert!(lacks(System::Saturn, region).is_empty(), "{region:?}");
+    }
+    // Nobody knows which one these take.
+    for region in [Some("World"), Some("Japan, Korea")] {
+        assert!(lacks(System::Saturn, region).is_empty(), "{region:?}");
+    }
+    assert_eq!(
+        lacks(System::Saturn, japan),
+        [Lack::new(System::Saturn, japan)]
+    );
+    folder.file("bios/sega_101.bin", b"", 524_288);
+    assert!(lacks(System::Saturn, japan).is_empty());
+
+    folder.file("bios/bios_CD_J.bin", b"", 131_072);
+    let games = [Some("USA"), japan, Some("Europe"), Some("USA")];
+    let lacks = needs.lacking(games.map(|region| (System::SegaCd, region)));
+    let expected = ["Europe", "USA"].map(|region| Lack::new(System::SegaCd, Some(region)));
+    assert_eq!(lacks, expected);
+}
+
+#[test]
+fn only_disks_of_the_famicom_need_a_file() {
+    let folder = Folder::new("disks");
+    let needs = folder.needs(OF_CORES);
+    let both = [System::Nes, System::FamicomDisk];
+    assert_eq!(lacking(&needs, both), [System::FamicomDisk]);
+    folder.file("bios/disksys.rom", b"", 8192);
+    assert!(lacking(&needs, both).is_empty());
 }
