@@ -1,0 +1,325 @@
+# DEVELOPMENT.md
+
+Setup, architecture and decisions of Credenza, which the code and this guide call **Hub** (ADR-0070).
+Rules and invariants are in [`AGENT.md`](./AGENT.md); how each player and tool is used is in [`docs/`](./docs).
+
+It says what holds and why, in short; measurements and what was tried for each decision are left out.
+
+## 1. Prerequisites
+
+- **Rust**, latest stable, with `rustfmt` and `clippy`; a C/C++ toolchain, `cmake` and `pkg-config`.
+- **GStreamer** with its headers (tried with 1.28). Fedora: `gstreamer1-devel gstreamer1-plugins-base-devel`
+  to build, `gstreamer1-plugins-good gstreamer1-plugin-libav` to run.
+- **mpv** in `PATH`, built with `sdl2-gamepad`, which is off by default.
+- **RetroArch**: Hub's own, never an installed one. Building it also needs `make`, `git`, `curl`, `bsdtar`, and the
+  headers of Wayland, X11, EGL, KMS, Vulkan, ALSA, udev, xkbcommon and FreeType. Tried on Fedora only.
+- At runtime: systemd and D-Bus (there is a fallback without systemd), and `gio` for the `file-explorer`.
+
+## 2. Getting started
+
+```sh
+cargo build                              # Hub and its three programs; "cargo run" alone builds only Hub
+vendor/retroarch/build.sh                # into target/retroarch; downloads about 300 MB the first time
+cargo run -p hub-desktop -- --windowed   # without the option it fills the screen
+```
+
+Before committing: `cargo fmt --all`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test`.
+
+### Content
+
+Hub scans the Music and Videos folders, `~/ROMs`, `~/roms`, `~/Emulation/roms`, `~/RetroPie/roms`, `~/Comics`,
+`~/Documents/Comics` and RetroArch's playlists. Folders chosen in *Settings › Library* replace those of that type.
+ROMs go in one folder per console, by its EmulationStation or No-Intro name (`hub-core/src/system.rs`).
+`scripts/sample-library.py` builds a large library to try things on in `.media-test/`, which is started with
+`.media-test/run.sh`. Its artwork is other people's: never commit or publish it.
+
+### Data folder
+
+`~/.local/share/credenza/`, or an existing absolute path in `CREDENZA_DATA_DIR` or `--data-dir`. One Hub at a time.
+
+```
+hub.db       # SQLite: settings, favorites, collections, progress, the user's metadata, answers of services
+artwork/     # fetched images; own/ chosen by the user, comics/ covers, captures/ pictures of videos
+themes/      # installed themes; packed ones are unpacked to unpacked/
+games/       # saves/, states/, bios/
+emulators/   # those Hub installed, each with all it keeps
+backups/     # the last three copies of hub.db: daily, and before its schema changes
+```
+
+BIOS files, in `games/bios/`, for whoever puts them there by hand (ADR-0048):
+
+| Console | Files |
+|---|---|
+| ColecoVision | `colecovision.rom` |
+| Intellivision | `exec.bin` and `grom.bin` |
+| Sega CD | `bios_CD_U.bin`, `bios_CD_E.bin` or `bios_CD_J.bin`, by region |
+| Saturn | `mpr-17933.bin`, or `sega_101.bin` for Japan |
+| PC Engine CD | `syscard3.pce` |
+| Neo Geo | `fbneo/neogeo.zip` |
+| 3DO | `panafz1.bin`, `panafz10.bin` or `goldstar.bin` |
+| PlayStation | `scph5501.bin`, `scph5502.bin` or `scph5500.bin`; for DuckStation only |
+| PlayStation 2 | any in `pcsx2/bios/` |
+| Dreamcast | `dc/dc_boot.bin`, not needed |
+| Xbox | `xbox/mcpx_1.0.bin`, `xbox/bios.bin`; `xbox/xbox_hdd.qcow2` is downloaded |
+
+### Buttons
+
+| | Keyboard | Gamepad (as on an Xbox) |
+|---|---|---|
+| Move | Arrows | D-pad or left stick |
+| Open, go back | Enter, Esc | A, B |
+| Switch tabs | PgUp, PgDn | LB, RB |
+| Previous or next section | `[`, `]` | LT, RT |
+| Filter, favorite | F, S | Y, X |
+| Search, menu | `/`, M | Start, Select |
+
+While a gamepad is connected, the keyboard and the mouse do nothing in Hub (ADR-0033).
+`HUB_DESKTOP_INPUT=keyboard` has it ignore gamepads, `=gamepad` the other two.
+
+### Languages
+
+Texts are in `hub-core/src/language/`, one file per language. To add one, copy `en.rs` and add it to `Language` in
+`mod.rs`; the compiler names what is missing. A new text is a field of `Texts`; one for a `.slint` file also goes in
+`ui/texts.slint` and `src/window/texts.rs` of `hub-display`.
+
+### Trying things without a person
+
+```sh
+SLINT_BACKEND=winit-software HUB_DESKTOP_NAV=next-tab,confirm \
+  HUB_DESKTOP_SNAPSHOT=/tmp/hub.rgba cargo run -p hub-desktop
+magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
+```
+
+- `HUB_DESKTOP_NAV` plays navigation, ten steps a second, and real gamepads are not read then. `parse_nav` in `trial.rs`
+  has all steps, such as `wait:500`, `type:text`, `device:gamepad` and `mouse:left:X:Y`.
+- `HUB_DESKTOP_SNAPSHOT` writes a frame and quits; `HUB_DESKTOP_SNAPSHOT_BOOT` writes the boot screen and goes on.
+- `HUB_DESKTOP_SUPERVISOR=processes` starts players without systemd, as in a Flatpak.
+- `CREDENZA_SHADERS=0` has Slint draw the backdrops, to compare them with the shaders.
+- For a handoff without RetroArch, put a script called `retroarch` in a folder `retroarch` beside Hub's program, with an
+  empty file for the core in `cores` there. For `mpv`, put a script first in `PATH`.
+- The first-party programs have variables like these; see their pages in `docs/`.
+
+## 3. Repository layout
+
+| Crate | What it is |
+|---|---|
+| `hub-traits` | Ports: what the core needs of a platform, and the vocabulary for input |
+| `hub-core` | Pure domain: library, consoles, queries, navigation, view state, settings, texts |
+| `hub-library` | Scanners and readers of metadata on disk, through the `FileSystem` port |
+| `hub-metadata` | Online metadata, through ports; off by default |
+| `hub-store` | The database: schema and all SQL |
+| `hub-input` | Gamepads (SDL3), and which device is in use |
+| `hub-audio` | Sounds of the interface and background music |
+| `hub-supervisor` | Starts players and follows them to their end; the only one that starts them |
+| `hub-pipe` | Messages between Hub and its own programs |
+| `hub-recorder` | Pictures and videos of the screen (portal, GStreamer) |
+| `hub-shader` | GLSL and OpenGL: backdrops, and the visuals of the `music-player` |
+| `hub-players` | A module for each player: launch plan, reports, control, BIOS files |
+| `hub-display` | Windows, themes, images, and the `.slint` files in `ui/` |
+| `hub-desktop` | The binary and host: opens the parts, passes events, decides who has the devices |
+| `music-player`, `comic-reader`, `file-explorer` | Programs of their own, which know nothing of `hub-core` |
+
+**A crate needs a reason** (ADR-0044): it keeps a heavy or platform library in one place, it is a program or shared by
+several, or the compiler has to enforce the direction of a dependency. Otherwise it is a module.
+
+**Dependencies point toward `hub-core`** (ADR-0013), which depends only on `hub-traits`. `hub-library`, `hub-metadata`,
+`hub-store`, `hub-players` and `hub-display` may use both, and not each other. `hub-input`, `hub-audio` and `hub-supervisor`
+need only `hub-traits`; `hub-shader`, `hub-recorder` and `hub-pipe` nothing of Hub. `hub-display` uses `hub-shader`, and
+`hub-players` uses `hub-pipe`. Only `hub-desktop` knows every crate.
+
+## 4. Architecture
+
+Hub is a launcher: it browses a library and hands off to a player, which is always a process of its own.
+
+```
+item → settings that count → LaunchPlan (pure) → supervisor starts it → its end → Hub takes the devices back
+```
+
+- **Host**: a small state machine, `browsing ⇄ playing`, with background music as a flag of its own. The parts do not call
+  each other.
+- **Handoff**: Hub lets go of input and sound, and its window stays behind the player with a question that can stop it.
+  Only music goes on while browsing or reading; a game or video pauses it.
+- **What players say**: mpv over JSON-IPC, Hub's own programs over `hub-pipe`, games nothing.
+- **Library**: scanned at every start on one thread, without a cache. Metadata has three layers: the user's, then what is on
+  disk, then what services answered. Content folders are never written to, except by the `file-explorer`.
+- **Settings of players**: item, then collection, then type; the closest counts.
+- **Interface**: one Slint window. The shell is Hub's and fixed; each content type has a theme for its pages, compiled at
+  runtime together with the shell against a versioned contract (`ui/contract.slint`). A broken theme falls back to the
+  built-in one. See [`docs/THEMES.md`](./docs/THEMES.md).
+
+## 5. Dependency & version policy
+
+- No direct `wgpu` and no compositor. Slint is pinned to `~1.19`; read its changelog before upgrading.
+- Nothing links libmpv or libretro: players are found and started at runtime.
+- A new dependency needs a reason. `Cargo.lock` is committed.
+- The gamepad database is updated by hand: `gamecontrollerdb.txt` into `crates/hub-input/data/`.
+- Versions and checksums of RetroArch, cores and shaders are in `vendor/retroarch/build.sh`.
+
+## 6. Testing
+
+Unit tests are next to the code; queries, launch plans and other deterministic logic must have them. Real media and
+external programs stay out of git. Nothing in `cargo test` runs the Lua scripts for mpv: try those in mpv itself.
+
+## 7. Architecture Decision Records (ADRs)
+
+What holds today, with later amendments worked in. When a decision changes, change its entry here, name the ADR that
+changed it, and add a new number for a new decision. Numbers are never used again, as the code refers to them.
+
+### Superseded
+
+| ADR | What it was | By |
+|---|---|---|
+| 0001, 0002, 0003, 0010, 0011 | A wgpu compositor that presents everything, with clocks and lifecycles for activities | 0012 |
+| 0004, 0005 | libmpv and libretro cores inside Hub | 0012 |
+| 0008 | Lua for extensions, WASM later: only proposed, never built | – |
+| 0020 | Settings kept in files (its two columns stay) | 0029, 0047 |
+| 0034 | The number for the sounds of Hub (`hub-audio`), whose entry was never written | – |
+| 0042 | Each player makes its own screenshots | 0064 |
+
+### Foundation
+
+- **0006 — Slint, with skins loaded at runtime** by `slint_interpreter`. Slint presents the window itself.
+- **0007 — Organizing content is customizing the interface**: a view is a query, a layout and a theme, all of it data.
+- **0009 — English only in source.** The `mindset` skill and the language files are exempt.
+- **0012 — A launcher with external players**, not a compositor. *Why:* RetroArch and mpv solve the hard part, with isolation
+  for free. *Cost:* no overlay over a game or video.
+- **0013 — Ports and adapters**: the core knows no platform.
+- **0014 — All four types hand off.** Music and comics are first-party programs. Music alone may play in the background.
+- **0043 — Released as one Flatpak for Bazzite with GNOME**, with mpv and RetroArch in it. Windows is paused; macOS, SteamOS
+  and the Steam Gaming Mode are not supported. GPL-3.0-only. Snes9x, Genesis Plus GX and FBNeo forbid commercial use, so it cannot
+  be sold.
+- **0044 — A host, and crates only for a reason** (section 3). A concrete type for each player, not a common trait.
+- **0070 — The product is Credenza, and Hub its name in the code.** What a user sees, types or writes against says
+  Credenza; what only developers meet says Hub.
+
+### Library and data
+
+- **0017 — The library is a flat list, scanned at every start.** An item's id is a hash of its type and path, so a moved file loses
+  what is kept for it. Links to folders are not followed.
+- **0018 — Metadata from disk first, then opt-in services**: libretro, MusicBrainz and Cover Art Archive, TVmaze, TMDB, Comic Vine.
+  Each source only fills what is missing. One paced thread per service, answers kept at most 180 days, keys never logged. Artwork
+  is interface; what is inside content is not. *Open before a release:* TMDB's logo is owed.
+- **0024 — Ratings** are averages with votes and source; for games from RAWG. *Open before a release:* its link and terms.
+  Neither RAWG, TMDB nor Comic Vine was tried with a real key.
+- **0029 — One data folder with one SQLite database.** One thread has the one connection. Rollback journal, not WAL, for network
+  folders. The schema grows by steps; a newer database is refused. A named folder that is missing is an error, as a disk may not
+  be mounted.
+- **0031 — The user's metadata lies over what was found**, in rows of its own, so nothing overwrites it and any field can be put
+  back. Empty is a value. A collection is kept under the name its items give it, whatever it is called. Not for consoles.
+- **0049 — Collections can be favorites**, without their items being so. Each tab has a card for its favorites.
+- **0057 — Playlists are in the database**, not in files. `.m3u` files are shown and cannot be changed. A track is in one once.
+- **0066 — One idea of a collection for all content**: found, automatic, or the user's own, which is picked *or* a filter, never
+  both. Collections can be in others as links, without circles. A picked one is gone with the last thing in it.
+- **0071 — `Progress` in `hub-core` alone knows how far the user is and what comes next**, for all types. One shelf, *Continue*.
+  Starting over is said to the player, as each keeps its own position. Tabs stay as they were left; going back leads to Home,
+  and only there out of Hub.
+
+### Interface
+
+- **0016, 0019 — Themes are folders or `.zip` packages**, compiled together with the shell, which has the compiler check
+  them. Archives are unpacked with guards against paths that lead out. An edited theme opens a new window in place of the old one.
+- **0021 — Themes own the look of their pages**, and can suggest view types. Bundled ones are drawn from scratch, without
+  files or logos of others.
+- **0022 — A theme for each content type, all in one window**: the compiler sees the files once for each type, in folders that
+  exist only for it. A window per theme would flicker.
+- **0023 — A boot screen** while themes compile and the library is scanned. The network is never waited for.
+- **0025 — Everything works with a gamepad alone**, with a keyboard on the screen. A search is a query. No help texts on the
+  screen.
+- **0026 — Languages are Rust files**, so the compiler finds missing texts. Nothing stored or compared uses a translated text.
+- **0027 — `hub-desktop theme new | check | preview | pack`** make themes, with a guide for AI agents that is partly cut from
+  `docs/THEMES.md`.
+- **0028 — One interface for 1280x720, scaled as a whole** with Slint's scale factor in place of the system's.
+- **0032 — Backdrops are drawn by shaders below the Slint scene**, in one pass. Each bundled one also exists as `backdrop.slint` for
+  where that is not possible: change both, and compare. Themes cannot bring shaders.
+- **0037 — The tabs are Hub's own, of glass**, the same over every theme.
+- **0045 — The shell takes nothing from a theme** but a hue for its glass. A theme's `[fields]` marked `configurable` can be changed
+  in Settings; the database keeps only what was changed. Contract version 7.
+- **0047 — Settings by task** (Interface, Sound, Gamepads, Library), then by content type.
+- **0062 — The shell has one palette** (`ui/palette.slint`), real controls, and menus as a sheet over the page. The light block is focus,
+  the accent is what is on, red is for deleting and errors. Text is 16 pixels or larger.
+- **0068 — Dates, clock and time zone are set in Hub**, and change only what Hub shows.
+- **0069 — `credenza` is also a command**, which asks the running Hub over D-Bus, or opens the database if there is none. A new
+  setting needs a name in `config.rs`. Keys go in and never come out. See [`docs/COMMAND_LINE.md`](./docs/COMMAND_LINE.md).
+
+### Devices
+
+- **0033 — `hub-input`, on SDL3 with the community database**, as `gilrs` does not know many clones. Buttons go by their place. One
+  combo at a time, a gamepad first; one with a guessed layout counts from its first press. The user can assign buttons.
+- **0046 — One device for all sound.** Players are told by `PIPEWIRE_NODE` and `PULSE_SINK`, the `music-player` by an option.
+- **0064 — `hub-recorder` takes in the whole screen** through the ScreenCast portal, whatever is on it. Select with West is a picture,
+  with North a video, which only the graphics card encodes. The files are all there is; the tab *Captures* lists them.
+
+### Handoff
+
+- **0015, 0035 — `hub-supervisor` follows the whole process tree**: a transient systemd unit, or else a process group. Stopping asks,
+  and kills after 10 seconds. Players do not end with Hub, which finds them again at its next start (Linux only). A player that is a
+  Flatpak itself cannot be stopped.
+- **0072 — In a Flatpak, what comes with Hub runs in the sandbox, and programs of the system outside**, by the user's systemd.
+  `LaunchPlan::of_system` says which; nothing is guessed from a path. The sandbox so no longer protects the system from Hub.
+- **0073 — Select and Start, pressed twice within three seconds, end any emulator but Hub's RetroArch**, which does it itself. PCSX2
+  starts with `-nogui`. An emulator that is ended while a game saves may lose that.
+- **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
+  Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
+- **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and
+  Hub's own programs, and Hub's default for games. What is set in Hub wins over what mpv remembers.
+
+### Games
+
+- **0041 — Hub comes with a RetroArch of its own**, in fixed versions, and writes its whole configuration for each launch. No menu
+  in a game, and Hub does not talk to it: `SIGTERM` ends it and saves. OpenGL, but Vulkan without vsync for PPSSPP, whose core
+  crashes otherwise. Saves are kept by console, states by core. Leaving saves a state, and the next start goes on from it.
+  Users can add emulators with scripts, or have Hub install DuckStation, Flycast, PCSX2, PPSSPP, RPCS3 and xemu from their
+  releases, checked by SHA-256. *Why no libretro frontend of our own:* 3D cores, shaders, sound without lag and rewinding would
+  all have to be made again, and heavy consoles need external programs anyway. *To be built:* holding Select and Start for five
+  seconds to stop a player that hangs.
+- **0048 — BIOS files: one row, `Update`, does everything.** Files are found by checksum in the folders with games. Only what may be
+  passed on is downloaded (OpenPS2BIOS, Sony's PS3 firmware, xemu's empty disk), never an original BIOS from elsewhere.
+- **0051, 0065 — Buttons and keys for each console**, assigned on a drawing of its gamepad. There are 24 places, each used once. Escape
+  and F1 to F12 are Hub's. Other emulators get the gamepad through SDL's mapping, and Hub writes the keys into the files of the
+  six it installs.
+- **0067 — How 3D is drawn is set in Hub**: resolution, anti-aliasing, widescreen and wobbling. A row is only there where the
+  emulator can do it. Not set is as on the console, and is written each time. Hub changes only these lines in an emulator's file.
+
+### Video
+
+- **0039 — mpv plays, and Hub listens** over JSON-IPC for the position. mpv gets the whole show and Hub's gamepad mappings. From 90 %
+  on a video is watched.
+- **0040 — Hub's Lua script draws the controls** in mpv and gives it commands; mpv does everything else. A second mpv makes the
+  pictures of moments. See [`docs/VIDEO.md`](./docs/VIDEO.md).
+- **0052 — *Settings* over a video count for that playback only**; what is to stay is set in Hub.
+- **0063 — Seeking in video and music is the same**: 10 seconds a press, faster while held, and the player goes there once on release.
+  `controls.lua` and `seek.rs` have the same numbers. Few shortcuts: everything else is a button one moves to.
+
+### Music ([`docs/MUSIC_PLAYER.md`](./docs/MUSIC_PLAYER.md))
+
+- **0038 — The `music-player` uses GStreamer** (`playbin3`), and shaders of our own for what moves with the music. One player at a
+  time, by its name on D-Bus. Nothing is drawn that nobody sees.
+- **0076 — Hub tells it what to play over `hub-pipe`**; MPRIS is only for media keys and the desktop. When Hub is gone, music that nobody
+  can see ends. Music opened without Hub is not in the mini-player.
+- **0050, 0061 — Twelve visuals**, in the colors of the cover, which can change by themselves. The chosen one is kept.
+- **0054 — Lyrics** from a `.lrc` file or tags, never from the internet.
+- **0055 — *Play next* and *Add to queue*** keep the order of what is added.
+- **0056 — Hub keeps favorites and what was heard**: half of a track, or four minutes. *Open:* GStreamer 1.28.9 can hang for good when
+  a track begins (`parsebin` and `typefind` wait for each other); seen only in tests on a busy computer.
+- **0058 — An equalizer of eight presets** that only make quieter, so nothing is distorted.
+- **0059 — A sleep timer** pauses, and does not end the player.
+- **0060 — The mini-player** has the cover and a line for the position, which Hub counts itself.
+
+### Comics and files
+
+- **0036 — The `comic-reader` works without Hub**, owns the reading position, and makes the covers. Only CBZ. See
+  [`docs/COMIC_READER.md`](./docs/COMIC_READER.md).
+- **0053 — Pages glide with every frame.** Pictures are cut into bands with an alpha channel, as a whole page took longer than a frame
+  to get to the graphics card.
+- **0074 — The `file-explorer` is a tool, not a fifth type.** Nothing is overwritten, what is replaced goes to the trash, and a copy has a
+  hidden name until it is complete. The Flatpak may therefore write wherever the user may. See
+  [`docs/FILE_EXPLORER.md`](./docs/FILE_EXPLORER.md).
+
+## Credits
+
+Game details come from the [libretro-database](https://github.com/libretro/libretro-database) (checksums of BIOS files under
+CC BY-SA 4.0) and artwork from [libretro-thumbnails](https://github.com/libretro-thumbnails); albums from
+[MusicBrainz](https://musicbrainz.org) and the [Cover Art Archive](https://coverartarchive.org); shows from
+[TVmaze](https://www.tvmaze.com); movies from [TMDB](https://www.themoviedb.org); comics from
+[Comic Vine](https://comicvine.gamespot.com); ratings of games from [RAWG](https://rawg.io). This program uses TMDB and the TMDB
+APIs but is not endorsed, certified, or otherwise approved by TMDB.

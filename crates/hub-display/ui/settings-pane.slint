@@ -1,0 +1,63 @@
+// The open page of the settings or of a menu.
+
+import { Controller } from "controller.slint";
+import { Frame } from "frame.slint";
+import { Palette } from "palette.slint";
+import { SettingsList } from "settings-list.slint";
+import { Glass } from "shell-glass.slint";
+import { ShellText } from "shell-text.slint";
+import { Keys, TextBox } from "typing.slint";
+import { Appear } from "@shell/credenza/surfaces/appear.slint";
+
+export component SettingsPane inherits Rectangle {
+    in property <bool> active;
+
+    VerticalLayout {
+        width: 100%;
+        height: 100%;
+        spacing: 14px;
+        opacity: entrance.progress;
+
+        if Frame.settings-note != "": ShellText {
+            text: Frame.settings-note;
+            color: Glass.quiet;
+            font-size: Palette.font-value;
+            wrap: word-wrap;
+        }
+
+        // Esc and the like go on to the scope around it.
+        if Frame.typing: TextBox { }
+
+        Rectangle {
+            vertical-stretch: 1;
+
+            if Frame.typing && Frame.gamepad: Keys {
+                x: 0px;
+                y: 0px;
+                width: min(540px, parent.width);
+                height: min(330px, parent.height);
+            }
+            if !Frame.typing && Frame.settings-drawn: Controller {
+                width: 100%;
+                height: 100%;
+                drawing: Frame.settings-drawing;
+                rows: Frame.settings-rows;
+                focused-row: Frame.in-settings-sections ? -1 : Frame.settings-focused;
+                focused-column: Frame.settings-column;
+                hearing: Frame.settings-hearing;
+                active: root.active;
+            }
+            if !Frame.typing && !Frame.settings-drawn: SettingsList {
+                width: 100%;
+                height: 100%;
+                rows: Frame.settings-rows;
+                focused-index: Frame.in-settings-sections ? -1 : Frame.settings-focused;
+                page: Frame.settings-page;
+                active: root.active;
+            }
+        }
+    }
+
+    // Another page fades in; opening the one that is previewed changes nothing.
+    entrance := Appear { key: Frame.settings-page; }
+}

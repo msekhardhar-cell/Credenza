@@ -1,0 +1,1191 @@
+//! The settings tab: pages of rows, built from what is configured now.
+//!
+//! Like the rest of the core this is pure. The adapter supplies the current
+//! [`Preferences`]; a page turns them into rows, and acting on a row yields a
+//! [`SettingsRequest`]. The adapter carries it out, stores it, and supplies the
+//! preferences again, so a page always shows what is really in effect.
+//!
+//! The menu of an item or a collection is made of the same pages.
+//!
+//! The first page lists the sections. It stays in view beside the page that is open,
+//! or beside a preview of the one the focused section opens.
+
+mod captures;
+mod collections;
+mod content;
+mod controls;
+mod details;
+mod emulators;
+mod files;
+mod gamepads;
+mod interface;
+mod library;
+mod matching;
+mod menu;
+mod player;
+mod shelves;
+mod sound;
+mod time;
+
+use std::fmt;
+use std::path::PathBuf;
+
+use hub_traits::{Device, Gamepad, NavInput};
+
+use crate::asking::BiosQuestion;
+use crate::collections::CollectionChange;
+use crate::controls::Drawing;
+use crate::edits::{Edit, Field, Target};
+use crate::emulator::{Emulator, Offer, Upkeep};
+use crate::hidden::Hidden;
+use crate::language::{Language, Texts};
+use crate::layout::{Layout, Which};
+use crate::library::{ContentKind, ItemId};
+use crate::matches::{Match, Question, Service};
+use crate::music::{Adding, Music, MusicPlace, Soundtrack};
+use crate::names::Names;
+use crate::output::Output;
+use crate::player::{
+    ComicSettings, Core, GameSettings, Installed, MusicSettings, Players, Scope, VideoSettings,
+};
+use crate::system::System;
+use crate::time::TimeStyle;
+use crate::typing::{Typed, Typing};
+use crate::view::{ViewControl, ViewIcon, ViewSettings, ViewSettingsRow, ViewTyping};
+
+use collections::Naming;
+pub(crate) use collections::{Choice, Lists, OwnList};
+use controls::COLUMNS;
+use emulators::Part;
+use files::Browse;
+use matching::Asked;
+pub(crate) use menu::Subject;
+
+/// How large the interface can be, in percent of what fits the screen best.
+pub const SIZES: [u32; 4] = [80, 90, 100, 110];
+/// The colors that what is on or chosen can have, in red, green and blue. The first is the usual
+/// one.
+pub const ACCENTS: [[u8; 3]; 6] = [
+    [0x7d, 0xa2, 0xff],
+    [0x5f, 0xd0, 0xc5],
+    [0x4f, 0xd6, 0xa0],
+    [0xf2, 0xb0, 0x5e],
+    [0xff, 0x8a, 0x6b],
+    [0xf1, 0x83, 0xc0],
+];
+
+/// The size where the user has not chosen one.
+pub const DEFAULT_SIZE: u32 = 100;
+
+/// How loud Hub is, in percent. At 0 there is nothing to hear.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Volumes {
+    /// Of the sounds of the interface.
+    pub sounds: u32,
+    /// Of background music.
+    pub music: u32,
+}
+
+impl Default for Volumes {
+    fn default() -> Self {
+        Self {
+            sounds: 50,
+            music: 30,
+        }
+    }
+}
+
+/// What is configured now, as far as the settings tab shows it.
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
+pub struct Preferences {
+    /// The themes of each content type.
+    pub themes: Vec<Themes>,
+    /// The folders that are scanned, per use.
+    pub folders: Vec<Folders>,
+    /// How the screens are arranged.
+    pub layout: Layout,
+    /// Whether metadata is looked up online.
+    pub online: bool,
+    /// The services the user has given a key for.
+    pub keys: Vec<Service>,
+    /// The language of the interface.
+    pub language: Language,
+    /// Whether Hub fills the screen.
+    pub fullscreen: bool,
+    /// Whether pictures and videos of the screen can be made.
+    pub captures: bool,
+    /// How large the interface is, as one of [`SIZES`].
+    pub size: u32,
+    /// The color of what is on or chosen, as one of [`ACCENTS`].
+    pub accent: [u8; 3],
+    /// How dates and times are shown.
+    pub time: TimeStyle,
+    /// How loud it is.
+    pub volumes: Volumes,
+    /// What music is chosen.
+    pub music: Soundtrack,
+    /// The gamepads that are connected.
+    pub gamepads: Vec<Gamepad>,
+    /// How players are set up.
+    pub players: Players,
+    /// The cores there are for games.
+    pub cores: Vec<Core>,
+    /// The emulators besides the RetroArch that comes with Hub.
+    pub emulators: Vec<Emulator>,
+    /// Those that Hub can install, whether it has or not.
+    pub offers: Vec<Offer>,
+    /// The consoles there are games for.
+    pub consoles: Vec<System>,
+    /// How it is with the RetroArch that comes with Hub.
+    pub retroarch: Upkeep,
+    /// The devices that sound can be played on, once somebody has looked.
+    pub outputs: Option<Vec<Output>>,
+    /// The one that is chosen, and none if it is up to the system.
+    pub output: Option<Output>,
+    /// What is chosen for players but not installed.
+    pub gone: Vec<Installed>,
+    /// The items the user does not want to see.
+    pub hidden: Hidden,
+}
+
+/// The themes for one content type.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Themes {
+    /// The type.
+    pub kind: ContentKind,
+    /// What there is to choose from, in the order to list it.
+    pub choices: Vec<ThemeChoice>,
+    /// The [`id`](ThemeChoice::id) of the one on screen.
+    pub chosen: String,
+    /// Why it cannot be changed here, if so.
+    pub locked: Option<String>,
+    /// What the user can change about that one.
+    pub fields: Vec<ThemeField>,
+}
+
+/// Something about a theme that its maker lets the user change (ADR-0045).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ThemeField {
+    /// What it is called in the theme.
+    pub name: String,
+    /// What it is called for the user.
+    pub label: String,
+    /// What there is to choose from, in order.
+    pub options: Vec<FieldOption>,
+    /// Whether the options go from the least to the most, rather than around.
+    pub is_range: bool,
+    /// The [`value`](FieldOption::value) of the option in use.
+    pub value: String,
+    /// That of the theme's own.
+    pub original: String,
+}
+
+/// One value a [`ThemeField`] can have.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FieldOption {
+    /// The value, as it is stored.
+    pub value: String,
+    /// What to call it. Empty for a color without a name.
+    pub label: String,
+    /// The color it is, in red, green and blue.
+    pub color: Option<[u8; 3]>,
+}
+
+/// An installed theme.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ThemeChoice {
+    /// What it is chosen by.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Why it cannot be used, if so.
+    pub problem: Option<String>,
+}
+
+/// Text that must not be logged.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(pub String);
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret")
+    }
+}
+
+/// What folders are for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FolderUse {
+    /// Content of a type.
+    Content(ContentKind),
+    /// RetroArch's playlists, which name games.
+    Playlists,
+    /// RetroArch's thumbnails, which are covers of games.
+    Thumbnails,
+}
+
+impl FolderUse {
+    /// Every use.
+    pub const ALL: [Self; 6] = [
+        Self::Content(ContentKind::Game),
+        Self::Content(ContentKind::Video),
+        Self::Content(ContentKind::Music),
+        Self::Content(ContentKind::Comic),
+        Self::Playlists,
+        Self::Thumbnails,
+    ];
+}
+
+/// The folders scanned for one use.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Folders {
+    /// What they are for.
+    pub of: FolderUse,
+    /// The folders.
+    pub paths: Vec<PathBuf>,
+    /// Whether they are the usual places, rather than chosen by the user.
+    pub default: bool,
+}
+
+/// The files to list besides folders while browsing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Files {
+    /// None: a folder is to be chosen.
+    None,
+    /// Presets of shaders.
+    Shaders,
+    /// Images.
+    Images,
+    /// Music that can be played in the background.
+    Music,
+    /// Programs.
+    Programs,
+}
+
+/// What is in a folder being browsed.
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
+pub struct Listing {
+    /// The folder. Empty for the place above all others, which cannot be chosen.
+    pub path: PathBuf,
+    /// The one above it, if there is one.
+    pub parent: Option<PathBuf>,
+    /// The folders in it, in the order to list them.
+    pub folders: Vec<PathBuf>,
+    /// The files in it, of those asked for.
+    pub files: Vec<PathBuf>,
+}
+
+/// Something the adapter must do for the settings tab.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum SettingsRequest {
+    /// Supply the preferences again: a page showing them was opened.
+    Refresh,
+    /// Use the theme with this id for a content type.
+    Theme(ContentKind, String),
+    /// Use this value for the [`ThemeField`] of that name, in the theme of a content type.
+    ThemeField(ContentKind, String, String),
+    /// Use the theme's own values for all of them, and its view type.
+    ResetTheme(ContentKind),
+    /// Supply the [`Listing`] of a folder, or of a good place to start.
+    Browse(Files, Option<PathBuf>),
+    /// Scan these folders for a use; `None` for the usual ones.
+    Folders(FolderUse, Option<Vec<PathBuf>>),
+    /// Scan all folders again.
+    Rescan,
+    /// Open the program for files.
+    OpenFiles,
+    /// Arrange the screens like this.
+    Layout(Layout),
+    /// Look metadata up online, or stop doing so.
+    Online(bool),
+    /// Use this key for a service, or none.
+    Key(Service, Option<Secret>),
+    /// Use this language for the interface.
+    Language(Language),
+    /// Fill the screen, or be a window.
+    Fullscreen(bool),
+    /// End, and start anew.
+    Restart,
+    /// Ask the system to allow pictures and videos of the screen, or do without.
+    Captures(bool),
+    /// Delete this picture or video of the screen.
+    DeleteCapture(PathBuf),
+    /// Make the interface this large, as one of [`SIZES`].
+    Size(u32),
+    /// Use this color for what is on or chosen, as one of [`ACCENTS`].
+    Accent([u8; 3]),
+    /// Show dates and times like this.
+    Time(TimeStyle),
+    /// Be this loud.
+    Volumes(Volumes),
+    /// Play this in the background.
+    Music(MusicPlace, Music),
+    /// Ask for the buttons of the gamepad with this id; see [`Gamepad::id`].
+    AssignButtons(u32),
+    /// Forget what the user said they are.
+    ResetButtons(u32),
+    /// Take what is pressed next, on any device, for the button in focus; see
+    /// [`AppState::heard`](crate::AppState::heard).
+    Hear,
+    /// Start games like this. A shader's file may be given by its whole path.
+    Game(Scope, GameSettings),
+    /// Keep this emulator, in place of the one with the same id.
+    Emulator(Emulator),
+    /// Forget the one with this id, and play nothing with it.
+    RemoveEmulator {
+        /// The id.
+        id: String,
+        /// Whether to delete what it saved, too, if Hub installed it.
+        with_saves: bool,
+    },
+    /// Do all there is to do for the emulator with this id: install the newest version of an
+    /// [`Offer`] in place of the one there is, and get the BIOS files it needs.
+    UpdateEmulator(String),
+    /// Take the BIOS files that are missing from this folder. The question says what for.
+    BiosFolder(BiosQuestion, PathBuf),
+    /// Start it without a game, as the user has something to set up in it.
+    OpenEmulator(String),
+    /// Show comics like this. There are several scopes where a collection is several that were
+    /// given the same name.
+    Comic(Vec<Scope>, ComicSettings),
+    /// Play music like this. The same goes for the scopes.
+    Listening(Vec<Scope>, MusicSettings),
+    /// Play videos like this. The same goes for the scopes.
+    Watching(Vec<Scope>, VideoSettings),
+    /// Play on this device, or on what the system says.
+    Output(Option<Output>),
+    /// Look what devices there are to play on; see [`Preferences::outputs`].
+    Outputs,
+    /// Take this for a field, or what was found. An image is to be copied.
+    Edit(Target, Field, Option<Edit>),
+    /// Supply the [`Candidate`](crate::Candidate)s for this.
+    Candidates(Question),
+    /// Use this entry of a service, or leave it to the lookup.
+    Match(Target, Service, Option<Match>),
+    /// Take the user's word that they are through with this item, or have not begun it.
+    MarkFinished(ItemId, bool),
+    /// Leave this item out everywhere.
+    Hide(ItemId),
+    /// Stop doing so.
+    Show(ItemId),
+    /// Change the user's collections.
+    Collection(CollectionChange),
+}
+
+/// What acting on a page led to.
+pub(crate) enum Outcome {
+    /// Nothing for anyone else to do.
+    Handled,
+    /// Focus leaves the page upwards.
+    Above,
+    /// Back was pressed on the first page.
+    Leave,
+    /// What the menu is about is to be started.
+    Start {
+        /// Whether from its beginning, wherever it was left.
+        anew: bool,
+    },
+    /// What the menu is about is to be a favorite, or no longer.
+    Favorite,
+    /// What the menu is about is to be added to the music that plays.
+    Add(Adding),
+    /// The adapter must do something.
+    Request(SettingsRequest),
+}
+
+/// What of a video is in a language.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Spoken {
+    Audio,
+    Subtitles,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum Page {
+    Sections,
+    /// How Hub itself looks.
+    Interface,
+    /// How dates and times are shown.
+    Time,
+    /// The parts of the world that a time zone can be in.
+    Regions,
+    /// The time zones of one of them.
+    Zones(&'static str),
+    Sound,
+    /// The places that background music can be chosen for.
+    Soundtrack,
+    /// Those that are connected.
+    Gamepads,
+    /// One of them, by its id.
+    Gamepad(u32),
+    /// Asking for its buttons.
+    Assign,
+    /// Where content comes from.
+    Library,
+    /// What is looked up online, and the keys for that.
+    Online,
+    /// The hidden items.
+    Hidden,
+    /// The collections that the user put nowhere.
+    HiddenCollections,
+    /// How one content type looks and is played.
+    Kind(ContentKind),
+    Themes(ContentKind),
+    /// What can be changed about the look of a type.
+    ThemeFields(ContentKind),
+    Folders(FolderUse),
+    /// Choosing a file or folder.
+    Browse(Browse),
+    /// The background music for a place.
+    Music(MusicPlace),
+    /// How the player is set up, in a menu.
+    Player,
+    /// The consoles whose buttons can be assigned.
+    Controls,
+    /// The buttons of one of them, and what is pressed for each.
+    Buttons(System),
+    /// What games are played with.
+    Emulators,
+    /// One that the user added, by its id.
+    Emulator(String),
+    /// The consoles it can play.
+    Consoles(String),
+    /// What to do with what it saved when it is removed.
+    RemoveEmulator(String),
+    /// Choosing what plays a console or a game, in a menu.
+    PlayedBy,
+    /// How the RetroArch that comes with Hub is set up.
+    RetroArch,
+    /// Choosing a core.
+    Cores,
+    /// Choosing what to play music on.
+    Outputs,
+    /// Choosing the language of this.
+    Languages(Spoken),
+    /// The shelves of the home tab.
+    Shelves,
+    /// One of them, by its place among [`Layout::all_shelves`].
+    Shelf(usize),
+    /// What is known about the item the menu is for.
+    Details,
+    /// What can be done about one of these.
+    Detail(Field),
+    /// The services that can have an entry for what the menu is for.
+    Matches,
+    /// Choosing the entry of one.
+    Match(Service),
+    /// Choosing a collection to add what the menu is for to.
+    Collections,
+    /// What was picked for the collection the menu is for.
+    Contents,
+    /// Whether to delete it.
+    DeleteCollection,
+    /// Whether to delete the picture or video that the menu is for.
+    DeleteCapture,
+    /// Typing a text.
+    Text(Input),
+}
+
+/// What a text is typed for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Input {
+    /// A field of an item.
+    Detail(Field),
+    /// The key for a service.
+    Key(Service),
+    /// The title of a shelf, by its place.
+    ShelfTitle(usize),
+    /// What to look for at a service.
+    Match(Service),
+    /// Something about the emulator whose page is below.
+    Emulator(Part),
+    /// The name of a new collection.
+    Collection,
+    /// The name of a filter to keep.
+    Filter,
+}
+
+/// What confirming a row does.
+enum Action {
+    Open(Page),
+    /// Shows the file browser.
+    Browse(Browse),
+    /// Shows what a service has for what the menu is for.
+    Ask(Service),
+    /// Makes the request and shows this in place of the page.
+    Replace(Page, SettingsRequest),
+    /// Makes the request and leaves the page.
+    Finish(SettingsRequest),
+    /// Only leaves the page.
+    Leave,
+    Request(SettingsRequest),
+    /// Nothing, as there is nothing to do.
+    Nothing,
+    /// Starts what the menu is about.
+    Start {
+        anew: bool,
+    },
+    /// Marks what the menu is about as a favorite, or no longer.
+    Favorite,
+    /// Adds what the menu is about to the music that plays.
+    Add(Adding),
+    /// Nothing, for the reason given.
+    Refuse(String),
+}
+
+/// What left or right does on a row.
+struct Step {
+    request: SettingsRequest,
+    /// Where focus goes, to stay on what was moved.
+    focus: usize,
+}
+
+struct Row {
+    shown: ViewSettingsRow,
+    action: Action,
+    left: Option<Step>,
+    right: Option<Step>,
+}
+
+impl Row {
+    fn new(label: impl Into<String>, action: Action) -> Self {
+        let shown = ViewSettingsRow {
+            label: label.into(),
+            enabled: !matches!(action, Action::Refuse(_)),
+            ..ViewSettingsRow::default()
+        };
+        Self {
+            shown,
+            action,
+            left: None,
+            right: None,
+        }
+    }
+
+    fn value(mut self, value: impl Into<String>) -> Self {
+        self.shown.value = value.into();
+        self
+    }
+
+    fn control(mut self, control: ViewControl) -> Self {
+        self.shown.control = control;
+        self
+    }
+
+    fn icon(mut self, icon: ViewIcon) -> Self {
+        self.shown.icon = Some(icon);
+        self
+    }
+
+    /// Marks it if it is the one that is `chosen` on its page.
+    fn chosen(self, chosen: bool) -> Self {
+        match chosen {
+            true => self.control(ViewControl::Chosen),
+            false => self,
+        }
+    }
+}
+
+/// The settings tab's state.
+pub(crate) struct SettingsPages {
+    preferences: Preferences,
+    /// What collections are called, as shelves can be named after them.
+    names: Names,
+    /// What the menu showing is about; `None` for the settings themselves.
+    subject: Option<Subject>,
+    /// The picture or video of the screen that it is about instead: what that shows, and its
+    /// file.
+    capture: Option<(String, PathBuf)>,
+    /// The collection that is always there which it is about instead, and what that is called.
+    fixed: Option<(String, Which)>,
+    /// The open pages, each with its focused row; the last one is showing.
+    /// Never empty.
+    pages: Vec<(Page, usize)>,
+    /// What came of the last action, until the next input.
+    message: String,
+    /// What is being typed, on a page for a text.
+    typing: Typing,
+    /// What the file browser shows; empty until the adapter has answered.
+    listing: Listing,
+    /// What a service was asked for last, in a menu.
+    asked: Option<Asked>,
+    /// What a folder with BIOS files is chosen for.
+    bios: Option<BiosQuestion>,
+    /// Whether that is all there is, as it did not begin in the settings.
+    is_apart: bool,
+    /// A filter that is about to be kept.
+    naming: Option<Naming>,
+    /// While the buttons of a gamepad are asked for, whether it has each of those so far.
+    assigning: Vec<bool>,
+    /// Whether something is to be pressed for the button of a console that has focus.
+    hearing: bool,
+    /// Which column of these buttons has focus.
+    column: Device,
+    scanning: bool,
+}
+
+impl SettingsPages {
+    pub(crate) fn new() -> Self {
+        Self {
+            preferences: Preferences::default(),
+            names: Names::default(),
+            subject: None,
+            capture: None,
+            fixed: None,
+            pages: vec![(Page::Sections, 0)],
+            message: String::new(),
+            typing: Typing::default(),
+            listing: Listing::default(),
+            asked: None,
+            bios: None,
+            is_apart: false,
+            naming: None,
+            assigning: Vec::new(),
+            hearing: false,
+            column: Device::Keyboard,
+            scanning: false,
+        }
+    }
+
+    pub(crate) fn set_scanning(&mut self, scanning: bool) {
+        self.scanning = scanning;
+    }
+
+    /// What it shows, as the adapter supplied it.
+    pub(crate) fn preferences(&self) -> &Preferences {
+        &self.preferences
+    }
+
+    pub(crate) fn set_preferences(&mut self, preferences: Preferences) {
+        let emulator = self.focused_emulator();
+        self.preferences = preferences;
+        if let Some(emulator) = emulator {
+            self.follow_emulator(&emulator);
+        }
+        // A gamepad that is gone takes its page with it, as does the last hidden item.
+        let gamepads = &self.preferences.gamepads;
+        let hides = !self.hidden_items().is_empty();
+        let hides_collections = self.hidden_collections() > 0;
+        self.pages.retain(|(page, _)| match page {
+            Page::Gamepads => !gamepads.is_empty(),
+            Page::Hidden => hides,
+            Page::HiddenCollections => hides_collections,
+            Page::Controls => !self.preferences.consoles.is_empty(),
+            Page::Emulator(id) | Page::Consoles(id) | Page::RemoveEmulator(id) => {
+                let mut emulators = self.preferences.emulators.iter();
+                emulators.any(|emulator| emulator.id == *id)
+            }
+            Page::Gamepad(id) => gamepads.iter().any(|gamepad| gamepad.id == *id),
+            _ => true,
+        });
+        self.clamp();
+    }
+
+    /// Shows how far asking for the buttons of a gamepad is: whether it has each of
+    /// [`Control::ASKED`] so far, or `None` once that is over.
+    pub(crate) fn set_assigning(&mut self, given: Option<Vec<bool>>) {
+        let asking = *self.page() == Page::Assign;
+        match given {
+            Some(given) => {
+                if !asking {
+                    self.pages.push((Page::Assign, 0));
+                }
+                self.assigning = given;
+                self.focus(self.assigning.len());
+            }
+            None if asking => {
+                self.pages.pop();
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn set_names(&mut self, names: Names) {
+        self.names = names;
+    }
+
+    /// The language of the interface.
+    pub(crate) fn language(&self) -> Language {
+        self.preferences.language
+    }
+
+    fn texts(&self) -> &'static Texts {
+        self.language().texts()
+    }
+
+    pub(crate) fn set_message(&mut self, message: String) {
+        self.message = message;
+    }
+
+    /// Whether the page asks for a text.
+    pub(crate) fn is_typing(&self) -> bool {
+        matches!(self.page(), Page::Text(_))
+    }
+
+    /// The keyboard, if the page asks for a text.
+    pub(crate) fn keyboard(&self) -> Option<&Typing> {
+        self.is_typing().then_some(&self.typing)
+    }
+
+    /// How many pages are open on top of the first.
+    pub(crate) fn depth(&self) -> usize {
+        self.pages.len() - 1
+    }
+
+    /// The text being typed, if the page asks for one.
+    pub(crate) fn typing(&self) -> Option<ViewTyping> {
+        let texts = &self.texts().keys;
+        let Page::Text(input) = self.page() else {
+            return None;
+        };
+        let secret = matches!(input, Input::Key(_));
+        Some(self.typing.view(secret, texts))
+    }
+
+    /// Takes the text typed so far.
+    pub(crate) fn edit(&mut self, text: &str) {
+        if self.is_typing() {
+            self.typing.set_text(text);
+        }
+    }
+
+    /// Takes the text typed where a page asks for one, and leaves the page.
+    pub(crate) fn submit(&mut self, text: &str) -> Option<SettingsRequest> {
+        let Page::Text(input) = *self.page() else {
+            return None;
+        };
+        let text = text.trim();
+        let text = (!text.is_empty()).then(|| text.to_string());
+        let edit = match input {
+            Input::Detail(field) => match self.enter_detail(field, text.as_deref()) {
+                Ok(request) => Some(request),
+                Err(problem) => {
+                    self.typing.set_text(&text.unwrap_or_default());
+                    self.message = problem.into();
+                    return None;
+                }
+            },
+            Input::Filter => match self.name_filter(text.as_deref()) {
+                Ok(request) => request,
+                Err(problem) => {
+                    self.typing.set_text(&text.unwrap_or_default());
+                    self.message = problem.into();
+                    return None;
+                }
+            },
+            _ => None,
+        };
+        self.finish();
+        self.typing = Typing::default();
+        match input {
+            Input::Detail(_) | Input::Filter => edit,
+            Input::Match(service) => self.ask(service, text),
+            Input::Emulator(part) => self.enter_part(part, text),
+            Input::Collection => self.add_to_new(&text?),
+            Input::Key(service) => Some(SettingsRequest::Key(service, text.map(Secret))),
+            Input::ShelfTitle(index) => Some(self.arrange_shelves(|shelves| {
+                if let Some(shelf) = shelves.get_mut(index) {
+                    shelf.title = text;
+                }
+            })),
+        }
+    }
+
+    /// What a text is before it is changed.
+    fn text_of(&self, page: &Page) -> String {
+        match page {
+            Page::Text(Input::ShelfTitle(index)) => {
+                let shelf = self
+                    .preferences
+                    .layout
+                    .all_shelves()
+                    .into_iter()
+                    .nth(*index);
+                shelf.and_then(|shelf| shelf.title).unwrap_or_default()
+            }
+            Page::Text(Input::Detail(field)) => self.detail_text(*field),
+            Page::Text(Input::Match(_)) => self.asked_name(),
+            Page::Text(Input::Emulator(part)) => self.part(*part),
+            _ => String::new(),
+        }
+    }
+
+    /// Returns to the first page of the settings.
+    pub(crate) fn reset(&mut self) {
+        self.subject = None;
+        self.capture = None;
+        self.fixed = None;
+        self.asked = None;
+        self.bios = None;
+        self.is_apart = false;
+        self.naming = None;
+        self.pages = vec![(Page::Sections, 0)];
+        self.typing = Typing::default();
+        self.message.clear();
+    }
+
+    pub(crate) fn view(&self) -> ViewSettings {
+        let page = self.beside();
+        let note = if self.message.is_empty() {
+            match page {
+                Some(Page::Browse(_)) => self.listing.path.display().to_string(),
+                Some(Page::Match(_)) => self.match_note(),
+                Some(Page::Gamepads) if self.preferences.gamepads.is_empty() => {
+                    self.texts().settings.no_gamepad.into()
+                }
+                Some(Page::Outputs) if self.preferences.outputs.is_none() => {
+                    self.texts().matching.searching.into()
+                }
+                _ => String::new(),
+            }
+        } else {
+            self.message.clone()
+        };
+        let shown = |rows: Vec<Row>| rows.into_iter().map(|row| row.shown).collect();
+        let in_sections = self.in_sections();
+        let buttons_of = match page {
+            Some(Page::Buttons(system)) => Some(system),
+            _ => None,
+        };
+        ViewSettings {
+            sections: shown(self.sections()),
+            section: self.pages[0].1,
+            in_sections,
+            rows: shown(page.as_ref().map_or(Vec::new(), |page| self.rows_of(page))),
+            page: page.map_or(String::new(), |page| format!("{page:?}")),
+            focused: if in_sections { 0 } else { self.focused() },
+            column: self.column(),
+            drawing: buttons_of.map(Drawing::of),
+            hearing: self.hearing,
+            note,
+        }
+    }
+
+    pub(crate) fn handle_input(&mut self, input: NavInput) -> Outcome {
+        self.message.clear();
+        if self.is_typing() && input != NavInput::Back {
+            if self.typing.handle_input(input) == Typed::Done {
+                let text = self.typing.text().to_string();
+                return self
+                    .submit(&text)
+                    .map_or(Outcome::Handled, Outcome::Request);
+            }
+            return Outcome::Handled;
+        }
+        let focused = self.focused();
+        if let Some(outcome) = self.move_on_drawing(input) {
+            return outcome;
+        }
+        match input {
+            NavInput::Up if focused == 0 => return Outcome::Above,
+            NavInput::Up => self.focus(focused - 1),
+            NavInput::Down => self.focus(focused + 1),
+            NavInput::Confirm => return self.confirm(),
+            NavInput::Left | NavInput::Right if matches!(self.page(), Page::Buttons(_)) => {
+                self.column = match input {
+                    NavInput::Left => Device::Keyboard,
+                    _ => Device::Gamepad,
+                };
+            }
+            // Between the sections and the page beside them.
+            NavInput::Right if self.in_sections() && self.beside().is_some() => {
+                return self.confirm();
+            }
+            NavInput::Left if self.pages.len() == 2 && !self.steps_left() && !self.is_apart => {
+                self.pages.pop();
+            }
+            NavInput::Left => return self.step(|row| row.left),
+            NavInput::Right => return self.step(|row| row.right),
+            NavInput::Back if self.in_sections() => return Outcome::Leave,
+            NavInput::Back => {
+                self.pages.pop();
+            }
+            _ => {}
+        }
+        Outcome::Handled
+    }
+
+    /// Opens the section at `section`, from any page.
+    pub(crate) fn pick_section(&mut self, section: usize) -> Outcome {
+        if section >= self.sections().len() {
+            return Outcome::Handled;
+        }
+        self.message.clear();
+        self.typing = Typing::default();
+        self.pages = vec![(Page::Sections, section)];
+        self.confirm()
+    }
+
+    /// Does what confirming the row at `row` does, on the page beside the sections.
+    pub(crate) fn pick_row(&mut self, row: usize) -> Outcome {
+        let Some(page) = self.beside() else {
+            return Outcome::Handled;
+        };
+        if row >= self.rows_of(&page).len() {
+            return Outcome::Handled;
+        }
+        self.message.clear();
+        if self.in_sections() {
+            self.pages.push((page, 0));
+        }
+        self.focus(row);
+        self.confirm()
+    }
+
+    /// The same for a cell of that row, where there is one for each device.
+    pub(crate) fn pick_cell(&mut self, row: usize, column: usize) -> Outcome {
+        let Some(column) = COLUMNS.get(column) else {
+            return Outcome::Handled;
+        };
+        self.column = *column;
+        self.pick_row(row)
+    }
+
+    fn confirm(&mut self) -> Outcome {
+        let mut rows = self.rows();
+        if rows.is_empty() {
+            return Outcome::Handled;
+        }
+        match rows.swap_remove(self.focused()).action {
+            // There is nothing to focus on it, such as without a gamepad.
+            Action::Open(page) if self.in_sections() && self.rows_of(&page).is_empty() => {
+                Outcome::Handled
+            }
+            Action::Open(page) => {
+                self.typing = Typing::new(&self.text_of(&page));
+                let request = match page {
+                    Page::Outputs => SettingsRequest::Outputs,
+                    _ => SettingsRequest::Refresh,
+                };
+                // Among so many, the one that is chosen is where to begin.
+                let at = match page {
+                    Page::Zones(region) => self.zone_in(region),
+                    _ => 0,
+                };
+                self.pages.push((page, at));
+                Outcome::Request(request)
+            }
+            Action::Browse(of) => {
+                self.pages.push((Page::Browse(of), 0));
+                self.listing = Listing::default();
+                Outcome::Request(SettingsRequest::Browse(of.files(), None))
+            }
+            Action::Ask(service) => {
+                self.pages.push((Page::Match(service), 0));
+                self.ask(service, None)
+                    .map_or(Outcome::Handled, Outcome::Request)
+            }
+            Action::Replace(page, request) => {
+                self.finish();
+                self.pages.push((page, 0));
+                Outcome::Request(request)
+            }
+            Action::Finish(request) => {
+                self.finish();
+                Outcome::Request(request)
+            }
+            Action::Leave => {
+                self.finish();
+                Outcome::Handled
+            }
+            Action::Request(request) => Outcome::Request(request),
+            Action::Nothing => Outcome::Handled,
+            Action::Start { anew } => Outcome::Start { anew },
+            Action::Favorite => Outcome::Favorite,
+            Action::Add(place) => {
+                if let Some(subject) = &mut self.subject {
+                    subject.added = Some(place);
+                }
+                Outcome::Add(place)
+            }
+            Action::Refuse(reason) => {
+                self.message = reason;
+                Outcome::Handled
+            }
+        }
+    }
+
+    /// Leaves the page, as something was chosen on it. For a field of an item or a time zone,
+    /// that is all there was to do about it.
+    fn finish(&mut self) {
+        self.pages.pop();
+        if let Page::Detail(_) | Page::Regions = self.page() {
+            self.pages.pop();
+        }
+    }
+
+    fn step(&mut self, direction: impl Fn(Row) -> Option<Step>) -> Outcome {
+        let row = self.rows().into_iter().nth(self.focused());
+        let Some(step) = row.and_then(direction) else {
+            return Outcome::Handled;
+        };
+        self.focus(step.focus);
+        Outcome::Request(step.request)
+    }
+
+    /// Whether left changes the focused row.
+    fn steps_left(&self) -> bool {
+        let row = self.rows().into_iter().nth(self.focused());
+        row.is_some_and(|row| row.left.is_some())
+    }
+
+    fn in_sections(&self) -> bool {
+        self.pages.len() == 1
+    }
+
+    /// The page beside the sections: the open one, or what the focused section opens.
+    fn beside(&self) -> Option<Page> {
+        if !self.in_sections() {
+            return Some(self.page().clone());
+        }
+        match self.sections().into_iter().nth(self.focused()) {
+            Some(Row {
+                action: Action::Open(page),
+                ..
+            }) => Some(page),
+            _ => None,
+        }
+    }
+
+    fn page(&self) -> &Page {
+        &self.pages[self.pages.len() - 1].0
+    }
+
+    pub(crate) fn focused(&self) -> usize {
+        self.pages[self.pages.len() - 1].1
+    }
+
+    /// Focuses `row`, or the last one if there are fewer.
+    fn focus(&mut self, row: usize) {
+        let last = self.rows().len().saturating_sub(1);
+        if let Some((_, focused)) = self.pages.last_mut() {
+            *focused = row.min(last);
+        }
+    }
+
+    /// Keeps focus on a row after the rows changed.
+    fn clamp(&mut self) {
+        self.focus(self.focused());
+    }
+
+    fn rows(&self) -> Vec<Row> {
+        self.rows_of(self.page())
+    }
+
+    fn rows_of(&self, page: &Page) -> Vec<Row> {
+        match page {
+            Page::Sections => self.sections(),
+            Page::Interface => self.interface(),
+            Page::Time => self.time_rows(),
+            Page::Regions => self.regions(),
+            Page::Zones(region) => self.zones(region),
+            Page::Sound => self.sound(),
+            Page::Soundtrack => self.soundtrack(),
+            Page::Gamepads => self.gamepads(),
+            Page::Gamepad(id) => self.gamepad(*id),
+            Page::Assign => self.controls(),
+            Page::Library => self.library(),
+            Page::Online => self.online(),
+            Page::Hidden => self.hidden_items(),
+            Page::HiddenCollections => self.hidden_collection_rows(),
+            Page::Kind(kind) => self.kind(*kind),
+            Page::Themes(kind) => self.themes(*kind),
+            Page::ThemeFields(kind) => self.theme_fields(*kind),
+            Page::Folders(of) => self.folders(*of),
+            Page::Browse(of) => self.browse(*of),
+            Page::Music(place) => self.music_rows(*place),
+            Page::Player => self.player_rows(),
+            Page::Controls => self.consoles_with_games(),
+            Page::Buttons(system) => self.button_rows(*system),
+            Page::Emulators => self.emulators(),
+            Page::Emulator(id) => self.emulator_rows(id),
+            Page::Consoles(id) => self.consoles(id),
+            Page::RemoveEmulator(id) => self.remove_emulator(id),
+            Page::PlayedBy => self.played_by(),
+            Page::RetroArch => self.retroarch(),
+            Page::Details => self.detail_rows(),
+            Page::Detail(field) => self.detail_actions(*field),
+            Page::Cores => self.core_rows(),
+            Page::Outputs => self.output_rows(),
+            Page::Languages(of) => self.language_rows(*of),
+            Page::Matches => self.matching_rows(),
+            Page::Match(service) => self.match_rows(*service),
+            Page::Shelves => self.shelves(),
+            Page::Shelf(index) => self.shelf(*index),
+            Page::Collections => self.collection_rows(),
+            Page::Contents => self.order_rows(),
+            Page::DeleteCollection => self.delete_collection(),
+            Page::DeleteCapture => self.delete_capture(),
+            Page::Text(_) => Vec::new(),
+        }
+    }
+
+    fn sections(&self) -> Vec<Row> {
+        if let Some(subject) = &self.subject {
+            return self.menu_sections(subject);
+        }
+        if self.capture.is_some() {
+            return self.capture_sections();
+        }
+        if let Some((_, which)) = &self.fixed {
+            return self.fixed_sections(which);
+        }
+        let texts = self.texts();
+        if self.naming.is_some() {
+            return vec![Row::new(texts.collections.name, Action::Nothing)];
+        }
+        if self.is_apart {
+            return vec![Row::new(texts.bios.bios, Action::Browse(Browse::Bios))];
+        }
+        let shared = [
+            (
+                texts.settings.interface,
+                Page::Interface,
+                ViewIcon::Interface,
+            ),
+            (texts.settings.sound, Page::Sound, ViewIcon::Sound),
+            (texts.settings.gamepads, Page::Gamepads, ViewIcon::Gamepads),
+            (texts.settings.library, Page::Library, ViewIcon::Library),
+        ];
+        let kinds = ContentKind::ALL.map(|kind| {
+            let label = (texts.kinds)(kind);
+            (label, Page::Kind(kind), ViewIcon::Kind(kind))
+        });
+        let sections = shared.into_iter().chain(kinds);
+        sections
+            .map(|(label, page, icon)| Row::new(label, Action::Open(page)).icon(icon))
+            .collect()
+    }
+
+    /// A row that left and right step through, to `previous` and
+    /// `next`.
+    fn choice<T: Copy>(
+        &self,
+        index: usize,
+        label: &str,
+        (previous, next): (T, T),
+        choose: fn(T) -> SettingsRequest,
+    ) -> Row {
+        let step = |value| {
+            Some(Step {
+                request: choose(value),
+                focus: index,
+            })
+        };
+        let action = Action::Request(choose(next));
+        Row {
+            left: step(previous),
+            right: step(next),
+            ..Row::new(label, action)
+        }
+    }
+}
+
+/// The values before and after `current` in `all`, wrapping.
+pub(crate) fn around<T: Copy + PartialEq>(all: &[T], current: T) -> (T, T) {
+    let at = all.iter().position(|other| *other == current).unwrap_or(0);
+    let count = all.len();
+    (all[(at + count - 1) % count], all[(at + 1) % count])
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,56 @@
+// A large title over the picture, or a panel with the poster beside a grid.
+
+import { DetailData, Texts, Theme } from "@credenza/contract.slint";
+import { Story } from "@credenza/surfaces/story.slint";
+
+export component DetailPane inherits Rectangle {
+    in property <DetailData> detail;
+    in property <bool> has-detail;
+    in property <bool> has-cover;
+    in property <image> cover;
+
+    property <bool> wide: self.width > 480px;
+    property <string> button: "▶  " + root.detail.action;
+
+    if root.wide: Story {
+        x: 0px;
+        y: root.height > 260px ? 14px : 0px;
+        width: min(parent.width, 760px);
+        height: parent.height - self.y;
+        detail: root.detail;
+        has-detail: root.has-detail;
+        title-size: 46px;
+        title-weight: 900;
+        label-color: Theme.accent;
+        button: root.button;
+        button-fill: white;
+        button-ink: #141414;
+    }
+    if !root.wide: Rectangle {
+        background: #1c1c1c;
+
+        VerticalLayout {
+            padding: 18px;
+            spacing: 14px;
+            if root.has-cover: Rectangle {
+                height: root.height * 0.38;
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.cover;
+                    image-fit: contain;
+                }
+            }
+            Story {
+                vertical-stretch: 1;
+                detail: root.detail;
+                has-detail: root.has-detail;
+                title-size: 26px;
+                title-wraps: true;
+                button: root.button;
+                button-fill: white;
+                button-ink: #141414;
+            }
+        }
+    }
+}

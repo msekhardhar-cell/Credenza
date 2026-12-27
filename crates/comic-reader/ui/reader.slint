@@ -1,0 +1,352 @@
+// The window of the reader: pages, and over them the menu or what comes at the end. What is
+// where is up to reader.rs; this only draws it and reports what the user does.
+
+// Where a page is, in pixels of the screen. Without a width it is not on the screen.
+export struct Place {
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+}
+
+// A part of a picture: from where on, and how high, as shares of its height.
+export struct Band {
+    from: float,
+    height: float,
+    image: image,
+}
+
+export struct Picture {
+    bands: [Band],
+    // Said in place of the picture, if there is something wrong with it.
+    problem: string,
+}
+
+export struct MenuRow {
+    label: string,
+    // What is set; empty for the row with the page.
+    value: string,
+}
+
+// Everything is laid out for a screen of 1280x720 and as much larger as the screen is.
+global Unit {
+    in-out property <length> u: 1px;
+}
+
+component Label inherits Text {
+    color: #f2f2f2;
+    font-size: 18 * Unit.u;
+    vertical-alignment: center;
+}
+
+// A part of the menu that can be clicked.
+component Click inherits TouchArea {
+    callback back();
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+            root.back();
+        }
+    }
+}
+
+component MenuLine inherits Rectangle {
+    in property <MenuRow> line;
+    in property <bool> focused;
+    // On the row with the page.
+    in property <bool> is-page;
+    in property <string> place;
+    in property <float> share;
+
+    callback pick();
+    callback step(bool);
+    callback go(float);
+    callback back();
+
+    height: (root.is-page ? 84 : 52) * Unit.u;
+    border-radius: 8 * Unit.u;
+    background: root.focused ? #ffffff26 : transparent;
+
+    Click {
+        clicked => { root.pick(); }
+        back => { root.back(); }
+    }
+
+    Label {
+        x: 18 * Unit.u;
+        y: 0;
+        height: 52 * Unit.u;
+        text: root.line.label;
+    }
+
+    if root.is-page: Label {
+        x: parent.width - self.width - 18 * Unit.u;
+        y: 0;
+        height: 52 * Unit.u;
+        text: root.place;
+        font-weight: 700;
+    }
+
+    if root.is-page: Rectangle {
+        x: 18 * Unit.u;
+        y: 58 * Unit.u;
+        width: parent.width - 36 * Unit.u;
+        height: 6 * Unit.u;
+        border-radius: self.height / 2;
+        background: #ffffff40;
+
+        Rectangle {
+            x: 0;
+            width: max(parent.height, parent.width * root.share);
+            border-radius: self.height / 2;
+            background: #f2f2f2;
+        }
+        bar := Click {
+            y: -10 * Unit.u;
+            height: 26 * Unit.u;
+            clicked => { root.go(self.mouse-x / self.width); }
+            moved => { root.go(self.mouse-x / self.width); }
+            back => { root.back(); }
+        }
+    }
+
+    if !root.is-page: HorizontalLayout {
+        x: parent.width - self.width - 6 * Unit.u;
+        width: self.preferred-width;
+        spacing: 4 * Unit.u;
+
+        for arrow[index] in ["‹", root.line.value, "›"]: Rectangle {
+            width: index == 1 ? value.preferred-width : 32 * Unit.u;
+            value := Label {
+                text: arrow;
+                color: index == 1 ? #f2f2f2 : (root.focused ? #f2f2f2 : #ffffff66);
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            if index != 1: Click {
+                clicked => { root.step(index == 2); }
+                back => { root.back(); }
+            }
+        }
+    }
+}
+
+export component ReaderWindow inherits Window {
+    // The slots for pages. Apart from their places, so that moving a page leaves its picture
+    // alone.
+    in property <[Picture]> pictures;
+    in property <[Place]> places;
+    in property <color> paper-surround: black;
+
+    // Instead of everything, when there is no comic.
+    in property <string> failure;
+
+    in property <string> comic-title;
+    in property <bool> menu-open;
+    in property <[MenuRow]> menu-rows;
+    in property <int> focused;
+    in property <string> place;
+    in property <float> share;
+
+    in property <bool> end-open;
+    in property <string> end-heading;
+    in property <string> end-title;
+    in property <[string]> answers;
+
+    // Whether a gamepad is in use, and the mouse is not.
+    in property <bool> gamepad;
+
+    // Whether something moves. `frame` is called again and again then, if it `ticks`.
+    in property <bool> moving;
+    in property <bool> ticks;
+    callback frame();
+    private property <duration> now: root.moving && root.ticks ? animation-tick() : 0ms;
+    changed now => { root.frame(); }
+
+    callback key(string, bool);
+    callback key-released(string);
+    // The window is not in use any more, so no key is.
+    callback let-go();
+    // A click on a page, at this share of the width.
+    callback click(float);
+    callback wheel(length, length);
+    callback back();
+    callback pick(int);
+    callback step(int, bool);
+    callback go(float);
+    callback resized();
+    // Pages were made. Not from here, but from the threads that make them.
+    callback arrived();
+
+    title: root.comic-title;
+    preferred-width: 1280px;
+    preferred-height: 720px;
+    background: root.paper-surround;
+    forward-focus: keys;
+
+    changed width => { root.resized(); }
+    changed height => { root.resized(); }
+
+    private property <length> unit: min(root.width / 1280, root.height / 720);
+    changed unit => { Unit.u = root.unit; }
+    init => { Unit.u = root.unit; }
+
+    private property <bool> pointer-moved;
+    hide := Timer {
+        interval: 2s;
+        running: root.pointer-moved;
+        triggered => { root.pointer-moved = false; }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            root.key(event.text, event.repeat);
+            accept
+        }
+        key-released(event) => {
+            root.key-released(event.text);
+            accept
+        }
+        changed has-focus => {
+            if (!self.has-focus) {
+                root.let-go();
+            }
+        }
+    }
+
+    for picture[index] in root.pictures: Rectangle {
+        property <Place> at: root.places[index];
+        visible: at.width > 0;
+        x: at.x * 1phx;
+        y: at.y * 1phx;
+        width: at.width * 1phx;
+        height: at.height * 1phx;
+
+        for band in picture.bands: Image {
+            y: band.from * parent.height;
+            width: 100%;
+            height: band.height * parent.height;
+            source: band.image;
+            image-fit: fill;
+        }
+        if picture.problem != "": Rectangle {
+            background: #80808030;
+            Label {
+                width: 90%;
+                text: picture.problem;
+                color: #909090;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    pages := TouchArea {
+        mouse-cursor: root.gamepad || !(root.pointer-moved || root.menu-open || root.end-open) ? MouseCursor.none : MouseCursor.default;
+        clicked => { root.click(self.mouse-x / self.width); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.move) {
+                root.pointer-moved = true;
+                hide.restart();
+            }
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                root.back();
+            }
+        }
+        scroll-event(event) => {
+            root.wheel(event.delta-x, event.delta-y);
+            accept
+        }
+    }
+
+    if root.failure != "": Label {
+        width: 80%;
+        text: root.failure;
+        font-size: 24 * Unit.u;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+
+    if root.menu-open: Rectangle {
+        x: parent.width - self.width;
+        width: 440 * Unit.u;
+        background: #161616f0;
+
+        Click { back => { root.back(); } }
+
+        VerticalLayout {
+            padding: 24 * Unit.u;
+            spacing: 6 * Unit.u;
+            alignment: start;
+
+            Label {
+                text: root.comic-title;
+                font-size: 22 * Unit.u;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 8 * Unit.u; }
+            for row[index] in root.menu-rows: MenuLine {
+                line: row;
+                focused: index == root.focused;
+                is-page: row.value == "";
+                place: root.place;
+                share: root.share;
+                pick => { root.pick(index); }
+                step(ahead) => { root.step(index, ahead); }
+                go(share) => { root.go(share); }
+                back => { root.back(); }
+            }
+        }
+    }
+
+    if root.end-open: Rectangle {
+        background: #000000b0;
+
+        Click { back => { root.back(); } }
+
+        Rectangle {
+            width: 560 * Unit.u;
+            height: box.preferred-height;
+            border-radius: 14 * Unit.u;
+            background: #1c1c1c;
+
+            box := VerticalLayout {
+                padding: 32 * Unit.u;
+                spacing: 12 * Unit.u;
+
+                Label {
+                    text: root.end-heading;
+                    color: #b0b0b0;
+                    horizontal-alignment: center;
+                }
+                Label {
+                    text: root.end-title;
+                    font-size: 26 * Unit.u;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: 12 * Unit.u; }
+                HorizontalLayout {
+                    spacing: 14 * Unit.u;
+                    for answer[index] in root.answers: Rectangle {
+                        height: 54 * Unit.u;
+                        horizontal-stretch: 1;
+                        border-radius: 8 * Unit.u;
+                        background: index == root.focused ? #f2f2f2 : #ffffff1a;
+
+                        Label {
+                            text: answer;
+                            color: index == root.focused ? #161616 : #f2f2f2;
+                            font-weight: 700;
+                        }
+                        Click {
+                            clicked => { root.pick(index); }
+                            back => { root.back(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

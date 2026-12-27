@@ -1,0 +1,58 @@
+// A panel with a thick outline and its caption below; the focused one is lettered white
+// on black and stands off the page.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Art } from "@credenza/surfaces/art.slint";
+
+export component ItemCard inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <length> inset: root.focused ? 0px : Theme.focus-growth;
+    animate inset { duration: Theme.motion; easing: ease-out; }
+
+    if !data.blank: Rectangle {
+        x: root.inset;
+        y: root.inset;
+        width: parent.width - 2 * root.inset;
+        height: parent.height - 2 * root.inset;
+
+        if root.focused: Rectangle {
+            x: 6px;
+            y: 6px;
+            background: root.active ? #111111 : #8b877d;
+        }
+        Rectangle {
+            background: root.focused ? #111111 : white;
+
+            Art {
+                y: 0px;
+                height: parent.height - Theme.caption-height + 8px;
+                data: root.data;
+            }
+            Rectangle {
+                y: parent.height - Theme.caption-height + 8px;
+                height: 3px;
+                background: #111111;
+            }
+            Text {
+                x: 8px;
+                y: parent.height - Theme.caption-height + 11px;
+                width: parent.width - 16px;
+                height: Theme.caption-height - 14px;
+                text: data.title;
+                color: root.focused ? white : #111111;
+                font-size: Theme.font-badge;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle {
+                border-width: root.focused ? 5px : 3px;
+                border-color: #111111;
+            }
+        }
+    }
+}

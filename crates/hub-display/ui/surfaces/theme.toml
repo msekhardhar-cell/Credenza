@@ -1,0 +1,64 @@
+# The built-in theme, after ARTFLIX by fagnerpc, a theme for EmulationStation:
+# https://github.com/fagnerpc/Alekfull-ARTFLIX. Only the look is; none of its files
+# are used, as they may not be.
+#
+# Its tokens are the defaults in ../tokens.slint, and its surfaces stand in for
+# those another theme does not have.
+name = "ARTFLIX style"
+version = "1.0"
+contract_version = 7
+content = ["games"]
+
+[fields.accent]
+type = "color"
+value = "#ff4a53"
+configurable = true
+label = "Accent color"
+options = [
+    "#ff6b6b", "#ffb454", "#ffd84a", "#8fe06a", "#3fd0c0",
+    "#5cc8ff", "#9db8ff", "#d0a8ff", "#ff9ccb",
+]
+
+[fields.surface-focused]
+type = "color"
+value = "#c80813"
+configurable = true
+label = "Highlight color"
+options = [
+    "#b3202a", "#a14a00", "#7a5c00", "#2c7030", "#0b6e66",
+    "#1b62b0", "#5644c4", "#9c2a72",
+]
+
+[fields.gap]
+type = "number"
+value = 14
+configurable = true
+label = "Space between cards"
+min = 4
+max = 32
+step = 2
+
+[fields.radius]
+type = "number"
+value = 4
+configurable = true
+label = "Round corners"
+min = 0
+max = 20
+step = 2
+
+[fields.backdrop-blur]
+type = "bool"
+value = false
+configurable = true
+label = "Blurred backdrop"
+
+[fields.collections-view]
+type = "choice"
+value = "list"
+configurable = true
+
+[fields.items-view]
+type = "choice"
+value = "list"
+configurable = true

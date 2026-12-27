@@ -1,0 +1,69 @@
+# In the style of Netflix. Everything is drawn for Hub; not affiliated with or
+# endorsed by Netflix.
+name = "Netflix style"
+version = "1.0"
+contract_version = 7
+content = ["video"]
+
+[fields]
+background = "#141414"
+surface = "#262626"
+surface-focused = "#e50914"
+text = "#ffffff"
+text-dim = "#b3b3b3"
+border = "#6a6a6a"
+border-focused = "#ffffff"
+radius = 4
+caption-height = 0
+motion = 220
+detail-placement = "right"
+detail-size = 330
+list-detail-placement = "top"
+list-detail-size = 290
+row-detail-placement = "top"
+row-detail-size = 330
+font-heading = 20
+
+[fields.accent]
+type = "color"
+value = "#ff4b53"
+configurable = true
+label = "Accent color"
+options = [
+    "#ff6b6b", "#ffb454", "#ffd84a", "#8fe06a", "#3fd0c0",
+    "#5cc8ff", "#9db8ff", "#d0a8ff", "#ff9ccb",
+]
+
+[fields.gap]
+type = "number"
+value = 8
+configurable = true
+label = "Space between cards"
+min = 4
+max = 32
+step = 2
+
+[fields.focus-growth]
+type = "number"
+value = 7
+configurable = true
+label = "Growth of the focused card"
+min = 0
+max = 12
+step = 1
+
+[fields.backdrop-blur]
+type = "bool"
+value = false
+configurable = true
+label = "Blurred backdrop"
+
+[fields.collections-view]
+type = "choice"
+value = "shelf"
+configurable = true
+
+[fields.items-view]
+type = "choice"
+value = "shelf"
+configurable = true

@@ -1,0 +1,109 @@
+diff --git a/disk_control_interface.c b/disk_control_interface.c
+index 8850e1049f54..ce8cb038e068 100644
+--- a/disk_control_interface.c
++++ b/disk_control_interface.c
+@@ -524,6 +524,45 @@ bool disk_control_set_index_next(
+    return disk_control_set_index(disk_control, image_index, verbosity);
+ }
+ 
++/* For how long the tray stays open. */
++#define DISK_TRAY_OPEN_USEC 1000000
++
++/* When to close the tray; 0 if it is not open for a change. */
++static retro_time_t disk_close_at = 0;
++
++bool disk_control_change(
++      disk_control_interface_t *disk_control,
++      retro_time_t now, bool verbosity)
++{
++   unsigned num_images;
++
++   if (!disk_control_enabled(disk_control))
++      return false;
++
++   num_images = disk_control->cb.get_num_images();
++   if (num_images < 2 || num_images == UINT_MAX)
++      return false;
++
++   if (     !disk_control->cb.get_eject_state()
++         && !disk_control_set_eject_state(disk_control, true, false))
++      return false;
++
++   disk_close_at = now + DISK_TRAY_OPEN_USEC;
++   return disk_control_set_index(disk_control,
++         (disk_control->cb.get_image_index() + 1) % num_images, verbosity);
++}
++
++void disk_control_close_tray(
++      disk_control_interface_t *disk_control,
++      retro_time_t now)
++{
++   if (!disk_close_at || now < disk_close_at)
++      return;
++   disk_close_at = 0;
++   if (disk_control_enabled(disk_control))
++      disk_control_set_eject_state(disk_control, false, false);
++}
++
+ /**
+  * disk_control_set_index_prev:
+  *
+diff --git a/disk_control_interface.h b/disk_control_interface.h
+index b9bd9d0afa84..feffad39929a 100644
+--- a/disk_control_interface.h
++++ b/disk_control_interface.h
+@@ -190,6 +190,28 @@ bool disk_control_set_index_next(
+       disk_control_interface_t *disk_control,
+       bool verbosity);
+ 
++/**
++ * disk_control_change:
++ *
++ * Opens the tray and puts the next disk in it, or the first
++ * one after the last. disk_control_close_tray() closes it.
++ *
++ * @return true if there is another disk.
++ **/
++bool disk_control_change(
++      disk_control_interface_t *disk_control,
++      retro_time_t now, bool verbosity);
++
++/**
++ * disk_control_close_tray:
++ *
++ * Closes the tray some time after disk_control_change(), as
++ * games have to notice that it was open.
++ **/
++void disk_control_close_tray(
++      disk_control_interface_t *disk_control,
++      retro_time_t now);
++
+ /**
+  * disk_control_set_index_prev:
+  *
+diff --git a/retroarch.c b/retroarch.c
+index b16728310b01..4575a6961d8d 100644
+--- a/retroarch.c
++++ b/retroarch.c
+@@ -5196,7 +5196,8 @@ bool command_event(enum event_command cmd, void *data)
+                if (!settings->bools.notification_show_disk_control)
+                   verbose     = false;
+ 
+-               disk_control_set_index_next(&sys_info->disk_control, verbose);
++               disk_control_change(&sys_info->disk_control,
++                     cpu_features_get_time_usec(), verbose);
+             }
+             else
+             {
+diff --git a/runloop.c b/runloop.c
+index 8223190a5a93..e85f07248605 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -7021,6 +7021,7 @@ static enum runloop_state_enum runloop_check_state(
+          RARCH_DISK_EJECT_TOGGLE, CMD_EVENT_DISK_EJECT_TOGGLE,
+          RARCH_DISK_NEXT,         CMD_EVENT_DISK_NEXT,
+          RARCH_DISK_PREV,         CMD_EVENT_DISK_PREV);
++   disk_control_close_tray(&runloop_st->system.disk_control, current_time);
+ 
+    /* Check cheat hotkeys */
+    HOTKEY_CHECK3(

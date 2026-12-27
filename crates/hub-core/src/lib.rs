@@ -1,0 +1,92 @@
+//! `hub-core` — the pure frontend application core (ADR-0013).
+//!
+//! This is the domain and orchestration of the launcher frontend: the content
+//! [`Library`] it browses, the navigation and view-state machine
+//! ([`AppState`]), the view model it presents ([`View`]), and the orchestrator
+//! ([`Hub`]) that drives it all through the platform ports. It depends **only**
+//! on [`hub_traits`] — the ports — and knows nothing about Slint, `wgpu`,
+//! SDL, `winit`, the OS or the process API. The dependency arrow
+//! points here; concrete platform code lives in an adapter (`hub-desktop`) that
+//! implements the ports and wires them into this core.
+//!
+//! Because the core holds no platform, every rule in it is testable with fake
+//! ports and plain values — no window, no audio device, no child process.
+//!
+//! Hub renders no content (ADR-0014): activating an item is reported by
+//! [`Hub::tick`] and handed to an external player by the adapter,
+//! using launch plans from `hub-players`. The
+//! library itself is built from disk by `hub-library` (ADR-0017).
+
+#![forbid(unsafe_code)]
+
+pub mod app;
+mod asking;
+mod captures;
+pub mod collections;
+mod conditions;
+mod controls;
+pub mod cues;
+mod edits;
+mod emulator;
+pub mod favorites;
+mod genres;
+pub mod hidden;
+pub mod hub;
+pub mod language;
+pub mod layout;
+pub mod library;
+pub mod matches;
+pub mod music;
+mod names;
+mod output;
+pub mod player;
+mod playing;
+mod progress;
+pub mod query;
+pub mod settings;
+mod system;
+mod text;
+mod time;
+mod typing;
+pub mod view;
+
+pub use app::{AppState, Effect, Tab};
+pub use asking::{BiosQuestion, BiosStage};
+pub use captures::Capture;
+pub use collections::{CollectionChange, Collections, Contents, Member, Own, Playlist};
+pub use conditions::{Conditions, Status};
+pub use controls::{Assigned, Buttons, Drawing, Keys, Spot, can_be_assigned};
+pub use edits::{Edit, Edits, Field, Target};
+pub use emulator::{Emulator, GAME, Offer, RETROARCH, Upkeep};
+pub use favorites::Favorites;
+pub use genres::Genre;
+pub use hidden::Hidden;
+pub use hub::{Flow, Hub, TickOutcome};
+pub use language::{Language, Texts};
+pub use layout::{Layout, Places, Section, Selector, Shelf, ThemeViews, ViewType, Views, Which};
+pub use library::{
+    ContentKind, ItemDetails, ItemId, KeptItem, Library, LibraryItem, Metadata, Rating,
+};
+pub use matches::{Candidate, Entry, Match, Matches, Question, Service};
+pub use music::{Adding, Music, MusicAction, MusicPlace, NowPlaying, Place, Soundtrack};
+pub use output::Output;
+pub use player::{
+    Aspect, ComicSettings, Core, FAST_FORWARD, GameSettings, Graphics, Installed, LANGUAGES,
+    MOST_RUN_AHEAD, MusicSettings, PageBackground, PageFit, Picture, Players, ReadingDirection,
+    ReplayGain, SAMPLES, SCALES, Scope, Shader, VideoSettings, VideoShape, language_names,
+    subtitle_delays, subtitle_sizes,
+};
+pub use progress::{Progress, Reached};
+pub use query::{Collection, Group, GroupKind, Overview, Query, Sort, auto_collections};
+pub use settings::{ACCENTS, DEFAULT_SIZE, SIZES, Volumes};
+pub use settings::{
+    FieldOption, Files, FolderUse, Folders, Listing, Preferences, Secret, SettingsRequest,
+    ThemeChoice, ThemeField, Themes,
+};
+pub use system::{System, thumbnail_name};
+pub use time::{ClockStyle, DateStyle, Moment, TimeStyle, TimeZone};
+pub use view::{
+    BINDING_CONTRACT_VERSION, Empty, View, ViewCell, ViewControl, ViewDetail, ViewEntry, ViewIcon,
+    ViewJump, ViewKey, ViewMenu, ViewPanel, ViewPanelRow, ViewPicture, ViewPlaying, ViewSettings,
+    ViewSettingsRow, ViewShelf, ViewTab, ViewTyping, Zone,
+};

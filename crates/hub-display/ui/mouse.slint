@@ -1,0 +1,58 @@
+// The mouse. What it does is up to hub-input and hub-core; this only tells them what was
+// clicked. Elements in front of others get the mouse, wherever they are in the window.
+
+import { CardData } from "shared.slint";
+
+// Reports to the adapter.
+export global Mouse {
+    // Something was clicked: what it is, on which shelf or in which column if there are
+    // several, and its place.
+    callback pick(string, int, int);
+    // The right button.
+    callback back();
+    // The wheel was turned, or two fingers moved.
+    callback wheel(length, length);
+}
+
+// Where only the wheel and the right button do something.
+export component MouseArea inherits TouchArea {
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+            Mouse.back();
+        }
+    }
+    scroll-event(event) => {
+        Mouse.wheel(event.delta-x, event.delta-y);
+        accept
+    }
+}
+
+// Lies over something that can be clicked: a "tab", "card", "section", "row", "cell",
+// "panel-row", "answer", "music" or "search".
+export component Pick inherits MouseArea {
+    in property <string> what;
+    in property <int> shelf;
+    in property <int> index;
+
+    clicked => { Mouse.pick(root.what, root.shelf, root.index); }
+}
+
+// Lies over a card.
+export component PickCard inherits Pick {
+    in property <CardData> data;
+
+    what: "card";
+    shelf: root.data.shelf;
+    index: root.data.index;
+    enabled: !root.data.blank;
+}
+
+// Lies over a button for the music.
+export component PickMusic inherits Pick {
+    what: "music";
+}
+
+// Lies over a tab.
+export component PickTab inherits Pick {
+    what: "tab";
+}

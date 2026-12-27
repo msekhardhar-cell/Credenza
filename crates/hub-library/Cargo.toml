@@ -1,0 +1,29 @@
+# hub-library — build the content library from disk (ADR-0017).
+#
+# Scanners and readers for community metadata formats. All I/O goes through the hub-traits FileSystem
+# port, so the crate names no platform; its dependencies are format parsers,
+# kept here so hub-core stays free of them.
+[package]
+name = "hub-library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-core = { path = "../hub-core" }
+# System identification: which folder, file or playlist belongs to which console.
+hub-traits = { path = "../hub-traits" }
+
+# Audio tags (ID3, Vorbis comments, MP4) behind one accessor API.
+lofty = "0.26"
+# ES gamelist.xml, Kodi .nfo and ComicInfo.xml. Same version Slint pulls in.
+quick-xml = "0.41"
+# RetroArch .lpl playlists are JSON.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# ComicInfo.xml inside a CBZ. Deflate and stored are the only methods in use.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+thiserror = { workspace = true }
+tracing = { workspace = true }

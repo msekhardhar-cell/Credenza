@@ -1,0 +1,40 @@
+// The picture at the top right, running out into black where the text and the posters
+// are.
+
+import { Theme } from "@credenza/contract.slint";
+import { Pictures } from "@credenza/surfaces/pictures.slint";
+
+export component Backdrop inherits Rectangle {
+    in property <image> first;
+    in property <image> second;
+    in property <bool> show-second;
+    in property <bool> has-image;
+    in property <bool> covered;
+
+    property <float> presence: root.has-image && !root.covered ? 1 : 0;
+    animate presence { duration: Theme.fade; }
+
+    if root.presence > 0: Rectangle {
+        x: parent.width * 0.26;
+        y: 0px;
+        width: parent.width * 0.74;
+        height: parent.height * 0.72;
+
+        Pictures {
+            width: 100%;
+            height: 100%;
+            first: root.first;
+            second: root.second;
+            show-second: root.show-second;
+        }
+        Rectangle {
+            background: @linear-gradient(90deg, Theme.background 0%, Theme.background.with-alpha(0.72) 22%, Theme.background.with-alpha(0) 60%);
+        }
+        Rectangle {
+            background: @linear-gradient(180deg, Theme.background.with-alpha(0.55) 0%, Theme.background.with-alpha(0) 25%, Theme.background.with-alpha(0) 55%, Theme.background 100%);
+        }
+        Rectangle {
+            background: Theme.background.with-alpha(1 - root.presence);
+        }
+    }
+}

@@ -1,0 +1,899 @@
+//! What the settings tab changes while Hub runs (ADR-0020).
+//!
+//! A change is applied and sent to the database, and the settings tab is given what is
+//! in effect afterwards.
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
+
+use hub_core::language::MessageTexts;
+use hub_core::{
+    BiosQuestion, BiosStage, ContentKind, Core, Edit, Emulator, Field, Files, GameSettings, Group,
+    KeptItem, Layout, Match, Output, Preferences, RETROARCH, Scope, Secret, Service,
+    SettingsRequest, System, Target, Upkeep,
+};
+use hub_display::images::own::OwnImages;
+use hub_display::theme::look::default_theme;
+use hub_input::Assigned;
+use hub_players::emulator::Emulators;
+use hub_store::Settings;
+use hub_traits::Supervisor;
+use slint_interpreter::ComponentHandle;
+
+use crate::app::show_time;
+use crate::appearance::Appearance;
+use crate::captures::Captures;
+use crate::config::{Config, ConfigCommand, Setting};
+use crate::dirs::Dirs;
+use crate::folders;
+use crate::input::SharedInput;
+use crate::installs::{Installs, Outcome};
+use crate::lookups::Lookups;
+use crate::outputs::Outputs;
+use crate::scans::Scans;
+use crate::session::{Scan, Session};
+use crate::setup::Setup;
+use crate::storage::Storage;
+
+/// Does what the settings tab asks for, mostly by handing it on to the part it is about.
+pub struct Frontend {
+    dirs: Dirs,
+    session: Rc<Session>,
+    storage: Rc<Storage>,
+    input: SharedInput,
+    /// How far asking for the buttons of a gamepad is, as it is shown.
+    assigning: RefCell<Option<Vec<bool>>>,
+    /// Whether the interface shows that something is to be pressed.
+    hearing: Cell<bool>,
+    /// Whether the settings say that the window fills the screen.
+    fullscreen: Cell<bool>,
+    own_images: OwnImages,
+    /// The cores RetroArch has, as of when the settings were last opened.
+    cores: RefCell<Vec<Core>>,
+    appearance: Rc<Appearance>,
+    scans: Rc<Scans>,
+    lookups: Rc<Lookups>,
+    outputs: Rc<Outputs>,
+    installs: Rc<Installs>,
+    captures: Rc<Captures>,
+    /// What the BIOS files are for that emulators are getting, by their ids, and what is to be
+    /// said if they are not found.
+    getting: RefCell<BTreeMap<String, BiosQuestion>>,
+    /// Whether Hub is to start anew once it has ended.
+    restarts: Cell<bool>,
+    this: Weak<Self>,
+}
+
+impl Frontend {
+    /// The settings of Hub as it shows itself in `appearance`. `supervisor` starts what works
+    /// in the background.
+    pub fn new(
+        dirs: Dirs,
+        session: Rc<Session>,
+        storage: Rc<Storage>,
+        input: SharedInput,
+        appearance: Rc<Appearance>,
+        supervisor: Rc<dyn Supervisor>,
+    ) -> Rc<Self> {
+        let lookups = Lookups::new(session.clone(), storage.clone(), dirs.artwork.clone());
+        let covers = dirs.comic_covers.clone();
+        let scans = Scans::new(session.clone(), lookups.clone(), supervisor.clone(), covers);
+        let outputs = Outputs::new(session.clone(), supervisor);
+        let installs = Installs::new(session.clone(), dirs.emulators.clone());
+        let captures = Captures::new(
+            session.clone(),
+            storage.clone(),
+            input.clone(),
+            dirs.captures.clone(),
+        );
+        let frontend = Rc::new_cyclic(|this| Self {
+            own_images: OwnImages::new(dirs.own_images.clone()),
+            dirs,
+            session,
+            storage,
+            input,
+            assigning: RefCell::default(),
+            hearing: Cell::default(),
+            fullscreen: Cell::new(false),
+            cores: RefCell::default(),
+            appearance,
+            scans,
+            lookups,
+            outputs,
+            installs,
+            captures,
+            getting: RefCell::default(),
+            restarts: Cell::default(),
+            this: this.clone(),
+        });
+        let this = frontend.this.clone();
+        frontend.session.on_settings(move |request| {
+            let this = this.clone();
+            // Later, as this can be running in a callback of the very window that
+            // the request replaces.
+            slint::Timer::single_shot(Duration::ZERO, move || {
+                if let Some(frontend) = this.upgrade() {
+                    frontend.handle(request);
+                }
+            });
+        });
+        let this = frontend.this.clone();
+        frontend.session.on_lacking(move |question| {
+            if let Some(frontend) = this.upgrade() {
+                let folders = frontend.setup().roots.games;
+                frontend.get_bios(question, BiosStage::Missing, folders);
+            }
+        });
+        frontend.appearance.on_reloaded(frontend.refresher());
+        frontend.captures.on_change(frontend.refresher());
+        let this = frontend.this.clone();
+        frontend.installs.on_change(move |id, outcome| {
+            if let Some(frontend) = this.upgrade() {
+                frontend.follow_install(id, outcome);
+            }
+        });
+        frontend.refresh();
+        let output = frontend.storage.settings.borrow().output();
+        if output.is_some_and(|output| output.node.is_none()) {
+            // It was chosen when only its name was kept, which is not enough for games.
+            frontend.look_for_outputs();
+        }
+        frontend
+    }
+
+    /// Whether the user wants Hub to start anew once it has ended.
+    pub fn restarts(&self) -> bool {
+        self.restarts.get()
+    }
+
+    /// The window and its themes.
+    pub fn appearance(&self) -> &Appearance {
+        &self.appearance
+    }
+
+    /// What makes pictures and videos of the screen.
+    pub fn captures(&self) -> &Captures {
+        &self.captures
+    }
+
+    /// The scan that runs, and what comes after it.
+    pub fn scans(&self) -> &Scans {
+        &self.scans
+    }
+
+    /// What the settings come down to now.
+    fn setup(&self) -> Setup {
+        Setup::new(&self.storage.settings.borrow(), &self.dirs.default_roots)
+    }
+
+    fn texts(&self) -> &'static MessageTexts {
+        &self.storage.texts().messages
+    }
+
+    /// Supplies the settings tab with what is in effect, for a part that changed that later.
+    fn refresher(&self) -> impl Fn() + 'static {
+        let this = self.this.clone();
+        move || {
+            if let Some(frontend) = this.upgrade() {
+                frontend.refresh();
+            }
+        }
+    }
+
+    fn handle(&self, request: SettingsRequest) {
+        let settings = || self.storage.settings.borrow_mut();
+        let message = match request {
+            SettingsRequest::Refresh => {
+                self.cores.replace(self.session.players().retroarch.cores());
+                String::new()
+            }
+            SettingsRequest::Theme(kind, name) => self.appearance.change_theme(kind, &name),
+            SettingsRequest::ThemeField(kind, name, value) => {
+                self.appearance.change_field(kind, &name, &value)
+            }
+            SettingsRequest::ResetTheme(kind) => {
+                let layout = settings().layout();
+                if let Some(mut layout) = layout {
+                    layout.tabs.retain(|(tab, _)| *tab != kind);
+                    settings().set_layout(&layout);
+                }
+                self.appearance.reset_theme(kind)
+            }
+            SettingsRequest::Browse(files, folder) => self.browse(files, folder),
+            SettingsRequest::Folders(of, folders) => {
+                let changed = settings().set_folders(of, folders.as_deref());
+                match changed {
+                    Ok(()) => self.rescan(),
+                    Err(error) => (self.texts().nothing_changed)(&error),
+                }
+            }
+            SettingsRequest::Rescan => self.rescan(),
+            SettingsRequest::OpenFiles => {
+                let roots = self.setup().roots;
+                let places = [roots.games, roots.video, roots.music, roots.comics].concat();
+                self.session.open_files(places);
+                String::new()
+            }
+            SettingsRequest::Online(online) => {
+                settings().set_online(online);
+                self.apply_online();
+                String::new()
+            }
+            SettingsRequest::Key(service, key) => {
+                let key = key.as_ref().map(|Secret(key)| key.as_str());
+                settings().set_key(service, key);
+                self.apply_online();
+                String::new()
+            }
+            // Refreshing applies these.
+            SettingsRequest::Language(language) => {
+                settings().set_language(language);
+                String::new()
+            }
+            SettingsRequest::Size(size) => {
+                settings().set_size(size);
+                String::new()
+            }
+            SettingsRequest::Accent(accent) => {
+                settings().set_accent(accent);
+                String::new()
+            }
+            SettingsRequest::Time(time) => {
+                settings().set_time(time);
+                String::new()
+            }
+            SettingsRequest::Volumes(volumes) => {
+                settings().set_volumes(volumes);
+                String::new()
+            }
+            SettingsRequest::Music(place, music) => {
+                let changed = settings().set_music(place, &music);
+                changed.map_or_else(
+                    |error| (self.texts().nothing_changed)(&error),
+                    |()| String::new(),
+                )
+            }
+            SettingsRequest::AssignButtons(id) => {
+                self.input.borrow_mut().assign(id, Instant::now());
+                String::new()
+            }
+            SettingsRequest::ResetButtons(id) => {
+                let model = self.input.borrow_mut().reset(id);
+                if let Some(model) = model {
+                    self.storage.store.set_gamepad_mapping(&model, None);
+                }
+                String::new()
+            }
+            SettingsRequest::Hear => {
+                self.input.borrow_mut().hear(Instant::now());
+                String::new()
+            }
+            SettingsRequest::Fullscreen(fullscreen) => {
+                settings().set_fullscreen(fullscreen);
+                self.appearance.window().window().set_fullscreen(fullscreen);
+                String::new()
+            }
+            SettingsRequest::Restart => {
+                self.restarts.set(true);
+                let _ = slint::quit_event_loop();
+                String::new()
+            }
+            SettingsRequest::Captures(allowed) => {
+                self.captures.allow(allowed);
+                String::new()
+            }
+            SettingsRequest::DeleteCapture(path) => match self.captures.delete(&path) {
+                Ok(()) => String::new(),
+                Err(error) => (self.texts().nothing_changed)(&error),
+            },
+            SettingsRequest::Layout(layout) => {
+                settings().set_layout(&layout);
+                String::new()
+            }
+            SettingsRequest::Game(scope, settings) => self.set_up_games(scope, settings),
+            SettingsRequest::Emulator(emulator) => self.keep_emulator(emulator),
+            SettingsRequest::RemoveEmulator { id, with_saves } => {
+                self.remove_emulator(&id, with_saves)
+            }
+            SettingsRequest::UpdateEmulator(id) => {
+                let folders = self.setup().roots.games;
+                let there = self.emulator(&id);
+                self.installs.update(&id, there.as_ref(), folders);
+                String::new()
+            }
+            SettingsRequest::BiosFolder(question, folder) => {
+                self.get_bios(question, BiosStage::NotThere, vec![folder]);
+                String::new()
+            }
+            SettingsRequest::OpenEmulator(id) => {
+                self.session.open_emulator(&id);
+                String::new()
+            }
+            SettingsRequest::Comic(scopes, settings) => {
+                let item = scopes.first().and_then(|scope| self.item_of(scope));
+                self.storage.store.set_comics(&scopes, item, &settings);
+                let mut players = self.storage.players.borrow_mut();
+                for scope in scopes {
+                    players.set_comics(scope, settings);
+                }
+                String::new()
+            }
+            SettingsRequest::Listening(scopes, settings) => {
+                let item = scopes.first().and_then(|scope| self.item_of(scope));
+                self.storage.store.set_music(&scopes, item, &settings);
+                let mut players = self.storage.players.borrow_mut();
+                for scope in scopes {
+                    players.set_music(scope, settings.clone());
+                }
+                String::new()
+            }
+            SettingsRequest::Watching(scopes, settings) => {
+                let item = scopes.first().and_then(|scope| self.item_of(scope));
+                self.storage.store.set_videos(&scopes, item, &settings);
+                let mut players = self.storage.players.borrow_mut();
+                for scope in scopes {
+                    players.set_videos(scope, settings.clone());
+                }
+                String::new()
+            }
+            SettingsRequest::Outputs => {
+                self.look_for_outputs();
+                String::new()
+            }
+            SettingsRequest::Output(output) => {
+                settings().set_output(output);
+                String::new()
+            }
+            SettingsRequest::Edit(target, field, edit) => self.edit(&target, field, edit),
+            SettingsRequest::Candidates(question) => {
+                self.lookups.ask(question);
+                String::new()
+            }
+            SettingsRequest::Match(target, service, to) => {
+                self.set_match(&target, service, to);
+                String::new()
+            }
+            SettingsRequest::MarkFinished(id, finished) => {
+                self.session.mark_finished(id, finished);
+                String::new()
+            }
+            SettingsRequest::Hide(id) => {
+                if let Some(item) = self.session.kept(id) {
+                    self.storage.store.hide(item.clone());
+                    self.storage.hidden.borrow_mut().hide(item);
+                    self.show_hidden();
+                }
+                String::new()
+            }
+            SettingsRequest::Collection(change) => {
+                for gone in self.session.change_own(&change) {
+                    self.forget(&gone);
+                }
+                String::new()
+            }
+            SettingsRequest::Show(id) => {
+                self.storage.store.show(id);
+                self.storage.hidden.borrow_mut().show(id);
+                self.show_hidden();
+                // It was left out of this too.
+                self.lookups.start();
+                String::new()
+            }
+        };
+        self.refresh();
+        if !message.is_empty() {
+            self.session.set_settings_message(message);
+        }
+    }
+
+    /// Does what `command` says about the settings, and has it count at once. Returns what to
+    /// print.
+    pub fn configure(&self, command: &ConfigCommand) -> anyhow::Result<String> {
+        let themes = |settings: &Settings| {
+            ContentKind::ALL.map(|kind| settings.theme(kind).map(String::from))
+        };
+        let before = themes(&self.storage.settings.borrow());
+        let config = Config {
+            storage: &self.storage,
+            dirs: &self.dirs,
+        };
+        let done = config.run(command)?;
+        let mut failures = Vec::new();
+        let (mut scans, mut looks_up) = (false, false);
+        for setting in &done.set {
+            match setting {
+                Setting::Folders(_) => scans = true,
+                Setting::Online | Setting::Key(_) => looks_up = true,
+                Setting::Output => self.look_for_outputs(),
+                Setting::Fullscreen => {
+                    let fullscreen = self.setup().display.fullscreen;
+                    self.appearance.window().window().set_fullscreen(fullscreen);
+                }
+                Setting::Theme(kind) => {
+                    let theme = self
+                        .storage
+                        .settings
+                        .borrow()
+                        .theme(*kind)
+                        .map(String::from);
+                    let theme = theme.unwrap_or_else(|| default_theme(*kind).into());
+                    let failure = self.appearance.change_theme(*kind, &theme);
+                    if !failure.is_empty() {
+                        let old = before[*kind as usize].as_deref();
+                        let mut settings = self.storage.settings.borrow_mut();
+                        settings.set_theme(*kind, old.unwrap_or_else(|| default_theme(*kind)));
+                        failures.push(failure);
+                    }
+                }
+                // Refreshing applies these.
+                _ => {}
+            }
+        }
+        if looks_up {
+            self.apply_online();
+        }
+        if scans {
+            failures.push(self.rescan());
+        }
+        self.refresh();
+        self.storage.store.settle();
+        failures.extend(self.storage.failure());
+        failures.retain(|failure| !failure.is_empty());
+        anyhow::ensure!(failures.is_empty(), failures.join(" "));
+        Ok(done.text)
+    }
+
+    /// Scans the folders, as what is in them may have changed. One that is being done may have
+    /// seen what was there before, and is dropped.
+    pub fn scan_anew(&self) {
+        let failure = self.rescan();
+        self.refresh();
+        if !failure.is_empty() {
+            self.session.set_notice(&failure);
+        }
+    }
+
+    /// Scans the folders, unless that is being done.
+    pub fn scan(&self) -> Result<(), String> {
+        if self.scans.is_running() {
+            return Ok(());
+        }
+        let failure = self.rescan();
+        self.refresh();
+        if failure.is_empty() {
+            Ok(())
+        } else {
+            Err(failure)
+        }
+    }
+
+    fn is_fullscreen(&self) -> bool {
+        self.appearance.window().window().is_fullscreen()
+    }
+
+    /// Has the settings say whether the window fills the screen. The system decides on that some
+    /// time after it was asked, and can change it by itself.
+    pub fn follow_window(&self) {
+        if self.is_fullscreen() != self.fullscreen.get() {
+            self.refresh();
+        }
+    }
+
+    /// Shows what became of the gamepads: which there are, and how far asking for the buttons
+    /// of one is. What was assigned is stored, and so is what was pressed for the button of a
+    /// console.
+    pub fn follow_gamepads(&self) {
+        let (given, assigned, changed, hearing, heard) = {
+            let mut input = self.input.borrow_mut();
+            (
+                input.assigning(),
+                input.take_assigned(),
+                input.take_changed(),
+                input.is_hearing(),
+                input.take_heard(),
+            )
+        };
+        if let Some(Assigned { guid, mapping }) = assigned {
+            let store = &self.storage.store;
+            store.set_gamepad_mapping(&guid, Some(&mapping));
+        }
+        if *self.assigning.borrow() != given {
+            self.session.set_assigning(given.clone());
+            self.assigning.replace(given);
+        }
+        if self.hearing.replace(hearing) != hearing {
+            self.session.set_hearing(hearing);
+        }
+        if let Some(request) = heard.and_then(|pressed| self.session.heard(pressed)) {
+            self.handle(request);
+        } else if changed {
+            self.refresh();
+        }
+    }
+
+    /// What there is to keep about the item `scope` is, if it is one.
+    fn item_of(&self, scope: &Scope) -> Option<KeptItem> {
+        match scope {
+            Scope::Item(id) => self.session.kept(*id),
+            Scope::Kind(_) | Scope::Group(_) => None,
+        }
+    }
+
+    /// Looks what there is to play on, and what the system calls the one that is chosen.
+    fn look_for_outputs(&self) {
+        let this = self.this.clone();
+        self.outputs.look(move || {
+            let Some(frontend) = this.upgrade() else {
+                return;
+            };
+            let chosen = frontend.storage.settings.borrow().output();
+            let mut found = frontend.outputs.found().into_iter().flatten();
+            let found = found.find(|found| {
+                let is_new = |chosen: &Output| chosen.name == found.name && chosen != found;
+                chosen.as_ref().is_some_and(is_new)
+            });
+            if found.is_some() {
+                frontend.storage.settings.borrow_mut().set_output(found);
+            }
+            frontend.refresh();
+        });
+    }
+
+    /// The emulator with this id, if there is one.
+    fn emulator(&self, id: &str) -> Option<Emulator> {
+        let emulators = self.storage.emulators.borrow();
+        emulators.iter().find(|emulator| emulator.id == id).cloned()
+    }
+
+    /// Stores an emulator, in place of the one with the same id.
+    fn keep_emulator(&self, emulator: Emulator) -> String {
+        if let Err(error) = self.storage.store.set_emulator(&emulator) {
+            return (self.texts().nothing_changed)(&error);
+        }
+        let mut emulators = self.storage.emulators.borrow_mut();
+        emulators.retain(|other| other.id != emulator.id);
+        emulators.push(emulator);
+        // As they are read from the store.
+        emulators.sort_by_cached_key(|emulator| {
+            (emulator.name.to_ascii_lowercase(), emulator.id.clone())
+        });
+        String::new()
+    }
+
+    /// Forgets an emulator, and deletes it if Hub installed it.
+    fn remove_emulator(&self, id: &str, with_saves: bool) -> String {
+        let is_own = |emulator: Emulator| emulator.version.is_some();
+        if self.emulator(id).is_some_and(is_own)
+            && let Err(error) = self.installs.remove(id, with_saves)
+        {
+            return (self.texts().nothing_changed)(&error);
+        }
+        self.storage.store.remove_emulator(id);
+        let mut emulators = self.storage.emulators.borrow_mut();
+        emulators.retain(|emulator| emulator.id != id);
+        self.storage.players.borrow_mut().forget_emulator(id);
+        String::new()
+    }
+
+    /// Shows how far installing the emulator with this id is, or what came of it.
+    fn follow_install(&self, id: &str, outcome: Option<Outcome>) {
+        let players = self.session.players();
+        let name = || {
+            let mut offers = players.emulators.offers(|_| Upkeep::default()).into_iter();
+            let offer = offers.find(|offer| offer.id == id);
+            offer.map_or_else(|| "RetroArch".into(), |offer| offer.name)
+        };
+        let is_over = outcome.is_some();
+        let message = match outcome {
+            None => String::new(),
+            // What is asked next says more.
+            Some(Outcome::Newest) if !self.lacking(id).is_empty() => String::new(),
+            Some(Outcome::Newest) => (self.texts().is_newest)(&name()),
+            Some(Outcome::Failed(error)) => (self.texts().not_installed)(&name(), &error),
+            Some(Outcome::Installed(version)) => {
+                let there = self.emulator(id);
+                let new = players.emulators.installed(id, version, there.as_ref());
+                let message = new.map_or_else(String::new, |new| self.keep_emulator(new));
+                if there.is_none() && message.is_empty() {
+                    self.turn_on(id);
+                }
+                message
+            }
+        };
+        self.refresh();
+        if !message.is_empty() {
+            self.session.set_settings_message(message);
+        }
+        if is_over {
+            self.follow_bios(id);
+        }
+    }
+
+    /// Looks for the BIOS files that `question` is about in `folders`, or downloads them. If that
+    /// is of no use, `then` is said.
+    fn get_bios(&self, question: BiosQuestion, then: BiosStage, folders: Vec<PathBuf>) {
+        let id = question.emulator.clone();
+        if question.game.is_some() {
+            self.session.ask_for_bios(BiosQuestion {
+                stage: BiosStage::Looking,
+                ..question.clone()
+            });
+        }
+        let question = BiosQuestion {
+            stage: then,
+            ..question
+        };
+        self.installs.supply(&id, &question.systems, folders);
+        self.getting.borrow_mut().insert(id, question);
+    }
+
+    /// Starts the game that waits for the BIOS files of the emulator with this id, or asks for
+    /// those that are still missing.
+    fn follow_bios(&self, id: &str) {
+        let getting = self.getting.borrow_mut().remove(id);
+        let session = &self.session;
+        let waiting = getting.map(|question| (question.stage, question.game, question.anew));
+        let (stage, game, anew) = waiting.unwrap_or((BiosStage::Missing, None, false));
+        let systems = match game {
+            None if !session.shows_emulator(id) => return,
+            None => self.lacking(id),
+            // The user did not want to wait any longer.
+            Some(game) if !session.waits_for_bios(game) => return,
+            Some(game) => {
+                let lacking = session.lacking(id, game);
+                if lacking.is_empty() {
+                    session.stop_asking();
+                    return session.play(game, anew);
+                }
+                lacking
+            }
+        };
+        if !systems.is_empty() {
+            session.ask_for_bios(BiosQuestion {
+                emulator: id.into(),
+                systems,
+                game,
+                anew,
+                stage,
+            });
+        }
+    }
+
+    /// The consoles there are games for which the emulator with this id cannot play, as it lacks
+    /// a BIOS file.
+    fn lacking(&self, id: &str) -> Vec<System> {
+        let mut systems: Vec<_> = self.session.systems().into_iter().collect();
+        systems.sort_by_key(|system| system.label());
+        if id == RETROARCH {
+            // Others have something else to play them.
+            let players = self.storage.players.borrow();
+            systems.retain(|system| {
+                let emulator = players.games(&Scope::all_of(*system)).emulator;
+                emulator.is_none_or(|emulator| emulator == RETROARCH)
+            });
+        }
+        self.session.players().emulators.needs(id).lacking(systems)
+    }
+
+    /// How it is with the emulator with this id.
+    fn upkeep(&self, id: &str) -> Upkeep {
+        Upkeep {
+            lacks_bios: !self.lacking(id).is_empty(),
+            progress: self.installs.progress(id),
+        }
+    }
+
+    /// Has the emulator with this id play the consoles that nothing else here can.
+    fn turn_on(&self, id: &str) {
+        for system in Emulators::only_for(id) {
+            let scope = Scope::all_of(system);
+            let settings = self.storage.players.borrow().games(&scope);
+            if settings.emulator.is_none() {
+                let emulator = Some(id.into());
+                let settings = GameSettings {
+                    emulator,
+                    ..settings
+                };
+                self.set_up_games(scope, settings);
+            }
+        }
+    }
+
+    /// Stores how games are started.
+    fn set_up_games(&self, scope: Scope, settings: GameSettings) -> String {
+        let settings = self.session.players().retroarch.portable(settings);
+        let item = self.item_of(&scope);
+        match self.storage.store.set_games(&scope, item, &settings) {
+            Ok(()) => {
+                let mut players = self.storage.players.borrow_mut();
+                players.set_games(scope, settings);
+                String::new()
+            }
+            Err(error) => (self.texts().nothing_changed)(&error),
+        }
+    }
+
+    /// Stores and shows what the user entered, with a copy of an image.
+    fn edit(&self, target: &Target, field: Field, edit: Option<Edit>) -> String {
+        let edit = match edit {
+            Some(Edit::Image(file)) => match self.own_images.take(&file) {
+                Ok(copy) => Some(Edit::Image(copy)),
+                Err(error) => return (self.texts().no_image)(&file.display(), &error),
+            },
+            edit => edit,
+        };
+        let store = &self.storage.store;
+        match target {
+            Target::Item(id) => {
+                if let Some(item) = self.session.kept(*id) {
+                    store.set_item_edit(&item, field, edit.as_ref());
+                }
+            }
+            Target::Groups(groups) => store.set_group_edit(groups, field, edit.as_ref()),
+        }
+        let mut edits = self.storage.edits.borrow_mut();
+        for before in edits.set(target, field, edit) {
+            self.own_images.release(&before, &edits);
+        }
+        self.session.set_edits(edits.clone());
+        if matches!(target, Target::Item(_)) && field.is_looked_up_by() {
+            self.lookups.start();
+        }
+        String::new()
+    }
+
+    /// Forgets what the user said about the collection `group`, which is gone. Another could be
+    /// made with its name.
+    fn forget(&self, group: &Group) {
+        self.session.forget_favorite(group);
+        let mut settings = self.storage.settings.borrow_mut();
+        if let Some(mut layout) = settings.layout() {
+            layout.forget(group);
+            settings.set_layout(&layout);
+        }
+        drop(settings);
+        let target = Target::Groups(vec![group.clone()]);
+        for field in Field::ALL {
+            self.edit(&target, field, None);
+        }
+    }
+
+    /// Shows the library without the items that are hidden now.
+    fn show_hidden(&self) {
+        let hidden = self.storage.hidden.borrow().clone();
+        self.session.set_hidden(hidden);
+    }
+
+    /// Stores which entry of a service something is, and looks it up.
+    fn set_match(&self, target: &Target, service: Service, to: Option<Match>) {
+        let item = match target {
+            Target::Item(id) => self.session.kept(*id),
+            Target::Groups(_) => None,
+        };
+        let store = &self.storage.store;
+        store.set_match(target, item, service, to.as_ref());
+        let mut matches = self.storage.matches.borrow_mut();
+        matches.set(target, service, to);
+        self.session.set_matches(matches.clone());
+        // This reads them too.
+        drop(matches);
+        self.lookups.start();
+    }
+
+    /// Scans the chosen folders again, keeping the library until done.
+    fn rescan(&self) -> String {
+        let setup = self.setup();
+        match Scan::start(&self.dirs, setup.roots) {
+            Ok(scan) => {
+                self.scans.follow(scan, setup.lookups, || ());
+                String::new()
+            }
+            Err(error) => {
+                tracing::error!("cannot scan: {error:#}");
+                (self.texts().cannot_scan)(&error)
+            }
+        }
+    }
+
+    /// Looks metadata up as is set now.
+    fn apply_online(&self) {
+        self.lookups.set(self.setup().lookups);
+        // A running scan goes on to this when it is done.
+        if !self.scans.is_running() {
+            self.lookups.start();
+        }
+    }
+
+    /// Shows a folder in the file browser, with `files`. That starts where these are, if
+    /// there is such a place, and else at the user's home.
+    fn browse(&self, files: Files, folder: Option<PathBuf>) -> String {
+        let folder = folder.unwrap_or_else(|| match files {
+            Files::Shaders if self.session.players().retroarch.shaders().is_dir() => {
+                self.session.players().retroarch.shaders()
+            }
+            Files::Images => {
+                let pictures = self.dirs.pictures.as_ref();
+                pictures.unwrap_or(&self.dirs.home).clone()
+            }
+            Files::Music => {
+                let music = self.setup().roots.music.into_iter();
+                { music }
+                    .find(|folder| folder.is_dir())
+                    .unwrap_or_else(|| self.dirs.home.clone())
+            }
+            Files::Shaders | Files::None | Files::Programs => self.dirs.home.clone(),
+        });
+        match folders::list(&folder, files) {
+            Ok(listing) => {
+                self.session.set_listing(listing);
+                String::new()
+            }
+            Err(error) => (self.texts().cannot_open)(&folder.display(), &error),
+        }
+    }
+
+    /// Puts into effect what needs no more than that, and supplies the settings tab with
+    /// what is.
+    fn refresh(&self) {
+        let setup = self.setup();
+        self.fullscreen.set(self.is_fullscreen());
+        self.appearance.set_size(setup.display.size);
+        self.appearance.set_accent(setup.accent);
+        self.captures.follow_style();
+        show_time(&self.appearance.window(), &self.storage);
+        let sounds = self.session.sounds();
+        sounds.set_volumes(setup.volumes);
+        sounds.set_output(setup.output.clone());
+        sounds.set_music(setup.music.clone());
+        let keys = [
+            (Service::Tmdb, &setup.lookups.tmdb_key),
+            (Service::ComicVine, &setup.lookups.comicvine_key),
+            (Service::Rawg, &setup.lookups.rawg_key),
+        ];
+        let keys = keys.into_iter().filter(|(_, key)| key.is_some());
+        let keys = keys.map(|(service, _)| service).collect();
+        let layout = self.storage.settings.borrow().layout();
+        let layout = Layout {
+            themes: Box::new(self.appearance.views()),
+            ..layout.unwrap_or_else(Layout::standard)
+        };
+        self.session.rearrange(layout.clone());
+        self.session.set_preferences(Preferences {
+            themes: self.appearance.choices(),
+            folders: setup.folders,
+            layout,
+            online: setup.lookups.online,
+            keys,
+            language: setup.language,
+            // Not what is set: the command line and the system have a say too.
+            fullscreen: self.fullscreen.get(),
+            captures: self.captures.allowed(),
+            size: self.appearance.size(),
+            accent: setup.accent,
+            time: setup.time,
+            volumes: setup.volumes,
+            music: setup.music,
+            gamepads: self.input.borrow_mut().gamepads(),
+            gone: {
+                let mut chosen = self.storage.players.borrow().chosen();
+                chosen.retain(|chosen| !self.session.players().retroarch.has(chosen));
+                chosen
+            },
+            players: self.storage.players.borrow().clone(),
+            cores: self.cores.borrow().clone(),
+            emulators: self.storage.emulators.borrow().clone(),
+            offers: {
+                let emulators = &self.session.players().emulators;
+                emulators.offers(|id| self.upkeep(id))
+            },
+            consoles: self.session.systems().into_iter().collect(),
+            retroarch: self.upkeep(RETROARCH),
+            outputs: self.outputs.found(),
+            output: setup.output,
+            hidden: self.storage.hidden.borrow().clone(),
+        });
+    }
+}

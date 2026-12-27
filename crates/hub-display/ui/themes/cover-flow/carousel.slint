@@ -1,0 +1,131 @@
+// The focused cover faces the viewer; those beside it are turned towards it, on a
+// floor of black glass.
+//
+// Slint has no perspective. A turned cover is narrower, and black corners make its far
+// edge the shorter one, so covers must not overlap.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { PickCard } from "@credenza/surfaces/pick.slint";
+
+component Corner inherits Path {
+    // The far edge is at the right, or else at the left.
+    in property <bool> right;
+    // The three corners' heights, from the top: at the near edge, and at the far one.
+    in property <length> near-y;
+    in property <length> far-top;
+    in property <length> far-bottom;
+
+    property <float> near-x: root.right ? 0 : root.width / 1px;
+    property <float> far-x: root.right ? root.width / 1px + 1 : -1;
+
+    width: 100%;
+    height: 100%;
+    viewbox-width: root.width / 1px;
+    viewbox-height: root.height / 1px;
+    fill: Theme.background;
+    MoveTo {
+        x: root.near-x;
+        y: root.near-y / 1px;
+    }
+    LineTo {
+        x: root.far-x;
+        y: root.far-top / 1px;
+    }
+    LineTo {
+        x: root.far-x;
+        y: root.far-bottom / 1px;
+    }
+    Close { }
+}
+
+export component Carousel inherits Rectangle {
+    in property <[CardData]> cards;
+    in property <int> count;
+    in property <int> focused-index;
+    in property <bool> active;
+    in property <bool> square-covers;
+
+    property <length> front: min(self.height * 0.72, self.width * 0.4, 560px);
+    property <length> front-width: root.square-covers ? root.front : root.front * 0.7;
+    property <length> pitch: root.front-width * 0.36;
+    property <float> position: root.focused-index;
+    animate position { duration: Theme.motion * 1.4; easing: ease-out-quart; }
+
+    clip: true;
+
+    for card in root.cards: Rectangle {
+        property <float> offset: card.index - root.position;
+        // How far it is turned: 0 for the one in front, and the side it is on.
+        property <float> turn: min(1, abs(offset));
+        property <length> depth: root.front * 0.13 * turn;
+
+        x: root.width / 2 + offset * root.pitch + max(-1, min(1, offset)) * root.front-width * 0.36 - self.width / 2;
+        y: 0px;
+        width: root.front-width * (1 - 0.68 * turn);
+        height: root.height;
+        visible: !card.blank;
+
+        if !card.blank && abs(card.index - root.focused-index) * root.pitch < root.width * 0.6: Rectangle {
+            Rectangle {
+                y: 0px;
+                height: root.front;
+                background: card.has-cover ? #101010 : hsv(card.hue, Theme.placeholder-saturation, Theme.placeholder-value);
+
+                // Squeezed, not cropped, when it is turned.
+                if card.has-cover: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: card.cover;
+                    image-fit: fill;
+                }
+                if !card.has-cover: Text {
+                    x: parent.width * 0.08;
+                    y: parent.height * 0.16;
+                    width: parent.width * 0.84;
+                    height: parent.height * 0.68;
+                    text: card.title;
+                    color: white;
+                    font-size: turn > 0.5 ? 13px : 24px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+                if turn > 0: Rectangle {
+                    background: Theme.background.with-alpha(turn * 0.28);
+                }
+            }
+            // In the floor.
+            if card.has-cover: Image {
+                y: root.front + 2px;
+                height: root.front;
+                width: 100%;
+                source: card.cover;
+                image-fit: fill;
+                transform-scale-y: -1;
+                opacity: 0.32 - 0.1 * turn;
+            }
+            if turn > 0: Corner {
+                right: offset < 0;
+                far-bottom: depth;
+            }
+            if turn > 0: Corner {
+                right: offset < 0;
+                near-y: root.front;
+                far-top: root.front - depth;
+                far-bottom: root.front + depth + 2px;
+            }
+            if card.index == root.focused-index && root.active && turn < 0.05: Rectangle {
+                y: 0px;
+                height: root.front;
+                border-width: 2px;
+                border-color: Theme.border-focused;
+            }
+        }
+        PickCard { data: card; }
+    }
+    Rectangle {
+        y: root.front + 2px;
+        height: max(0px, parent.height - self.y);
+        background: @linear-gradient(180deg, Theme.background.with-alpha(0) 0%, Theme.background 88%);
+    }
+}

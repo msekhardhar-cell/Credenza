@@ -1,0 +1,780 @@
+//! What can be set without the interface, by name (ADR-0069). It is the same that the settings
+//! tab changes, in the same place: a value that is taken here is one that could be chosen there.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use hub_core::{
+    ACCENTS, ClockStyle, ContentKind, DateStyle, FolderUse, Language, Music, MusicPlace, Output,
+    RETROARCH, SIZES, Scope, Service, System, TimeStyle, TimeZone, Volumes,
+};
+use hub_display::theme::look::default_theme;
+use hub_display::theme::package::Themes;
+use hub_display::theme::ui::slot;
+use hub_store::PlayerSetting;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::dirs::Dirs;
+use crate::programs;
+use crate::setup::Setup;
+use crate::storage::Storage;
+
+/// What to do with the settings. Not to be logged: there can be a key in it.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(Debug))]
+pub enum ConfigCommand {
+    /// Say what everything is set to, for people or as JSON.
+    List { json: bool },
+    /// Say what this is set to.
+    Get(String),
+    /// Set this to a value, or for folders to several.
+    Set(String, Vec<String>),
+    /// Set this back to what is usual.
+    Unset(String),
+    /// Say what is not as usual, as JSON that [`Import`](Self::Import) takes.
+    Export,
+    /// Set everything in this JSON, or nothing if there is a mistake in it.
+    Import(String),
+}
+
+/// One thing that can be set.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Setting {
+    Language,
+    Fullscreen,
+    Size,
+    Accent,
+    Clock,
+    ShowsDate,
+    Date,
+    Zone,
+    Sounds,
+    MusicVolume,
+    Output,
+    Background(MusicPlace),
+    Online,
+    Key(Service),
+    Folders(FolderUse),
+    Theme(ContentKind),
+    /// How all content of a type is played, or that of one console.
+    Player(ContentKind, Option<System>, PlayerSetting),
+}
+
+const ON: &str = "on";
+const OFF: &str = "off";
+/// Folders, when there are to be none.
+const NONE: &str = "none";
+/// What is up to the system.
+const SYSTEM: &str = "system";
+/// The music that comes with Hub.
+const DEFAULT: &str = "default";
+
+const CLOCKS: [(ClockStyle, &str); 3] = [
+    (ClockStyle::Hours24, "24h"),
+    (ClockStyle::Hours12, "12h"),
+    (ClockStyle::Off, OFF),
+];
+const DATES: [(DateStyle, &str); 3] = [
+    (DateStyle::Iso, "iso"),
+    (DateStyle::DayFirst, "day-first"),
+    (DateStyle::MonthFirst, "month-first"),
+];
+
+impl Setting {
+    /// Everything there is, except what is only for the games of one console.
+    fn all() -> Vec<Self> {
+        let mut all = vec![
+            Self::Language,
+            Self::Fullscreen,
+            Self::Size,
+            Self::Accent,
+            Self::Clock,
+            Self::ShowsDate,
+            Self::Date,
+            Self::Zone,
+            Self::Sounds,
+            Self::MusicVolume,
+            Self::Output,
+        ];
+        all.extend(MusicPlace::ALL.map(Self::Background));
+        all.push(Self::Online);
+        let services = Service::ALL.into_iter();
+        all.extend(
+            services
+                .filter(|service| service.needs_key())
+                .map(Self::Key),
+        );
+        all.extend(FolderUse::ALL.map(Self::Folders));
+        all.extend(ContentKind::ALL.map(Self::Theme));
+        for kind in ContentKind::ALL {
+            let player = PlayerSetting::all(kind, false);
+            all.extend(player.map(|setting| Self::Player(kind, None, setting)));
+        }
+        all
+    }
+
+    /// What there is for the games of `system`.
+    fn of_console(system: System) -> impl Iterator<Item = Self> {
+        let player = PlayerSetting::all(ContentKind::Game, true);
+        player.map(move |setting| Self::Player(ContentKind::Game, Some(system), setting))
+    }
+
+    /// What it is called.
+    pub fn name(&self) -> String {
+        match self {
+            Self::Language => "language".into(),
+            Self::Fullscreen => "fullscreen".into(),
+            Self::Size => "size".into(),
+            Self::Accent => "accent".into(),
+            Self::Clock => "time.format".into(),
+            Self::ShowsDate => "time.date".into(),
+            Self::Date => "time.date-format".into(),
+            Self::Zone => "time.zone".into(),
+            Self::Sounds => "volume.sounds".into(),
+            Self::MusicVolume => "volume.music".into(),
+            Self::Output => "output".into(),
+            Self::Background(place) => {
+                let place = match place {
+                    MusicPlace::Everywhere => "everywhere",
+                    MusicPlace::Games => "games",
+                    MusicPlace::Video => "video",
+                    MusicPlace::Comics => "comics",
+                };
+                format!("background-music.{place}")
+            }
+            Self::Online => "online".into(),
+            Self::Key(service) => {
+                let service = service.name().to_lowercase().replace(' ', "");
+                format!("key.{service}")
+            }
+            Self::Folders(of) => {
+                let of = match of {
+                    FolderUse::Content(kind) => slot(*kind),
+                    FolderUse::Playlists => "playlists",
+                    FolderUse::Thumbnails => "thumbnails",
+                };
+                format!("folders.{of}")
+            }
+            Self::Theme(kind) => format!("theme.{}", slot(*kind)),
+            Self::Player(kind, None, setting) => format!("{}.{}", slot(*kind), setting.name()),
+            Self::Player(kind, Some(system), setting) => {
+                let system = system.short_name();
+                format!("{}.{system}.{}", slot(*kind), setting.name())
+            }
+        }
+    }
+
+    /// The one with this name.
+    pub fn named(name: &str) -> Result<Self> {
+        let consoles = System::ALL.into_iter().flat_map(Self::of_console);
+        let mut all = Self::all().into_iter().chain(consoles);
+        let found = all.find(|setting| setting.name() == name);
+        found.with_context(|| {
+            format!("there is no setting {name:?}; \"config list\" names all there are")
+        })
+    }
+
+    /// Whether its values are files or folders.
+    pub fn is_path(&self) -> bool {
+        matches!(self, Self::Folders(_) | Self::Background(_))
+    }
+
+    /// Whether nobody is to see its value.
+    pub fn is_secret(&self) -> bool {
+        matches!(self, Self::Key(_))
+    }
+
+    fn scope(&self) -> Option<Scope> {
+        match self {
+            Self::Player(kind, None, _) => Some(Scope::Kind(*kind)),
+            Self::Player(_, Some(system), _) => Some(Scope::all_of(*system)),
+            _ => None,
+        }
+    }
+}
+
+/// `path` as it is from anywhere, unless it is a word for something else.
+pub fn absolute(path: &str) -> Result<String> {
+    if [NONE, OFF, DEFAULT].contains(&path) {
+        return Ok(path.into());
+    }
+    let absolute = std::path::absolute(path).with_context(|| format!("{path:?} is no path"))?;
+    let absolute = absolute.to_str().map(String::from);
+    absolute.with_context(|| format!("the folder {path:?} is in is not valid text"))
+}
+
+/// What came of a command.
+#[derive(Default)]
+pub struct Done {
+    /// What to print.
+    pub text: String,
+    /// What was set, whether or not it is another value now.
+    pub set: Vec<Setting>,
+}
+
+/// The settings in `storage`, of the Hub that has its folders in `dirs`.
+pub struct Config<'a> {
+    pub storage: &'a Storage,
+    pub dirs: &'a Dirs,
+}
+
+/// Stores a value that was found to be right.
+type Change = Box<dyn FnOnce(&Storage) -> Result<()>>;
+
+impl Config<'_> {
+    /// Does what `command` says. What was set is stored, but not in effect yet.
+    pub fn run(&self, command: &ConfigCommand) -> Result<Done> {
+        match command {
+            ConfigCommand::List { json } => {
+                let all = self.list().into_iter();
+                let all = all.map(|setting| (setting.name(), self.value(&setting)));
+                let text = match json {
+                    true => pretty(all)?,
+                    false => all.map(|(name, value)| lines(&name, &value)).collect(),
+                };
+                Ok(Done::saying(text))
+            }
+            ConfigCommand::Get(name) => {
+                let value = self.value(&Setting::named(name)?);
+                let mut text = String::new();
+                for value in texts(&value) {
+                    text += &value;
+                    text.push('\n');
+                }
+                Ok(Done::saying(text))
+            }
+            ConfigCommand::Set(name, values) => {
+                let setting = Setting::named(name)?;
+                ensure!(!values.is_empty(), "{name} needs a value");
+                self.set([(setting, Some(values.clone()))])
+            }
+            ConfigCommand::Unset(name) => self.set([(Setting::named(name)?, None)]),
+            ConfigCommand::Export => {
+                let storage = Storage::in_memory()?;
+                let usual = Config {
+                    storage: &storage,
+                    dirs: self.dirs,
+                };
+                let own = self.list().into_iter().filter(|setting| {
+                    !setting.is_secret() && self.value(setting) != usual.value(setting)
+                });
+                let own = own.map(|setting| (setting.name(), self.value(&setting)));
+                Ok(Done::saying(pretty(own)?))
+            }
+            ConfigCommand::Import(text) => {
+                let all: BTreeMap<String, Value> =
+                    serde_json::from_str(text).context("this is not what was exported")?;
+                let all = all.iter().map(|(name, value)| {
+                    let setting = Setting::named(name)?;
+                    ensure!(!setting.is_secret(), "{name} is not taken from a file");
+                    let values = (!value.is_null()).then(|| texts(value).collect());
+                    Ok((setting, values))
+                });
+                self.set(all.collect::<Result<Vec<_>>>()?)
+            }
+        }
+    }
+
+    /// Everything there is, with what is set for single consoles.
+    fn list(&self) -> Vec<Setting> {
+        let consoles = System::ALL.into_iter().flat_map(Setting::of_console);
+        let consoles = consoles.filter(|setting| !self.value(setting).is_null());
+        Setting::all().into_iter().chain(consoles).collect()
+    }
+
+    /// What `setting` is set to, or what is usual. That can be nothing.
+    fn value(&self, setting: &Setting) -> Value {
+        let settings = self.storage.settings.borrow();
+        let setup = Setup::new(&settings, &self.dirs.default_roots);
+        let switch = |on| Value::from(if on { ON } else { OFF });
+        let number = |number: u32| Value::from(number.to_string());
+        let path = |path: &Path| Value::from(path.to_string_lossy());
+        match setting {
+            Setting::Language => setup.language.code().into(),
+            Setting::Fullscreen => switch(setup.display.fullscreen),
+            Setting::Size => number(setup.display.size),
+            Setting::Accent => hex(setup.accent).into(),
+            Setting::Clock => name_of(&CLOCKS, setup.time.clock).into(),
+            Setting::ShowsDate => switch(setup.time.shows_date),
+            Setting::Date => name_of(&DATES, setup.time.date).into(),
+            Setting::Zone => setup.time.zone.map_or(SYSTEM, TimeZone::name).into(),
+            Setting::Sounds => number(setup.volumes.sounds),
+            Setting::MusicVolume => number(setup.volumes.music),
+            Setting::Output => {
+                let output = setup.output.map(|output| output.name);
+                output.unwrap_or_else(|| SYSTEM.into()).into()
+            }
+            Setting::Background(place) => match settings.music(*place).unwrap_or_default() {
+                Music::Default => DEFAULT.into(),
+                Music::Off => OFF.into(),
+                Music::Own(file) => path(&file),
+            },
+            Setting::Online => switch(setup.lookups.online),
+            // Only that there is one.
+            Setting::Key(service) => settings.key(*service).map(|_| "set").into(),
+            Setting::Folders(of) => {
+                let mut folders = setup.folders.iter();
+                let folders = folders.find(|folders| folders.of == *of);
+                let paths = folders.map(|folders| &*folders.paths).unwrap_or_default();
+                Value::Array(paths.iter().map(|folder| path(folder)).collect())
+            }
+            Setting::Theme(kind) => {
+                let theme = settings.theme(*kind);
+                theme.unwrap_or_else(|| default_theme(*kind)).into()
+            }
+            Setting::Player(_, _, player) => {
+                let players = self.storage.players.borrow();
+                let scope = setting.scope();
+                scope.and_then(|scope| player.of(&players, &scope)).into()
+            }
+        }
+    }
+
+    /// Sets all of `wanted` if all of it is right, each to what is usual if there is no value.
+    fn set(
+        &self,
+        wanted: impl IntoIterator<Item = (Setting, Option<Vec<String>>)>,
+    ) -> Result<Done> {
+        let mut changes = Vec::new();
+        for (setting, values) in wanted {
+            let change = self.change(&setting, values.as_deref());
+            changes.push((
+                change.with_context(|| format!("{} stays as it is", setting.name()))?,
+                setting,
+            ));
+        }
+        let mut done = Done::default();
+        for (change, setting) in changes {
+            change(self.storage)?;
+            done.set.push(setting);
+        }
+        Ok(done)
+    }
+
+    /// What sets `setting` to `values`, if it can have those.
+    fn change(&self, setting: &Setting, values: Option<&[String]>) -> Result<Change> {
+        if let Setting::Folders(of) = *setting {
+            let folders = values.map(folders).transpose()?;
+            return Ok(Box::new(move |storage| {
+                let mut settings = storage.settings.borrow_mut();
+                Ok(settings.set_folders(of, folders.as_deref())?)
+            }));
+        }
+        let value = match values {
+            None => None,
+            Some([value]) => Some(value.as_str()),
+            Some(_) => bail!("it has one value"),
+        };
+        Ok(match *setting {
+            Setting::Folders(_) => unreachable!("seen to above"),
+            Setting::Language => {
+                let codes = Language::ALL.iter().map(|language| language.code());
+                let language = value.map_or(Ok(Language::default()), |value| {
+                    Language::from_code(value).ok_or_else(|| wrong(value, codes))
+                })?;
+                change(move |storage| storage.settings.borrow_mut().set_language(language))
+            }
+            Setting::Fullscreen => {
+                let on = switch(value.unwrap_or(ON))?;
+                change(move |storage| storage.settings.borrow_mut().set_fullscreen(on))
+            }
+            Setting::Size => {
+                let size = match value {
+                    None => hub_core::DEFAULT_SIZE,
+                    Some(value) => one_of(value, SIZES.map(|size| (size, size.to_string())))?,
+                };
+                change(move |storage| storage.settings.borrow_mut().set_size(size))
+            }
+            Setting::Accent => {
+                let accent = match value {
+                    None => ACCENTS[0],
+                    Some(value) => one_of(value, ACCENTS.map(|accent| (accent, hex(accent))))?,
+                };
+                change(move |storage| storage.settings.borrow_mut().set_accent(accent))
+            }
+            Setting::Clock => {
+                let clock = value.map(|value| one_of(value, CLOCKS)).transpose()?;
+                let clock = clock.unwrap_or_default();
+                time(move |time| TimeStyle { clock, ..time })
+            }
+            Setting::ShowsDate => {
+                let shows_date = switch(value.unwrap_or(OFF))?;
+                time(move |time| TimeStyle { shows_date, ..time })
+            }
+            Setting::Date => {
+                let date = value.map(|value| one_of(value, DATES)).transpose()?;
+                let date = date.unwrap_or_default();
+                time(move |time| TimeStyle { date, ..time })
+            }
+            Setting::Zone => {
+                let zone = value.filter(|value| *value != SYSTEM).map(|value| {
+                    TimeZone::named(value).with_context(|| {
+                        format!(
+                            "there is no time zone {value:?}; there are {SYSTEM}, and names \
+                             such as Asia/Ho_Chi_Minh"
+                        )
+                    })
+                });
+                let zone = zone.transpose()?;
+                time(move |time| TimeStyle { zone, ..time })
+            }
+            Setting::Sounds => {
+                let sounds = value.map_or(Ok(Volumes::default().sounds), percent)?;
+                volumes(move |volumes| Volumes { sounds, ..volumes })
+            }
+            Setting::MusicVolume => {
+                let music = value.map_or(Ok(Volumes::default().music), percent)?;
+                volumes(move |volumes| Volumes { music, ..volumes })
+            }
+            Setting::Output => {
+                // Which one that is, Hub finds out when it runs.
+                let output = value.filter(|value| *value != SYSTEM).map(|name| Output {
+                    name: name.into(),
+                    node: None,
+                });
+                change(move |storage| storage.settings.borrow_mut().set_output(output))
+            }
+            Setting::Background(place) => {
+                let music = match value {
+                    None | Some(DEFAULT) => Music::Default,
+                    Some(OFF) => Music::Off,
+                    Some(path) => Music::Own(whole(path)?),
+                };
+                Box::new(move |storage: &Storage| {
+                    Ok(storage.settings.borrow_mut().set_music(place, &music)?)
+                })
+            }
+            Setting::Online => {
+                let on = switch(value.unwrap_or(OFF))?;
+                change(move |storage| storage.settings.borrow_mut().set_online(on))
+            }
+            Setting::Key(service) => {
+                let key = value.map(str::trim).filter(|key| !key.is_empty());
+                ensure!(value.is_none() || key.is_some(), "the key is empty");
+                let key = key.map(String::from);
+                change(move |storage| {
+                    let mut settings = storage.settings.borrow_mut();
+                    settings.set_key(service, key.as_deref());
+                })
+            }
+            Setting::Theme(kind) => {
+                let theme = value.unwrap_or_else(|| default_theme(kind)).to_string();
+                self.check_theme(kind, &theme)?;
+                change(move |storage| storage.settings.borrow_mut().set_theme(kind, &theme))
+            }
+            Setting::Player(_, _, player) => {
+                if let Some(value) = value {
+                    let values = player.values().unwrap_or_else(|| self.emulators());
+                    ensure!(values.iter().any(|one| one == value), wrong(value, values));
+                }
+                let value = value.map(String::from);
+                let scope = setting.scope().context("it is for nothing")?;
+                Box::new(move |storage: &Storage| {
+                    let mut players = storage.players.borrow_mut();
+                    Ok(player.set(&storage.store, &mut players, &scope, value.as_deref())?)
+                })
+            }
+        })
+    }
+
+    fn check_theme(&self, kind: ContentKind, theme: &str) -> Result<()> {
+        let Dirs {
+            themes, unpacked, ..
+        } = self.dirs;
+        let themes = Themes::installed(themes.clone(), &programs::ui_folder(), unpacked.clone());
+        let is_for = |name: &String| themes.about(name).is_ok_and(|about| about.is_for(kind));
+        let names: Vec<_> = themes.names().into_iter().filter(is_for).collect();
+        ensure!(names.iter().any(|name| name == theme), wrong(theme, names));
+        Ok(())
+    }
+
+    /// The ids of what games can be played with.
+    fn emulators(&self) -> Vec<String> {
+        let emulators = self.storage.emulators.borrow();
+        let own = emulators.iter().map(|emulator| emulator.id.clone());
+        std::iter::once(RETROARCH.into()).chain(own).collect()
+    }
+}
+
+impl Done {
+    fn saying(text: String) -> Self {
+        Self {
+            text,
+            set: Vec::new(),
+        }
+    }
+}
+
+/// A change that cannot fail.
+fn change(then: impl FnOnce(&Storage) + 'static) -> Change {
+    Box::new(move |storage| {
+        then(storage);
+        Ok(())
+    })
+}
+
+/// A change of how dates and times are shown, from how they are by then.
+fn time(then: impl FnOnce(TimeStyle) -> TimeStyle + 'static) -> Change {
+    change(move |storage| {
+        let mut settings = storage.settings.borrow_mut();
+        let time = then(settings.time());
+        settings.set_time(time);
+    })
+}
+
+/// The same for how loud it is.
+fn volumes(then: impl FnOnce(Volumes) -> Volumes + 'static) -> Change {
+    change(move |storage| {
+        let mut settings = storage.settings.borrow_mut();
+        let usual = Volumes::default();
+        let volumes = then(Volumes {
+            sounds: settings.sound_volume().unwrap_or(usual.sounds),
+            music: settings.music_volume().unwrap_or(usual.music),
+        });
+        settings.set_volumes(volumes);
+    })
+}
+
+/// What to say when something cannot be `value`, but only one of `right`.
+fn wrong(value: &str, right: impl IntoIterator<Item = impl AsRef<str>>) -> anyhow::Error {
+    let right: Vec<_> = right.into_iter().collect();
+    let right: Vec<_> = right.iter().map(AsRef::as_ref).collect();
+    anyhow!("it cannot be {value:?}; there are: {}", right.join(", "))
+}
+
+/// The one of `all` that is called `value`.
+fn one_of<T, N: AsRef<str>>(value: &str, all: impl IntoIterator<Item = (T, N)>) -> Result<T> {
+    let mut names = Vec::new();
+    for (one, name) in all {
+        if name.as_ref() == value {
+            return Ok(one);
+        }
+        names.push(name);
+    }
+    Err(wrong(value, names))
+}
+
+fn switch(value: &str) -> Result<bool> {
+    one_of(value, [(true, ON), (false, OFF)])
+}
+
+fn percent(value: &str) -> Result<u32> {
+    let percent = value.parse().ok().filter(|percent| *percent <= 100);
+    percent.with_context(|| format!("it cannot be {value:?}, but a number from 0 to 100"))
+}
+
+/// The path of something Hub is to find wherever it is started.
+fn whole(path: &str) -> Result<PathBuf> {
+    let path = PathBuf::from(path);
+    ensure!(path.is_absolute(), "{} is not a whole path", path.display());
+    Ok(path)
+}
+
+fn folders(values: &[String]) -> Result<Vec<PathBuf>> {
+    match values {
+        [none] if none == NONE => Ok(Vec::new()),
+        values => values.iter().map(|value| whole(value)).collect(),
+    }
+}
+
+fn hex([red, green, blue]: [u8; 3]) -> String {
+    format!("#{red:02x}{green:02x}{blue:02x}")
+}
+
+fn name_of<T: PartialEq>(all: &[(T, &'static str)], value: T) -> Option<&'static str> {
+    let found = all.iter().find(|(other, _)| *other == value);
+    found.map(|(_, name)| *name)
+}
+
+fn pretty(all: impl Iterator<Item = (String, Value)>) -> Result<String> {
+    // In the order it comes in, which is that of the settings tab.
+    let all: Vec<_> = all.collect();
+    let mut text = String::from("{");
+    for (at, (name, value)) in all.iter().enumerate() {
+        text += if at == 0 { "\n" } else { ",\n" };
+        text += &format!("  {}: {value}", Value::from(name.as_str()));
+    }
+    text += "\n}\n";
+    Ok(text)
+}
+
+/// A value as it is typed, which for folders is several. Whoever writes JSON may use its own
+/// words for a switch and a number.
+fn texts(value: &Value) -> Box<dyn Iterator<Item = String> + '_> {
+    match value {
+        Value::Null => Box::new(std::iter::empty()),
+        Value::Array(all) if all.is_empty() => Box::new(std::iter::once(NONE.into())),
+        Value::Array(all) => Box::new(all.iter().flat_map(texts)),
+        Value::Bool(on) => Box::new(std::iter::once(if *on { ON } else { OFF }.into())),
+        Value::String(text) => Box::new(std::iter::once(text.clone())),
+        other => Box::new(std::iter::once(other.to_string())),
+    }
+}
+
+/// A setting for people to read, on a line for each value.
+fn lines(name: &str, value: &Value) -> String {
+    let mut values: Vec<_> = texts(value).collect();
+    if values.is_empty() {
+        values.push("-".into());
+    }
+    let lines = values.iter().map(|value| format!("{name:<30} {value}\n"));
+    lines.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use hub_core::Library;
+
+    use super::*;
+
+    fn dirs() -> Dirs {
+        let nowhere = Path::new("/nowhere");
+        Dirs::for_sample(nowhere, nowhere.join("themes"), Library::new())
+    }
+
+    fn run(storage: &Storage, command: &ConfigCommand) -> Result<String> {
+        let dirs = dirs();
+        let config = Config {
+            storage,
+            dirs: &dirs,
+        };
+        config.run(command).map(|done| done.text)
+    }
+
+    fn set(storage: &Storage, name: &str, values: &[&str]) -> Result<String> {
+        let values = values.iter().map(|value| value.to_string()).collect();
+        run(storage, &ConfigCommand::Set(name.into(), values))
+    }
+
+    fn get(storage: &Storage, name: &str) -> String {
+        run(storage, &ConfigCommand::Get(name.into())).unwrap()
+    }
+
+    fn export(storage: &Storage) -> String {
+        run(storage, &ConfigCommand::Export).unwrap()
+    }
+
+    #[test]
+    fn everything_has_a_name_of_its_own() {
+        let consoles = System::ALL.into_iter().flat_map(Setting::of_console);
+        let all: Vec<_> = Setting::all().into_iter().chain(consoles).collect();
+        let names: HashSet<_> = all.iter().map(Setting::name).collect();
+        assert_eq!(names.len(), all.len());
+        for setting in all {
+            let name = setting.name();
+            assert!(!name.contains(' '), "{name}");
+            assert_eq!(Setting::named(&name).unwrap(), setting);
+        }
+    }
+
+    #[test]
+    fn what_is_set_is_said_and_can_be_unset() {
+        let storage = Storage::in_memory().unwrap();
+        let all = [
+            ("fullscreen", "off", "on"),
+            ("size", "90", "100"),
+            ("accent", "#5fd0c5", "#7da2ff"),
+            ("time.format", "12h", "24h"),
+            ("time.date", "on", "off"),
+            ("time.date-format", "day-first", "iso"),
+            ("time.zone", "Asia/Ho_Chi_Minh", "system"),
+            ("volume.sounds", "0", "50"),
+            ("volume.music", "100", "30"),
+            ("output", "TV", "system"),
+            ("background-music.video", "off", "default"),
+            ("background-music.games", "/ü b.ogg", "default"),
+            ("online", "on", "off"),
+            ("folders.music", "/ü b", "none"),
+        ];
+        for (name, value, usual) in all {
+            assert_eq!(get(&storage, name), format!("{usual}\n"), "{name}");
+            set(&storage, name, &[value]).unwrap();
+        }
+        for (name, value, usual) in all {
+            assert_eq!(get(&storage, name), format!("{value}\n"), "{name}");
+            run(&storage, &ConfigCommand::Unset(name.into())).unwrap();
+            assert_eq!(get(&storage, name), format!("{usual}\n"), "{name}");
+        }
+        assert_eq!(export(&storage), "{\n}\n");
+    }
+
+    #[test]
+    fn a_wrong_value_changes_nothing() {
+        let storage = Storage::in_memory().unwrap();
+        for (name, value) in [
+            ("language", "tlh"),
+            ("fullscreen", "yes"),
+            ("size", "85"),
+            ("accent", "red"),
+            ("time.format", "13h"),
+            ("time.zone", "Mars/Olympus_Mons"),
+            ("volume.music", "101"),
+            ("folders.games", "roms"),
+            ("theme.games", "none"),
+            ("games.scale", "3"),
+            ("games.playstation-2.emulator", "pcsx2"),
+            ("key.tmdb", " "),
+        ] {
+            assert!(set(&storage, name, &[value]).is_err(), "{name}");
+        }
+        assert!(set(&storage, "size", &["90", "100"]).is_err());
+        assert_eq!(export(&storage), "{\n}\n");
+        let error = set(&storage, "time.format", &["13h"]).unwrap_err();
+        assert!(format!("{error:#}").contains("24h, 12h, off"));
+    }
+
+    #[test]
+    fn what_is_exported_can_be_imported_elsewhere() {
+        let storage = Storage::in_memory().unwrap();
+        set(&storage, "time.zone", &["Asia/Ho_Chi_Minh"]).unwrap();
+        set(&storage, "folders.games", &["/a", "/b"]).unwrap();
+        set(&storage, "folders.comics", &["/c"]).unwrap();
+        set(&storage, "games.playstation.scale", &["4"]).unwrap();
+        set(&storage, "video.subtitles", &["off"]).unwrap();
+        set(&storage, "key.tmdb", &["secret"]).unwrap();
+        let exported = export(&storage);
+        assert!(!exported.contains("secret") && !exported.contains("key."));
+        let other = Storage::in_memory().unwrap();
+        run(&other, &ConfigCommand::Import(exported.clone())).unwrap();
+        assert_eq!(export(&other), exported);
+        let players = other.players.borrow();
+        let scope = Scope::all_of(System::PlayStation);
+        assert_eq!(players.games(&scope).scale, Some(4));
+    }
+
+    #[test]
+    fn a_file_with_a_mistake_changes_nothing() {
+        let storage = Storage::in_memory().unwrap();
+        for text in [
+            "",
+            "[]",
+            r#"{"size": 90, "colour": "red"}"#,
+            r#"{"size": 90, "time.format": "13h"}"#,
+            r#"{"size": 90, "key.tmdb": "k"}"#,
+        ] {
+            let import = ConfigCommand::Import(text.into());
+            assert!(run(&storage, &import).is_err(), "{text}");
+        }
+        assert_eq!(export(&storage), "{\n}\n");
+        let own_words = r#"{"size": 90, "fullscreen": false, "folders.games": []}"#;
+        run(&storage, &ConfigCommand::Import(own_words.into())).unwrap();
+        assert_eq!(get(&storage, "fullscreen"), "off\n");
+        assert_eq!(get(&storage, "size"), "90\n");
+    }
+
+    #[test]
+    fn a_key_is_never_said() {
+        let storage = Storage::in_memory().unwrap();
+        assert_eq!(get(&storage, "key.rawg"), "");
+        set(&storage, "key.rawg", &["secret"]).unwrap();
+        assert_eq!(get(&storage, "key.rawg"), "set\n");
+        for json in [true, false] {
+            let all = run(&storage, &ConfigCommand::List { json }).unwrap();
+            assert!(all.contains("key.rawg") && !all.contains("secret"));
+        }
+    }
+}

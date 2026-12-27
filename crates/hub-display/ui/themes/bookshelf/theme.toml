@@ -1,0 +1,56 @@
+# Comics on the shelves of a bookcase, with their titles on the edge of the board.
+name = "Bookshelf"
+version = "1.0"
+contract_version = 7
+content = ["comics"]
+
+[fields]
+background = "#3a2415"
+surface = "#5a3a22"
+surface-focused = "#b0692c"
+text = "#fff3de"
+text-dim = "#e3cba6"
+accent = "#ffc983"
+border = "#8a623c"
+border-focused = "#ffe0a8"
+radius = 2
+caption-height = 58
+motion = 200
+placeholder-saturation = 0.5
+placeholder-value = 0.55
+backdrop-blur = true
+detail-placement = "right"
+detail-size = 320
+list-detail-placement = "left"
+list-detail-size = 380
+row-detail-placement = "bottom"
+row-detail-size = 200
+font-heading = 20
+
+[fields.gap]
+type = "number"
+value = 20
+configurable = true
+label = "Space between cards"
+min = 4
+max = 32
+step = 2
+
+[fields.focus-growth]
+type = "number"
+value = 6
+configurable = true
+label = "Growth of the focused card"
+min = 0
+max = 12
+step = 1
+
+[fields.collections-view]
+type = "choice"
+value = "grid"
+configurable = true
+
+[fields.items-view]
+type = "choice"
+value = "grid"
+configurable = true

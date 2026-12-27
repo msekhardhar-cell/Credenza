@@ -1,0 +1,92 @@
+// A list like a table: a number, a small cover, the title and what goes with it.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Art } from "@credenza/surfaces/art.slint";
+import { PickCard } from "@credenza/surfaces/pick.slint";
+
+export component Rows inherits Rectangle {
+    in property <[CardData]> cards;
+    in property <int> count;
+    in property <int> focused-index;
+    in property <bool> active;
+
+    in property <length> row-height: 64px;
+    in property <bool> square-covers;
+    in property <bool> numbered;
+    // The focused row, and the text on it.
+    in property <brush> fill: Theme.surface-focused;
+    in property <color> ink: Theme.text;
+    in property <length> outline: 0px;
+    in property <length> corner: Theme.radius;
+    // Between the rows; nothing if transparent.
+    in property <color> rule: transparent;
+
+    property <int> fitting: max(1, floor(self.height / root.row-height));
+
+    // The index of the row at the top. Keeps the focused one in the middle, away
+    // from the ends of the list.
+    property <float> position: max(0, min(root.focused-index - floor(root.fitting / 2), root.count - root.fitting));
+    animate position { duration: Theme.motion; easing: ease-out; }
+
+    clip: true;
+
+    for card in root.cards: Rectangle {
+        property <bool> focused: card.index == root.focused-index;
+        property <color> text-color: focused ? root.ink : Theme.text;
+        property <length> cover-height: root.row-height - 16px;
+
+        y: (card.index - root.position) * root.row-height;
+        height: root.row-height;
+        visible: !card.blank;
+
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: root.rule;
+        }
+        if focused: Rectangle {
+            y: 1px;
+            height: parent.height - 2px;
+            border-radius: root.corner;
+            background: root.fill;
+            border-width: root.outline;
+            border-color: root.active ? Theme.border-focused : Theme.border;
+        }
+        if root.numbered: Text {
+            x: 0px;
+            width: 52px;
+            text: focused ? "▶" : card.index + 1;
+            color: focused ? root.ink : Theme.text-dim;
+            font-size: focused ? Theme.font-body : Theme.font-title;
+            horizontal-alignment: center;
+        }
+        thumb := Art {
+            x: root.numbered ? 56px : 10px;
+            width: root.square-covers ? cover-height : cover-height * 0.7;
+            height: cover-height;
+            data: card;
+            title-size: 7px;
+        }
+        VerticalLayout {
+            x: thumb.x + thumb.width + 16px;
+            width: parent.width - self.x - 16px;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: card.title;
+                color: text-color;
+                font-size: Theme.font-title;
+                font-weight: focused ? 700 : 500;
+                overflow: elide;
+            }
+            if card.subtitle != "": Text {
+                text: card.subtitle;
+                color: focused ? root.ink : Theme.text-dim;
+                font-size: Theme.font-badge;
+                overflow: elide;
+            }
+        }
+        PickCard { data: card; }
+    }
+}

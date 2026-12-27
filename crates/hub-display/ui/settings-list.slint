@@ -1,0 +1,105 @@
+// The rows of the settings and of menus. They have no frames: what is in focus is a light block
+// that glides from row to row (ADR-0062).
+
+import { ListView } from "std-widgets.slint";
+import { Control } from "controls.slint";
+import { SettingsRow } from "frame.slint";
+import { Icon } from "icons.slint";
+import { Pick } from "mouse.slint";
+import { Palette } from "palette.slint";
+import { Glass } from "shell-glass.slint";
+import { ShellText } from "shell-text.slint";
+
+component SettingsEntry inherits HorizontalLayout {
+    in property <SettingsRow> entry;
+    // Whether it has focus.
+    in property <bool> lit;
+    // Whether it is the section whose page is showing.
+    in property <bool> current;
+
+    property <color> ink: root.lit ? Glass.on-lit : Glass.ink;
+    animate ink { duration: 160ms; }
+
+    padding-left: 20px;
+    padding-right: 20px;
+    spacing: 18px;
+
+    if root.entry.icon != "": Icon {
+        width: 24px;
+        name: root.entry.icon;
+        ink: root.lit ? root.ink : root.entry.icon == "delete" ? Palette.danger : root.current ? Glass.mark : Glass.quiet;
+    }
+
+    ShellText {
+        horizontal-stretch: 1;
+        text: root.entry.label;
+        color: root.entry.enabled || root.lit ? root.ink : Glass.quiet;
+        font-size: Palette.font-row;
+        font-weight: 600;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Control {
+        entry: root.entry;
+        lit: root.lit;
+        ink: root.ink;
+        most: root.width * 0.65;
+    }
+}
+
+export component SettingsList inherits Rectangle {
+    in property <string> what: "row";
+    in property <[SettingsRow]> rows;
+    // -1 for none.
+    in property <int> focused-index;
+    // Changes with the page.
+    in property <string> page;
+    // Whether focus is in this list. Otherwise the focused row is only marked as the current one.
+    in property <bool> active;
+
+    clip: true;
+
+    if root.focused-index >= 0 && root.focused-index < root.rows.length: Rectangle {
+        x: 0px;
+        // Scrolling along with the focus leaves it in place.
+        y: list.content-y + root.focused-index * Palette.row-height;
+        width: list.width - 14px;
+        height: Palette.row-height;
+        background: root.active ? Glass.lit : Glass.ink.with-alpha(0.09);
+        animate y { duration: 160ms; easing: ease-out-quart; }
+        animate background { duration: 160ms; }
+    }
+    list := ListView {
+        width: 100%;
+        height: 100%;
+        horizontal-scrollbar-policy: always-off;
+
+        for row[index] in root.rows: Rectangle {
+            height: Palette.row-height;
+
+            // Also beside the entry, where the wheel would move the list without the focus.
+            Pick {
+                what: root.what;
+                index: index;
+            }
+            SettingsEntry {
+                x: 0px;
+                y: 0px;
+                width: list.visible-width - 14px;
+                height: 100%;
+                entry: row;
+                lit: index == root.focused-index && root.active;
+                current: index == root.focused-index;
+            }
+        }
+    }
+
+    function show-focused() {
+        list.ensure-row-visible(max(0, root.focused-index), ScrollBehavior.instant);
+    }
+    changed focused-index => { root.show-focused(); }
+    changed page => { root.show-focused(); }
+    // A message above it takes some of its place.
+    changed height => { root.show-focused(); }
+    init => { root.show-focused(); }
+}

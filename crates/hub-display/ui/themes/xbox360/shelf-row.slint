@@ -1,0 +1,56 @@
+// Panels one behind the other: the focused one in front, the next ones receding to
+// the right. Those before it leave to the left.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Panel } from "panel.slint";
+import { PickCard } from "@credenza/surfaces/pick.slint";
+
+export component ShelfRow inherits Rectangle {
+    in property <string> title;
+    in property <[CardData]> cards;
+    in property <int> count;
+    in property <int> focused-index;
+    in property <bool> square-covers;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <length> title-height: root.title == "" ? 0px : 32px;
+    property <length> front-height: self.height - root.title-height - 26px;
+    property <length> front-width: root.front-height * (root.square-covers ? 1 : 0.76);
+    // The size of each panel compared to the one before it.
+    property <float> step: 0.86;
+    // How far right the panels go in the end: not so far that they come apart.
+    property <length> reach: min(root.width - root.front-width * 1.2, root.front-width * 4.2);
+
+    property <float> position: root.focused-index;
+    animate position { duration: Theme.motion; easing: ease-out; }
+
+    clip: true;
+
+    if root.title != "": Text {
+        x: 8px;
+        y: 0px;
+        text: root.title;
+        color: root.focused ? Theme.text : Theme.text-dim;
+        font-size: Theme.font-title;
+        font-weight: 700;
+    }
+    for card in root.cards: Panel {
+        property <float> offset: card.index - root.position;
+        property <float> behind: max(0, offset);
+        property <float> scale: pow(root.step, behind);
+
+        x: 8px + (1 - pow(0.8, behind)) * root.reach + min(0, offset) * (root.front-width + 40px);
+        y: root.title-height + 8px + (root.front-height - self.height) * 0.62;
+        z: -behind;
+        width: root.front-width * scale;
+        height: root.front-height * scale;
+        visible: !card.blank && offset > -1.5 && offset < 10;
+        data: card;
+        focused: root.focused && card.index == root.focused-index;
+        active: root.active;
+        haze: min(0.85, behind * 0.09);
+
+        PickCard { data: card; }
+    }
+}

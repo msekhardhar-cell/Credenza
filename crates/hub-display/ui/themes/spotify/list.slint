@@ -1,0 +1,13 @@
+// Songs as numbered lines; the focused one is green.
+
+import { Theme } from "@credenza/contract.slint";
+import { Rows } from "@credenza/surfaces/rows.slint";
+
+export component CardList inherits Rows {
+    numbered: true;
+    square-covers: true;
+    row-height: 58px;
+    fill: #ffffff26;
+    ink: Theme.accent;
+    corner: 4px;
+}

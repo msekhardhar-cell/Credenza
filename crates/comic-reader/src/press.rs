@@ -1,0 +1,110 @@
+//! What the user presses, as what it does here.
+
+use hub_input::{NavInput, Way};
+
+/// Something the user wants.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Press {
+    Up,
+    Down,
+    Left,
+    Right,
+    /// To read on, however far that is. Also chooses what has focus.
+    Forward,
+    /// The page to the left or right, however much of this one was seen.
+    TurnLeft,
+    TurnRight,
+    /// Several pages at once.
+    JumpBack,
+    JumpAhead,
+    First,
+    Last,
+    ZoomOut,
+    ZoomIn,
+    Menu,
+    Back,
+    /// A row of the menu, or an answer at the end, by its place.
+    Pick(usize),
+    /// A step in a row of the menu, back or ahead.
+    Step {
+        row: usize,
+        ahead: bool,
+    },
+}
+
+impl Press {
+    /// Whether it goes on for as long as it is held.
+    pub fn goes_on(self) -> bool {
+        use Press::{Down, Left, Right, Up, ZoomIn, ZoomOut};
+        matches!(self, Up | Down | Left | Right | ZoomIn | ZoomOut)
+    }
+}
+
+/// What something on a gamepad does, or what does the same on the keyboard.
+pub fn of(nav: NavInput) -> Option<Press> {
+    Some(match nav {
+        NavInput::Up | NavInput::Scroll(Way::Up) => Press::Up,
+        NavInput::Down | NavInput::Scroll(Way::Down) => Press::Down,
+        NavInput::Left | NavInput::Scroll(Way::Left) => Press::Left,
+        NavInput::Right | NavInput::Scroll(Way::Right) => Press::Right,
+        NavInput::Confirm => Press::Forward,
+        NavInput::Back => Press::Back,
+        NavInput::PrevTab => Press::JumpBack,
+        NavInput::NextTab => Press::JumpAhead,
+        NavInput::PrevSection => Press::ZoomOut,
+        NavInput::NextSection => Press::ZoomIn,
+        NavInput::Menu | NavInput::Filter | NavInput::Search => Press::Menu,
+        NavInput::Favorite | NavInput::Pick(_) => return None,
+    })
+}
+
+/// What a key does here and nowhere else.
+pub fn of_char(char: char) -> Option<Press> {
+    Some(match char {
+        ' ' => Press::Forward,
+        '+' | '=' => Press::ZoomIn,
+        '-' => Press::ZoomOut,
+        _ => return None,
+    })
+}
+
+/// What a click does at this share of the width of the screen, where there is only a page.
+pub fn of_click(x: f32) -> Press {
+    match x {
+        ..0.3 => Press::TurnLeft,
+        0.7.. => Press::TurnRight,
+        _ => Press::Menu,
+    }
+}
+
+/// The one called `name`, for trying the reader without a person.
+pub fn named(name: &str) -> Option<Press> {
+    Some(match name {
+        "up" => Press::Up,
+        "down" => Press::Down,
+        "left" => Press::Left,
+        "right" => Press::Right,
+        "confirm" => Press::Forward,
+        "back" => Press::Back,
+        "prev-tab" => Press::JumpBack,
+        "next-tab" => Press::JumpAhead,
+        "prev-section" => Press::ZoomOut,
+        "next-section" => Press::ZoomIn,
+        "menu" => Press::Menu,
+        "first" => Press::First,
+        "last" => Press::Last,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_click_depends_on_where_it_is() {
+        assert_eq!(of_click(0.1), Press::TurnLeft);
+        assert_eq!(of_click(0.5), Press::Menu);
+        assert_eq!(of_click(0.9), Press::TurnRight);
+    }
+}

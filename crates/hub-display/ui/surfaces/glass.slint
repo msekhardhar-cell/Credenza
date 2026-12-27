@@ -1,0 +1,55 @@
+// Frosted glass: what is behind it on the backdrop, blurred, tinted and with light
+// on its edge.
+
+import { Scene, Theme } from "@credenza/contract.slint";
+
+export component Glass inherits Rectangle {
+    in property <color> tint: Theme.surface;
+    // From clear at 0 to solid at 1.
+    in property <float> density: 0.45;
+
+    border-radius: Theme.radius;
+    clip: true;
+
+    if Scene.has-image: Rectangle {
+        // The same part of the picture as is behind the glass.
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: Scene.width;
+        height: Scene.height;
+
+        property <float> mix: Scene.show-second ? 1 : 0;
+        animate mix { duration: Theme.fade; easing: ease-in-out; }
+
+        Image {
+            visible: mix < 1;
+            width: 100%;
+            height: 100%;
+            source: Scene.first;
+            image-fit: cover;
+        }
+        Image {
+            width: 100%;
+            height: 100%;
+            source: Scene.second;
+            image-fit: cover;
+            visible: mix > 0;
+            opacity: mix;
+        }
+    }
+    Rectangle {
+        border-radius: root.border-radius;
+        background: root.tint.with-alpha(root.density);
+    }
+    // Light falling on it from the top left.
+    Rectangle {
+        border-radius: root.border-radius;
+        background: @linear-gradient(155deg, #ffffff30 0%, #ffffff0c 35%, #ffffff00 60%, #ffffff10 100%);
+    }
+    @children
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: #ffffff38;
+    }
+}

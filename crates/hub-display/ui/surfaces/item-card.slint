@@ -1,0 +1,104 @@
+// The built-in ItemCard: a cover with a caption under it.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Appear } from "@credenza/surfaces/appear.slint";
+import { Cover } from "@credenza/surfaces/cover.slint";
+import { Standing } from "@credenza/surfaces/standing.slint";
+
+export component ItemCard inherits Rectangle {
+    in property <CardData> data;
+    // The card focus is on, and whether the grid is the zone being navigated.
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <length> inset: focused ? 0px : Theme.focus-growth;
+    animate inset { duration: Theme.motion * 1.3; easing: ease-out-quart; }
+
+    gleam := Appear {
+        key: root.focused && !root.data.blank ? "focused" : "";
+        duration: 600ms;
+    }
+
+    if !data.blank: Rectangle {
+        frame := Rectangle {
+            x: root.inset;
+            y: root.inset;
+            width: parent.width - 2 * root.inset;
+            height: parent.height - Theme.caption-height - 2 * root.inset;
+            border-radius: Theme.radius;
+            background: data.has-cover ? Theme.surface : hsv(data.hue, Theme.placeholder-saturation, Theme.placeholder-value);
+
+            if data.has-cover: Cover {
+                source: data.cover;
+            }
+            if !data.has-cover: VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+
+                Text {
+                    text: data.badge;
+                    color: #ffffffb0;
+                    font-size: Theme.font-badge;
+                    font-weight: 700;
+                }
+                Text {
+                    // Take the height that is left and elide. Keep the default
+                    // top alignment: centered, the lines that do not fit would
+                    // be cut from the start of the title as well as its end.
+                    vertical-stretch: 1;
+                    min-height: 0px;
+                    preferred-height: 0px;
+                    text: data.title;
+                    color: white;
+                    font-size: Theme.font-title;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+            }
+            Standing {
+                data: root.data;
+                corner: Theme.radius;
+                edge: root.focused ? 3px : 0px;
+            }
+            // A gleam passes over the card that gets focus.
+            if root.focused && gleam.progress < 1: Rectangle {
+                border-radius: Theme.radius;
+                clip: true;
+                Rectangle {
+                    x: (gleam.progress * 2 - 1) * parent.width;
+                    background: @linear-gradient(115deg, #ffffff00 30%, #ffffff70 50%, #ffffff00 70%);
+                }
+            }
+            // Over the cover, which would otherwise hide the border.
+            if root.focused: Rectangle {
+                border-radius: Theme.radius;
+                border-width: 3px;
+                border-color: root.active ? Theme.border-focused : Theme.border;
+            }
+        }
+
+        VerticalLayout {
+            x: Theme.focus-growth;
+            y: parent.height - Theme.caption-height + 4px;
+            width: parent.width - 2 * Theme.focus-growth;
+            height: Theme.caption-height - 4px;
+            alignment: start;
+            spacing: 2px;
+
+            Text {
+                text: data.title;
+                color: root.focused ? Theme.text : Theme.text-dim;
+                font-size: Theme.font-body;
+                font-weight: root.focused ? 700 : 500;
+                overflow: elide;
+            }
+            Text {
+                text: data.subtitle;
+                color: Theme.text-dim;
+                font-size: Theme.font-badge;
+                overflow: elide;
+            }
+        }
+    }
+}

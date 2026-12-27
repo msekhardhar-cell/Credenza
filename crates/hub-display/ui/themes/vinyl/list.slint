@@ -1,0 +1,30 @@
+// The back of a sleeve: the titles, printed on paper.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Rows } from "@credenza/surfaces/rows.slint";
+
+export component CardList inherits Rectangle {
+    in property <[CardData]> cards;
+    in property <int> count;
+    in property <int> focused-index;
+    in property <bool> active;
+
+    background: #1a0e07b0;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    Rows {
+        x: 10px;
+        y: 8px;
+        width: parent.width - 20px;
+        height: parent.height - 16px;
+        cards: root.cards;
+        count: root.count;
+        focused-index: root.focused-index;
+        active: root.active;
+        numbered: true;
+        square-covers: true;
+        row-height: 58px;
+        rule: #ffd9a01e;
+    }
+}

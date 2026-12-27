@@ -1,0 +1,629 @@
+// The window of the player: the cover, what is playing, and over it the queue or the menu.
+// What is where is up to view.rs; this only draws it and reports what the user does.
+
+export struct TrackRow {
+    title: string,
+    artist: string,
+    playing: bool,
+}
+
+export struct MenuRow {
+    label: string,
+    value: string,
+}
+
+// What the buttons at the bottom do, and clicks elsewhere.
+export enum Button {
+    previous,
+    toggle,
+    next,
+    queue,
+    menu,
+    favorite,
+    visual,
+    back,
+    none,
+}
+
+// Everything is laid out for a screen of 1280x720 and as much larger as the screen is.
+global Unit {
+    in-out property <length> u: 1px;
+}
+
+component Label inherits Text {
+    color: #f2f2f2;
+    font-size: 18 * Unit.u;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// Something over the music that can be clicked.
+component Click inherits TouchArea {
+    callback back();
+    callback wheel(length, length);
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+            root.back();
+        }
+    }
+    scroll-event(event) => {
+        root.wheel(event.delta-x, event.delta-y);
+        accept
+    }
+}
+
+component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> focused;
+    callback clicked <=> area.clicked;
+    callback back <=> area.back;
+    callback wheel <=> area.wheel;
+
+    width: 52 * Unit.u;
+    height: 52 * Unit.u;
+    border-radius: self.height / 2;
+    background: root.focused ? #f2f2f2 : area.has-hover ? #ffffff26 : transparent;
+
+    Path {
+        width: 24 * Unit.u;
+        height: 24 * Unit.u;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        fill: root.focused ? #101014 : #f2f2f2;
+        fill-rule: evenodd;
+    }
+    area := Click { }
+}
+
+component Panel inherits Rectangle {
+    in property <string> heading;
+    callback back <=> area.back;
+    callback wheel <=> area.wheel;
+
+    width: 440 * Unit.u;
+    background: #161616f0;
+
+    area := Click { }
+
+    VerticalLayout {
+        padding: 24 * Unit.u;
+        spacing: 6 * Unit.u;
+        alignment: start;
+
+        if root.heading != "": Label {
+            height: 40 * Unit.u;
+            text: root.heading;
+            font-size: 22 * Unit.u;
+            font-weight: 700;
+        }
+        @children
+    }
+}
+
+// What can be done with a track in the queue, on its row.
+component PartButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> focused;
+    out property <bool> has-hover: area.has-hover;
+    callback clicked <=> area.clicked;
+    callback back <=> area.back;
+    callback wheel <=> area.wheel;
+
+    width: 36 * Unit.u;
+    height: 36 * Unit.u;
+    border-radius: self.height / 2;
+    background: root.focused ? #f2f2f2 : area.has-hover ? #ffffff26 : transparent;
+
+    Path {
+        width: 16 * Unit.u;
+        height: 16 * Unit.u;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        fill: root.focused ? #101014 : #f2f2f2;
+    }
+    area := Click { }
+}
+
+component QueueLine inherits Rectangle {
+    in property <TrackRow> line;
+    in property <bool> focused;
+    // Which part of it has the focus: the track, or a button after it.
+    in property <int> part;
+    callback pick();
+    callback pick-part(int);
+    callback back();
+    callback wheel(length, length);
+
+    private property <bool> open: root.focused || area.has-hover || up.has-hover || down.has-hover || remove.has-hover;
+
+    height: 56 * Unit.u;
+    border-radius: 8 * Unit.u;
+    background: root.focused ? #ffffff26 : transparent;
+
+    Rectangle {
+        visible: root.line.playing;
+        x: 0;
+        width: 4 * Unit.u;
+        height: 60%;
+        border-radius: self.width / 2;
+        background: #f2f2f2;
+    }
+    area := Click {
+        clicked => { root.pick(); }
+        back => { root.back(); }
+        wheel(x, y) => { root.wheel(x, y); }
+    }
+    VerticalLayout {
+        x: 0;
+        width: root.width - (root.open ? buttons.width : 0px);
+        padding-left: 18 * Unit.u;
+        padding-right: 18 * Unit.u;
+        alignment: center;
+        Label {
+            text: root.line.title;
+            font-weight: root.line.playing ? 700 : 400;
+        }
+        if root.line.artist != "": Label {
+            text: root.line.artist;
+            font-size: 14 * Unit.u;
+            color: #a8a8b0;
+        }
+    }
+    buttons := HorizontalLayout {
+        visible: root.open;
+        x: root.width - self.width;
+        width: self.preferred-width;
+        height: 36 * Unit.u;
+        padding-right: 10 * Unit.u;
+
+        up := PartButton {
+            icon: "M12 5 L21 14 L18.5 16.5 L12 10 L5.5 16.5 L3 14 Z";
+            focused: root.focused && root.part == 1;
+            clicked => { root.pick-part(1); }
+            back => { root.back(); }
+            wheel(x, y) => { root.wheel(x, y); }
+        }
+        down := PartButton {
+            icon: "M12 19 L3 10 L5.5 7.5 L12 14 L18.5 7.5 L21 10 Z";
+            focused: root.focused && root.part == 2;
+            clicked => { root.pick-part(2); }
+            back => { root.back(); }
+            wheel(x, y) => { root.wheel(x, y); }
+        }
+        remove := PartButton {
+            icon: "M6.5 4 L12 9.5 L17.5 4 L20 6.5 L14.5 12 L20 17.5 L17.5 20 L12 14.5 L6.5 20 L4 17.5 L9.5 12 L4 6.5 Z";
+            focused: root.focused && root.part == 3;
+            clicked => { root.pick-part(3); }
+            back => { root.back(); }
+            wheel(x, y) => { root.wheel(x, y); }
+        }
+    }
+}
+
+component MenuLine inherits Rectangle {
+    in property <MenuRow> line;
+    in property <bool> focused;
+    callback pick();
+    callback step(bool);
+    callback back();
+
+    height: 48 * Unit.u;
+    border-radius: 8 * Unit.u;
+    background: root.focused ? #ffffff26 : transparent;
+
+    Click {
+        clicked => { root.pick(); }
+        back => { root.back(); }
+    }
+    Label {
+        x: 18 * Unit.u;
+        text: root.line.label;
+    }
+    HorizontalLayout {
+        x: parent.width - self.width - 6 * Unit.u;
+        width: self.preferred-width;
+        spacing: 4 * Unit.u;
+
+        for part[index] in ["‹", root.line.value, "›"]: Rectangle {
+            width: index == 1 ? value.preferred-width : 32 * Unit.u;
+            value := Label {
+                text: part;
+                color: index == 1 || root.focused ? #f2f2f2 : #ffffff66;
+                font-weight: 700;
+                horizontal-alignment: center;
+                overflow: clip;
+            }
+            if index != 1: Click {
+                clicked => { root.step(index == 2); }
+                back => { root.back(); }
+            }
+        }
+    }
+}
+
+// Lyrics, with the line that is sung in the middle. Without times they go by evenly, in the
+// `share` of the track that was heard.
+component Lyrics inherits Rectangle {
+    in property <[string]> lines;
+    in property <int> line;
+    in property <bool> timed;
+    in property <float> share;
+
+    // The middle of the line that is sung, or that comes first.
+    private property <length> sung;
+    private property <length> middle: root.timed ? root.sung : list.height * root.share;
+    animate middle {
+        duration: root.timed ? 450ms : 250ms;
+        easing: root.timed ? ease-out : linear;
+    }
+
+    clip: true;
+
+    list := VerticalLayout {
+        y: root.height / 2 - root.middle;
+        width: 100%;
+        height: self.preferred-height;
+        alignment: start;
+
+        for text[index] in root.lines: Rectangle {
+            property <bool> now: root.timed && index == root.line;
+            property <bool> in-middle: index == max(root.line, 0);
+            // How far from the middle all of it is, from 0 to 1 at the edge.
+            property <length> off: abs(list.y + self.y + self.height / 2 - root.height / 2);
+            property <float> away: (self.off + self.height / 2) / (root.height / 2);
+
+            function tell() {
+                if (self.in-middle) {
+                    root.sung = self.y + self.height / 2;
+                }
+            }
+            init => { self.tell(); }
+            changed in-middle => { self.tell(); }
+            changed y => { self.tell(); }
+            changed height => { self.tell(); }
+
+            height: words.preferred-height + 18 * Unit.u;
+            visible: self.away < 1;
+            opacity: clamp(1.6 * (1 - self.away), 0, 1);
+
+            words := Text {
+                width: 100%;
+                text: text;
+                color: parent.now || !root.timed ? #ffffff : #ffffff80;
+                font-size: 32 * Unit.u;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                animate color { duration: 300ms; }
+            }
+        }
+    }
+}
+
+export component PlayerWindow inherits Window {
+    in property <string> track-title;
+    in property <string> artist;
+    in property <image> cover;
+    in property <bool> has-cover;
+    in property <bool> playing;
+    // Whether anybody keeps favorites, and whether the track is one.
+    in property <bool> has-favorites;
+    in property <bool> favorite;
+    // In place of a track, if there is none that can be played.
+    in property <string> problem;
+
+    in property <string> position;
+    in property <string> length;
+    in property <float> share;
+
+    // Whether the cover is round, with room for what moves around it.
+    in property <bool> round;
+    // Whether the cover is not shown.
+    in property <bool> bare;
+    // The lyrics, and whether they are shown in its place.
+    in property <[string]> lyrics;
+    in property <bool> sung;
+    // Whether it is known when each line is sung, and which one is now: -1 before the first.
+    in property <bool> timed;
+    in property <int> line: -1;
+    // What moves, and whether to say so.
+    in property <string> visual-name;
+    in property <bool> naming;
+    // Where the cover is, for what is drawn below this.
+    out property <length> cover-left: cover-box.x;
+    out property <length> cover-top: cover-box.y;
+    out property <length> cover-size: cover-box.width;
+    // How far it can be seen, from 0 to 1.
+    out property <float> cover-shown: cover-box.opacity;
+
+    // Whether anything is shown but the music.
+    in property <bool> controls;
+
+    in property <bool> queue-open;
+    in property <string> queue-heading;
+    // The rows of the queue there is room for, and which of them has focus.
+    in property <[TrackRow]> tracks;
+    in property <bool> menu-open;
+    in property <[MenuRow]> menu-rows;
+    in property <int> focused;
+    // Which part of a row of the queue has it.
+    in property <int> part;
+    // The button that has the focus while nothing is open, or none if the bar has it.
+    in property <Button> chosen: Button.none;
+    // Whether the bar shows where the music goes once a button is let go.
+    in property <bool> seeking;
+
+    // Whether a gamepad is in use, and the mouse is not.
+    in property <bool> gamepad;
+
+    callback key(string, bool);
+    callback key-released(string);
+    // Nothing can be held any more: the window is not the one in use.
+    callback let-go();
+    callback press(Button);
+    callback wheel(length, length);
+    callback pick(int);
+    callback pick-part(int, int);
+    callback step(int, bool);
+    callback go(float);
+    callback pointer-moved();
+
+    title: root.track-title;
+    preferred-width: 1280px;
+    preferred-height: 720px;
+    background: #101014;
+    forward-focus: keys;
+
+    private property <length> unit: min(root.width / 1280, root.height / 720);
+    changed unit => { Unit.u = root.unit; }
+    init => { Unit.u = root.unit; }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            root.key(event.text, event.repeat);
+            accept
+        }
+        key-released(event) => {
+            root.key-released(event.text);
+            accept
+        }
+        changed has-focus => {
+            if (!self.has-focus) {
+                root.let-go();
+            }
+        }
+    }
+
+    cover-box := Rectangle {
+        y: 286 * Unit.u - self.height / 2;
+        width: (root.round ? 300 : 380) * Unit.u;
+        height: self.width;
+        border-radius: root.round ? self.width / 2 : 14 * Unit.u;
+        background: root.has-cover ? transparent : #24242c;
+        clip: true;
+        opacity: root.bare ? 0 : 1;
+        visible: self.opacity > 0;
+        animate opacity { duration: 300ms; }
+
+        if root.has-cover: Image {
+            width: 100%;
+            height: 100%;
+            source: root.cover;
+            image-fit: ImageFit.cover;
+        }
+        if !root.has-cover: Path {
+            width: 120 * Unit.u;
+            height: 120 * Unit.u;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M9 3 L20 1 V16 A3.5 3 0 1 1 18 13.2 V6 L11 7.3 V19 A3.5 3 0 1 1 9 16.2 Z";
+            fill: #4a4a56;
+        }
+    }
+
+    // So that they can be read over what moves.
+    Rectangle {
+        background: #101014a6;
+        opacity: root.sung ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: 300ms; }
+
+        Lyrics {
+            y: 26 * Unit.u;
+            width: 960 * Unit.u;
+            height: 500 * Unit.u;
+            lines: root.lyrics;
+            line: root.line;
+            timed: root.timed;
+            share: root.share;
+        }
+    }
+
+    Label {
+        y: 28 * Unit.u;
+        height: 40 * Unit.u;
+        text: root.visual-name;
+        font-size: 24 * Unit.u;
+        font-weight: 700;
+        horizontal-alignment: center;
+        opacity: root.naming ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: 200ms; }
+    }
+
+    Click {
+        mouse-cursor: root.gamepad || !root.controls ? MouseCursor.none : MouseCursor.default;
+        moved => { root.pointer-moved(); }
+        clicked => { root.press(root.queue-open || root.menu-open ? Button.back : Button.toggle); }
+        back => { root.press(Button.back); }
+        wheel(x, y) => { root.wheel(x, y); }
+        changed mouse-x => { root.pointer-moved(); }
+        changed mouse-y => { root.pointer-moved(); }
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: 250 * Unit.u;
+        background: @linear-gradient(180deg, #10101400 0%, #101014d0 45%, #101014 100%);
+        opacity: root.controls ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: 300ms; }
+
+        VerticalLayout {
+            padding-left: 48 * Unit.u;
+            padding-right: 48 * Unit.u;
+            padding-bottom: 20 * Unit.u;
+            alignment: end;
+            spacing: 4 * Unit.u;
+
+            Label {
+                height: 38 * Unit.u;
+                text: root.problem != "" ? root.problem : root.track-title;
+                font-size: 28 * Unit.u;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Label {
+                height: 26 * Unit.u;
+                text: root.artist;
+                color: #c0c0c8;
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                height: 34 * Unit.u;
+                spacing: 16 * Unit.u;
+
+                Label {
+                    width: 72 * Unit.u;
+                    text: root.position;
+                    horizontal-alignment: right;
+                }
+                Rectangle {
+                    Rectangle {
+                        height: (root.seeking ? 10 : 6) * Unit.u;
+                        border-radius: self.height / 2;
+                        background: #ffffff40;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * root.share;
+                            border-radius: self.height / 2;
+                            background: #f2f2f2;
+                        }
+                    }
+                    Rectangle {
+                        visible: root.chosen == Button.none;
+                        x: parent.width * root.share - self.width / 2;
+                        width: (root.seeking ? 22 : 16) * Unit.u;
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        background: #f2f2f2;
+                    }
+                    bar := Click {
+                        clicked => { root.go(self.mouse-x / self.width); }
+                        back => { root.press(Button.back); }
+                        wheel(x, y) => { root.wheel(x, y); }
+                    }
+                }
+                Label {
+                    width: 72 * Unit.u;
+                    text: root.length;
+                }
+            }
+            Rectangle {
+                height: 52 * Unit.u;
+
+                HorizontalLayout {
+                    width: self.preferred-width;
+                    spacing: 12 * Unit.u;
+                    IconButton {
+                        icon: "M5 4 H8 V20 H5 Z M20 4 V20 L9 12 Z";
+                        focused: root.chosen == Button.previous;
+                        clicked => { root.press(Button.previous); }
+                        back => { root.press(Button.back); }
+                        wheel(x, y) => { root.wheel(x, y); }
+                    }
+                    IconButton {
+                        icon: root.playing ? "M5 3 H10 V21 H5 Z M14 3 H19 V21 H14 Z" : "M6 2 L21 12 L6 22 Z";
+                        focused: root.chosen == Button.toggle;
+                        clicked => { root.press(Button.toggle); }
+                        back => { root.press(Button.back); }
+                        wheel(x, y) => { root.wheel(x, y); }
+                    }
+                    IconButton {
+                        icon: "M16 4 H19 V20 H16 Z M4 4 V20 L15 12 Z";
+                        focused: root.chosen == Button.next;
+                        clicked => { root.press(Button.next); }
+                        back => { root.press(Button.back); }
+                        wheel(x, y) => { root.wheel(x, y); }
+                    }
+                }
+                HorizontalLayout {
+                    x: parent.width - self.width;
+                    width: self.preferred-width;
+                    IconButton {
+                        icon: "M4 13 H8 V21 H4 Z M10 4 H14 V21 H10 Z M16 9 H20 V21 H16 Z";
+                        focused: root.chosen == Button.visual;
+                        clicked => { root.press(Button.visual); }
+                        back => { root.press(Button.back); }
+                        wheel(x, y) => { root.wheel(x, y); }
+                    }
+                    if root.has-favorites: IconButton {
+                        icon: root.favorite ? "M12 21 L3.5 12.4 A5.2 5.2 0 0 1 12 6.4 A5.2 5.2 0 0 1 20.5 12.4 Z" : "M12 21 L3.5 12.4 A5.2 5.2 0 0 1 12 6.4 A5.2 5.2 0 0 1 20.5 12.4 Z M12 18.2 L19 11.1 A3.2 3.2 0 0 0 12 9.4 A3.2 3.2 0 0 0 5 11.1 Z";
+                        focused: root.chosen == Button.favorite;
+                        clicked => { root.press(Button.favorite); }
+                        back => { root.press(Button.back); }
+                        wheel(x, y) => { root.wheel(x, y); }
+                    }
+                    IconButton {
+                        icon: "M3 5 H21 V7.5 H3 Z M3 11 H21 V13.5 H3 Z M3 17 H14 V19.5 H3 Z";
+                        focused: root.chosen == Button.queue;
+                        clicked => { root.press(Button.queue); }
+                        back => { root.press(Button.back); }
+                        wheel(x, y) => { root.wheel(x, y); }
+                    }
+                    IconButton {
+                        icon: "M10 3 H14 V7 H10 Z M10 10 H14 V14 H10 Z M10 17 H14 V21 H10 Z";
+                        focused: root.chosen == Button.menu;
+                        clicked => { root.press(Button.menu); }
+                        back => { root.press(Button.back); }
+                        wheel(x, y) => { root.wheel(x, y); }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.queue-open: Panel {
+        x: parent.width - self.width;
+        heading: root.queue-heading;
+        back => { root.press(Button.back); }
+        wheel(x, y) => { root.wheel(x, y); }
+
+        for row[index] in root.tracks: QueueLine {
+            line: row;
+            focused: index == root.focused;
+            part: root.part;
+            pick => { root.pick(index); }
+            pick-part(part) => { root.pick-part(index, part); }
+            back => { root.press(Button.back); }
+            wheel(x, y) => { root.wheel(x, y); }
+        }
+    }
+
+    if root.menu-open: Panel {
+        x: parent.width - self.width;
+        back => { root.press(Button.back); }
+        wheel(x, y) => { root.wheel(x, y); }
+
+        for row[index] in root.menu-rows: MenuLine {
+            line: row;
+            focused: index == root.focused;
+            pick => { root.pick(index); }
+            step(ahead) => { root.step(index, ahead); }
+            back => { root.press(Button.back); }
+        }
+    }
+}

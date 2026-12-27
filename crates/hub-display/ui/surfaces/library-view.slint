@@ -1,0 +1,116 @@
+// The built-in LibraryView: a grid, a list, a shelf or a carousel of cards.
+
+import { ListView } from "std-widgets.slint";
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Carousel } from "@theme/carousel.slint";
+import { ItemCard } from "@theme/item-card.slint";
+import { CardList } from "@theme/list.slint";
+import { ShelfRow } from "@theme/shelf-row.slint";
+import { PickCard } from "@credenza/surfaces/pick.slint";
+import { MouseArea } from "@shared/mouse.slint";
+
+export component Grid inherits Rectangle {
+    in property <[[CardData]]> rows;
+    in property <int> columns: 1;
+    in property <int> list-revision;
+    in property <bool> square-covers;
+    // How high a cover is for its width.
+    in property <float> cover-shape: root.square-covers ? 1 : 1.5;
+    in property <int> focused-index;
+    in property <bool> active;
+
+    property <int> focused-row: floor(root.focused-index / max(1, root.columns));
+
+    list := ListView {
+        property <length> card-width: (self.visible-width - 14px - (root.columns - 1) * Theme.gap) / root.columns;
+        property <length> cover-height: card-width * root.cover-shape;
+
+        for row[row-index] in root.rows: Rectangle {
+            height: list.cover-height + Theme.caption-height + Theme.gap;
+
+            // For the gaps, where the wheel would move the list without the focus.
+            MouseArea { }
+            for card[column] in row: Rectangle {
+                x: column * (list.card-width + Theme.gap);
+                y: 0px;
+                width: list.card-width;
+                height: parent.height - Theme.gap;
+
+                ItemCard {
+                    width: 100%;
+                    height: 100%;
+                    data: card;
+                    focused: !card.blank && row-index * root.columns + column == root.focused-index;
+                    active: root.active;
+                }
+                PickCard { data: card; }
+            }
+        }
+    }
+
+    // Follow focus. A new list can put focus on the same row number, so watch
+    // both.
+    changed focused-row => { list.ensure-row-visible(root.focused-row, ScrollBehavior.instant); }
+    changed list-revision => { list.ensure-row-visible(root.focused-row, ScrollBehavior.instant); }
+    init => { list.ensure-row-visible(root.focused-row, ScrollBehavior.instant); }
+}
+
+export component LibraryView inherits Rectangle {
+    // "grid", "list", "shelf" or "carousel". It also says how navigation moves:
+    // by `columns` in a grid, up and down in a list, left and right in the rest.
+    in property <string> view-type;
+    // In a grid, the cards as rows of `columns` cells. `focused-index`
+    // counts cells across rows, so moving focus does not touch the model.
+    in property <[[CardData]]> rows;
+    in property <int> columns: 1;
+    // Changes when `rows` becomes another list, not when its cards update.
+    in property <int> list-revision;
+    // In a list, shelf or carousel, the cards near the focused one, in no particular
+    // order and some of them blank: place each by its `index`.
+    in property <[CardData]> cards;
+    // How many cards there are in all.
+    in property <int> count;
+    in property <bool> square-covers;
+    in property <int> focused-index;
+    // Whether navigation is in the cards, rather than in the tabs or the panel.
+    in property <bool> active;
+
+    if root.view-type == "grid": Grid {
+        width: 100%;
+        height: 100%;
+        rows: root.rows;
+        columns: root.columns;
+        list-revision: root.list-revision;
+        square-covers: root.square-covers;
+        focused-index: root.focused-index;
+        active: root.active;
+    }
+    if root.view-type == "list": CardList {
+        width: 100%;
+        height: 100%;
+        cards: root.cards;
+        count: root.count;
+        focused-index: root.focused-index;
+        active: root.active;
+    }
+    if root.view-type == "shelf": ShelfRow {
+        width: 100%;
+        height: min(parent.height, 420px);
+        y: 0px;
+        cards: root.cards;
+        count: root.count;
+        focused-index: root.focused-index;
+        square-covers: root.square-covers;
+        focused: true;
+        active: root.active;
+    }
+    if root.view-type == "carousel": Carousel {
+        width: 100%;
+        height: 100%;
+        cards: root.cards;
+        count: root.count;
+        focused-index: root.focused-index;
+        square-covers: root.square-covers;
+        active: root.active;
+    }
+}

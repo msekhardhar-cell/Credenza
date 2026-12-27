@@ -1,0 +1,127 @@
+// What is behind an external player: seen until that has its window, and by whoever comes back to
+// this one. The picture of what plays, what it is, and a way to stop it. Nothing moves by itself
+// here, so nothing is drawn while a game wants the graphics card.
+
+import { Frame } from "frame.slint";
+import { Icon } from "icons.slint";
+import { MouseArea, Pick } from "mouse.slint";
+import { Palette } from "palette.slint";
+import { ShellText } from "shell-text.slint";
+
+component Layer inherits Image {
+    in property <bool> shown;
+
+    width: 100%;
+    height: 100%;
+    image-fit: cover;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: 300ms; }
+}
+
+export component LaunchScreen inherits Rectangle {
+    background: Palette.page;
+
+    // Nothing below it can be clicked.
+    MouseArea { }
+
+    Layer {
+        source: Frame.backdrop-a;
+        shown: Frame.has-backdrop && !Frame.backdrop-second;
+    }
+    Layer {
+        source: Frame.backdrop-b;
+        shown: Frame.has-backdrop && Frame.backdrop-second;
+    }
+    // For the text to be read on any picture, and none to glare.
+    Rectangle { background: Palette.page.with-alpha(0.3); }
+    Rectangle {
+        y: root.height * 0.4;
+        height: root.height * 0.6;
+        background: @linear-gradient(180deg, Palette.page.with-alpha(0) 0%, Palette.page.with-alpha(0.88) 62%, Palette.page 100%);
+    }
+
+    HorizontalLayout {
+        x: Palette.side;
+        y: root.height - self.height - Palette.side;
+        width: root.width - 2 * Palette.side;
+        height: max(86px, self.preferred-height);
+        spacing: 30px;
+
+        if Frame.has-detail-cover: VerticalLayout {
+            alignment: end;
+            horizontal-stretch: 0;
+
+            Rectangle {
+                // Those that stand are as wide as a wide one is high.
+                property <float> shape: Frame.detail-cover.height > 0 ? Frame.detail-cover.width / Frame.detail-cover.height : 1;
+                height: self.shape > 1.2 ? 86px : 130px;
+                width: min(154px, self.height * self.shape);
+
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: Frame.detail-cover;
+                    image-fit: cover;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: end;
+            horizontal-stretch: 1;
+
+            ShellText {
+                min-height: Palette.row-height;
+                max-height: 112px;
+                text: Frame.dialog-title;
+                color: Palette.text;
+                font-size: 42px;
+                font-weight: 800;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: end;
+            horizontal-stretch: 0;
+
+            HorizontalLayout {
+                spacing: 12px;
+
+                for option[index] in Frame.dialog-options: answer := Rectangle {
+                    property <bool> focused: index == Frame.dialog-focused;
+                    property <color> ink: self.focused ? Palette.page : Palette.text;
+
+                    height: Palette.row-height;
+                    background: self.focused ? Palette.text : Palette.high;
+                    animate background { duration: 120ms; }
+
+                    HorizontalLayout {
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        spacing: 14px;
+
+                        // The last answer is the one that stops it.
+                        if index == Frame.dialog-options.length - 1: Icon {
+                            width: 20px;
+                            size: 20px;
+                            name: "stop";
+                            ink: answer.ink;
+                        }
+                        ShellText {
+                            text: option;
+                            color: answer.ink;
+                            font-size: Palette.font-row;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Pick {
+                        what: "answer";
+                        index: index;
+                    }
+                }
+            }
+        }
+    }
+}

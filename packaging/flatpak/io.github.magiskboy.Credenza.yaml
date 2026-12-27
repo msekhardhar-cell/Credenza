@@ -1,0 +1,177 @@
+# Hub as a Flatpak (ADR-0043). See build.sh, which makes the file to install.
+#
+# Hub, its two players, the file-explorer and RetroArch are in lib/credenza, each beside the
+# others, which is where Hub looks for them. mpv is in bin.
+id: io.github.magiskboy.Credenza
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: credenza
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  # The graphics card and gamepads. There is "input" for these alone, but not in every Flatpak.
+  - --device=all
+  # Metadata, if the user turns it on.
+  - --share=network
+  # What the user has can be on any disk. Only the file-explorer changes something of it, as the
+  # user says (ADR-0074), and pictures and videos of the screen come to the others.
+  - --filesystem=host
+  # The music-player, for media keys and the controls of the system.
+  - --own-name=org.mpris.MediaPlayer2.music_player
+  # The user's systemd, which starts the emulators that the user added, outside of the sandbox
+  # (ADR-0072). It could start anything there.
+  - --talk-name=org.freedesktop.systemd1
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - /share/doc
+  - /share/vala
+  - '*.a'
+  - '*.la'
+
+modules:
+  # First what seldom changes, as each is only built again after a change in it or before it.
+  - name: luajit
+    no-autogen: true
+    make-args:
+      - BUILDMODE=dynamic
+      - PREFIX=${FLATPAK_DEST}
+    make-install-args:
+      - PREFIX=${FLATPAK_DEST}
+    cleanup:
+      - /bin
+    sources:
+      - type: git
+        url: https://github.com/openresty/luajit2.git
+        tag: v2.1-20261117
+        commit: 2769af8852a4b32687dfdfc55040c4cb4e6a8417
+
+  - name: uchardet
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_STATIC=0
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    cleanup:
+      - /bin
+    sources:
+      - type: archive
+        url: https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz
+        sha256: e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0
+
+  - name: libass
+    config-opts:
+      - --disable-static
+      - --enable-asm
+      - --enable-fontconfig
+    sources:
+      - type: git
+        url: https://github.com/libass/libass.git
+        tag: 0.17.5
+        commit: 4a05d8127f525943ebf45fdc6497c9e665947f0d
+
+  - name: libplacebo
+    buildsystem: meson
+    config-opts:
+      - -Dvulkan=enabled
+      - -Dshaderc=enabled
+      - -Ddemos=false
+    sources:
+      - type: git
+        url: https://code.videolan.org/videolan/libplacebo.git
+        tag: v7.387.0
+        commit: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
+
+  # mpv needs it for X11, and the SDK does not have it.
+  - name: libxpresent
+    config-opts:
+      - --disable-static
+    sources:
+      - type: archive
+        url: https://www.x.org/releases/individual/lib/libXpresent-1.0.1.tar.xz
+        sha256: b964df9e5a066daa5e08d2dc82692c57ca27d00b8cc257e8e960c9f1cf26231b
+
+  # Without sdl2-gamepad, which is off by default, nothing in a video works by gamepad.
+  - name: mpv
+    buildsystem: meson
+    config-opts:
+      - -Dbuild-date=false
+      - -Dlibmpv=false
+      - -Dmanpage-build=disabled
+      - -Dlua=luajit
+      - -Dsdl2-gamepad=enabled
+      - -Duchardet=enabled
+      - -Dpulse=enabled
+      - -Dwayland=enabled
+      - -Dx11=enabled
+      - -Dgl=enabled
+      - -Dvaapi=enabled
+      - -Dvulkan=enabled
+    cleanup:
+      - /share/applications
+      - /share/icons
+      - /share/bash-completion
+      - /share/zsh
+      - /share/fish
+    sources:
+      - type: git
+        url: https://github.com/mpv-player/mpv.git
+        tag: v0.42.0
+        commit: b0841e8c4d156b8403dc1876c4cbd9011eb583f3
+
+  # It downloads its sources itself, each in a fixed version.
+  - name: retroarch
+    buildsystem: simple
+    build-options:
+      build-args:
+        - --share=network
+    build-commands:
+      - vendor/retroarch/build.sh "$FLATPAK_DEST/lib/credenza/retroarch"
+    sources:
+      - type: dir
+        path: ../../vendor/retroarch
+        dest: vendor/retroarch
+      # Which cores there are to be.
+      - type: file
+        path: ../../crates/hub-core/src/system.rs
+        dest: crates/hub-core/src
+
+  - name: credenza
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      build-args:
+        - --share=network
+      env:
+        CARGO_HOME: /run/build/credenza/cargo
+    build-commands:
+      - cargo build --release --locked -p hub-desktop -p music-player -p comic-reader
+        -p file-explorer
+      - |
+        to=$FLATPAK_DEST/lib/credenza
+        install -D -t "$to" target/release/hub-desktop target/release/music-player \
+            target/release/comic-reader target/release/file-explorer
+        cp -r crates/hub-display/ui "$to/ui"
+        mkdir -p "$FLATPAK_DEST/bin"
+        ln -s ../lib/credenza/hub-desktop "$FLATPAK_DEST/bin/credenza"
+        cd packaging/flatpak
+        install -Dm644 -t "$FLATPAK_DEST/share/applications" "$FLATPAK_ID.desktop"
+        install -Dm644 -t "$FLATPAK_DEST/share/metainfo" "$FLATPAK_ID.metainfo.xml"
+        install -Dm644 ../../assets/logo/icon.svg \
+            "$FLATPAK_DEST/share/icons/hicolor/scalable/apps/$FLATPAK_ID.svg"
+        install -Dm644 -t "$FLATPAK_DEST/share/licenses/$FLATPAK_ID" ../../LICENSE
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - .media-test
+          - target

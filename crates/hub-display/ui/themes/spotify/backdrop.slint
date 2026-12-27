@@ -1,0 +1,37 @@
+// A header in the colors of the cover, running out into the dark that the rest is on.
+
+import { Theme } from "@credenza/contract.slint";
+import { Pictures } from "@credenza/surfaces/pictures.slint";
+
+export component Backdrop inherits Rectangle {
+    in property <image> first;
+    in property <image> second;
+    in property <bool> show-second;
+    in property <bool> has-image;
+    in property <bool> covered;
+
+    property <color> panel: #121212;
+    property <float> presence: root.has-image && !root.covered ? 1 : 0;
+    animate presence { duration: Theme.fade; }
+
+    background: root.panel;
+
+    Rectangle {
+        y: 0px;
+        height: 56%;
+
+        if root.presence > 0: Pictures {
+            width: 100%;
+            height: 100%;
+            first: root.first;
+            second: root.second;
+            show-second: root.show-second;
+        }
+        if root.presence < 1: Rectangle {
+            background: @linear-gradient(180deg, #1d5a38.with-alpha(1 - root.presence) 0%, #123523.with-alpha(1 - root.presence) 100%);
+        }
+        Rectangle {
+            background: @linear-gradient(180deg, root.panel.with-alpha(0.15) 0%, root.panel.with-alpha(0.55) 45%, root.panel 100%);
+        }
+    }
+}

@@ -1,0 +1,29 @@
+// A poster and nothing else: the title of the focused one is above the row.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Art } from "@credenza/surfaces/art.slint";
+
+export component ItemCard inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <length> inset: root.focused ? 0px : Theme.focus-growth;
+    animate inset { duration: Theme.motion; easing: ease-out-quart; }
+
+    if !data.blank: Rectangle {
+        x: root.inset;
+        y: root.inset;
+        width: parent.width - 2 * root.inset;
+        height: parent.height - 2 * root.inset;
+
+        Art {
+            data: root.data;
+            edge: root.focused ? 3px : 0px;
+        }
+        if root.focused: Rectangle {
+            border-width: 3px;
+            border-color: root.active ? Theme.border-focused : Theme.border;
+        }
+    }
+}

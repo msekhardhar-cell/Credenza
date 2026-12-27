@@ -1,0 +1,57 @@
+// The part of the contract that all content types share; see contract.slint.
+
+export { Texts } from "texts.slint";
+
+export global Contract {
+    out property <int> version: 7;
+}
+
+// The picture behind the screen, blurred, for surfaces that want to look like
+// frosted glass; see surfaces/glass.slint. Set by Hub.
+export global Scene {
+    in-out property <image> first;
+    in-out property <image> second;
+    in-out property <bool> show-second;
+    in-out property <bool> has-image;
+    // The size of the window, which the picture fills.
+    in-out property <length> width;
+    in-out property <length> height;
+}
+
+// One card: a collection or an item.
+export struct CardData {
+    // Its place in the list, and on the home tab the place of its shelf.
+    index: int,
+    shelf: int,
+    title: string,
+    badge: string,
+    subtitle: string,
+    // Without a cover (none, or not loaded yet) the card is drawn from its
+    // title, in a color given by `hue`.
+    has-cover: bool,
+    cover: image,
+    hue: int,
+    // How much of a video or comic the user has gone through, from 0 to 1, and
+    // whether they are through with it.
+    progress: float,
+    finished: bool,
+    // Not a card: a spacer padding a partial last row, so card widths stay even,
+    // or a place beyond the ends of a shelf.
+    blank: bool,
+}
+
+// What the detail pane tells about the focused card. Unknown texts are empty.
+export struct DetailData {
+    title: string,
+    badge: string,
+    subtitle: string,
+    // Year, genre, makers and players; one line per sort.
+    facts: string,
+    description: string,
+    // The service to credit for the metadata.
+    credit: string,
+    // Where the file is; empty for a collection.
+    location: string,
+    // What confirming the card does, for a button: "Resume", "Open".
+    action: string,
+}

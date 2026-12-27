@@ -1,0 +1,222 @@
+// The built-in DetailPane: a large title over the backdrop with what is known under
+// it, or a narrow pane with the cover beside a grid.
+
+import { DetailData, Texts, Theme } from "@credenza/contract.slint";
+import { Appear } from "@credenza/surfaces/appear.slint";
+
+component Description inherits Text {
+    // Whatever height is left, eliding a long synopsis.
+    vertical-stretch: 1;
+    min-height: 0px;
+    preferred-height: 0px;
+    color: Theme.text;
+    font-size: Theme.font-body;
+    wrap: word-wrap;
+    overflow: elide;
+}
+
+component Small inherits Text {
+    color: Theme.text.with-alpha(0.7);
+    font-size: Theme.font-badge;
+    overflow: elide;
+}
+
+component Narrow inherits Rectangle {
+    in property <DetailData> detail;
+    in property <bool> has-detail;
+    in property <bool> has-cover;
+    in property <image> cover;
+
+    border-radius: 14px;
+    background: Theme.surface.with-alpha(Theme.pane-opacity);
+    border-width: 1px;
+    border-color: #ffffff38;
+
+    entrance := Appear { key: root.detail.title + root.detail.location; }
+
+    VerticalLayout {
+        opacity: entrance.progress;
+        padding: 20px;
+        spacing: 10px;
+
+        if root.has-cover: Rectangle {
+            height: 260px;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.cover;
+                image-fit: contain;
+            }
+        }
+        Text {
+            text: root.detail.badge;
+            color: Theme.text;
+            font-size: Theme.font-badge;
+            font-weight: 700;
+        }
+        Text {
+            text: root.detail.title;
+            color: Theme.text;
+            font-size: 22px;
+            font-weight: 800;
+            wrap: word-wrap;
+        }
+        if root.detail.subtitle != "": Text {
+            text: root.detail.subtitle;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+        if root.detail.facts != "": Text {
+            text: root.detail.facts;
+            color: Theme.text.with-alpha(0.8);
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+        Description { text: root.detail.description; }
+        if root.detail.credit != "": Small { text: Texts.credit + " " + root.detail.credit; }
+    }
+}
+
+component Hero inherits Rectangle {
+    in property <DetailData> detail;
+    in property <bool> has-detail;
+    in property <bool> has-cover;
+    in property <image> cover;
+
+    // Whether there is height to spare, as beside a list.
+    property <bool> tall: self.height > 420px;
+
+    // A new title slides in from the left as it fades in.
+    entrance := Appear { key: root.detail.title + root.detail.location; }
+
+    VerticalLayout {
+        width: min(parent.width, 640px);
+        x: (entrance.progress - 1) * 28px;
+        padding-top: root.tall ? root.height * 0.08 : 0px;
+        padding-bottom: 4px;
+        spacing: root.tall ? 14px : 8px;
+
+        Text {
+            text: root.detail.badge;
+            color: Theme.accent.with-alpha(entrance.progress);
+            font-size: Theme.font-badge;
+            font-weight: 800;
+            letter-spacing: 2px;
+        }
+        Text {
+            text: root.detail.title;
+            color: Theme.text.with-alpha(entrance.progress);
+            // Long titles in smaller letters, so that they are shown in full.
+            font-size: !root.tall ? (root.detail.title.character-count > 32 ? 28px : 38px) : root.detail.title.character-count > 60 ? 32px : root.detail.title.character-count > 32 ? 40px : 52px;
+            font-weight: 900;
+            wrap: root.tall ? TextWrap.word-wrap : TextWrap.no-wrap;
+            overflow: elide;
+            max-height: root.tall ? 160px : 50px;
+        }
+        if root.detail.facts != "": Text {
+            text: root.detail.facts;
+            color: Theme.text-dim.with-alpha(entrance.progress);
+            font-size: Theme.font-body;
+            font-weight: 600;
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 14px;
+
+            if root.has-detail: Rectangle {
+                height: 36px;
+                border-radius: 18px;
+                background: @linear-gradient(180deg, Theme.surface-focused.brighter(25%) 0%, Theme.surface-focused 55%);
+                border-width: 1px;
+                border-color: #ffffff50;
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    Text {
+                        text: "▶   " + root.detail.action.to-uppercase();
+                        color: white;
+                        font-size: Theme.font-badge;
+                        font-weight: 800;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if root.detail.subtitle != "": Rectangle {
+                height: 36px;
+                border-radius: 18px;
+                background: Theme.surface.with-alpha(0.55);
+                border-width: 1px;
+                border-color: #ffffff38;
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    Text {
+                        text: root.detail.subtitle;
+                        color: Theme.text;
+                        font-size: Theme.font-badge;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        Description {
+            text: root.detail.description;
+            color: Theme.text.with-alpha(entrance.progress);
+        }
+        if root.tall && root.has-cover: Rectangle {
+            property <length> cover-height: root.height * 0.3;
+            property <length> cover-width: min(self.width, cover-height * root.cover.width / max(1, root.cover.height));
+            height: cover-height;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: cover-width;
+                height: cover-height;
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.cover;
+                    image-fit: fill;
+                }
+                Rectangle {
+                    background: @linear-gradient(145deg, #ffffff40 0%, #ffffff10 30%, #ffffff00 31%);
+                }
+                Rectangle {
+                    border-width: 1px;
+                    border-color: #ffffff48;
+                }
+            }
+        }
+        if root.detail.credit != "": Small { text: Texts.credit + " " + root.detail.credit; }
+    }
+}
+
+export component DetailPane inherits Rectangle {
+    in property <DetailData> detail;
+    // Whether any card has focus.
+    in property <bool> has-detail;
+    in property <bool> has-cover;
+    in property <image> cover;
+
+    property <bool> narrow: self.width < 480px;
+
+    if root.narrow: Narrow {
+        width: 100%;
+        height: 100%;
+        detail: root.detail;
+        has-detail: root.has-detail;
+        has-cover: root.has-cover;
+        cover: root.cover;
+    }
+    if !root.narrow: Hero {
+        width: 100%;
+        height: 100%;
+        detail: root.detail;
+        has-detail: root.has-detail;
+        has-cover: root.has-cover;
+        cover: root.cover;
+    }
+}

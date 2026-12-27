@@ -1,0 +1,41 @@
+// The cover of a card, or its title on a color if it has none. The corners are square:
+// for what moves, rounded clipping is slow.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Cover } from "@credenza/surfaces/cover.slint";
+import { Standing } from "@credenza/surfaces/standing.slint";
+
+export component Art inherits Rectangle {
+    in property <CardData> data;
+    in property <length> title-size: Theme.font-title;
+    // How much of the background color is over it, for cards that stand back.
+    in property <float> shade: 0;
+    // How much of it, on each side, is under a frame.
+    in property <length> edge: 0px;
+
+    background: data.has-cover ? #101010 : hsv(data.hue, Theme.placeholder-saturation, Theme.placeholder-value);
+
+    if data.has-cover: Cover {
+        source: data.cover;
+        border-radius: 0px;
+    }
+    if !data.has-cover: Text {
+        x: parent.width * 0.08;
+        y: parent.height * 0.08;
+        width: 84%;
+        height: 84%;
+        text: data.title;
+        color: white;
+        font-size: root.title-size;
+        font-weight: 700;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+    Standing {
+        data: root.data;
+        edge: root.edge;
+    }
+    if root.shade > 0: Rectangle {
+        background: Theme.background.with-alpha(root.shade);
+    }
+}

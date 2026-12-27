@@ -1,0 +1,68 @@
+// The head of an album or a song: its cover and a very large title. Beside a grid, a
+// panel with the same.
+
+import { DetailData, Theme } from "@credenza/contract.slint";
+import { Art } from "@credenza/surfaces/art.slint";
+import { Story } from "@credenza/surfaces/story.slint";
+
+export component DetailPane inherits Rectangle {
+    in property <DetailData> detail;
+    in property <bool> has-detail;
+    in property <bool> has-cover;
+    in property <image> cover;
+
+    property <bool> wide: self.width > 480px;
+    property <int> letters: root.detail.title.character-count;
+
+    if root.wide: HorizontalLayout {
+        spacing: 24px;
+        padding-bottom: 8px;
+
+        if root.has-cover: Rectangle {
+            width: root.height - 8px;
+            background: #282828;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.cover;
+                image-fit: contain;
+            }
+        }
+        Story {
+            horizontal-stretch: 1;
+            detail: root.detail;
+            has-detail: root.has-detail;
+            label-color: white;
+            spacing: 4px;
+            title-size: root.letters > 34 ? 38px : root.letters > 20 ? 52px : 68px;
+            title-weight: 900;
+        }
+    }
+    if !root.wide: Rectangle {
+        border-radius: Theme.radius;
+        background: #1a1a1a;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+            if root.has-cover: Rectangle {
+                height: min(root.width - 32px, root.height * 0.5);
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.cover;
+                    image-fit: contain;
+                }
+            }
+            Story {
+                vertical-stretch: 1;
+                detail: root.detail;
+                has-detail: root.has-detail;
+                label-color: Theme.text-dim;
+                title-size: 26px;
+                title-weight: 900;
+                title-wraps: true;
+            }
+        }
+    }
+}

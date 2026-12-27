@@ -1,0 +1,46 @@
+# music-player — a standalone player of music (ADR-0014, ADR-0038).
+#
+# A program of its own: it plays files, folders and playlists without Hub, and has its own
+# interface, settings and memory. Hub starts it as it starts any other player, and it goes on
+# in the background. It shares the crates for gamepads and for shaders with Hub; it knows
+# nothing of hub-core.
+[package]
+name = "music-player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-input = { path = "../hub-input" }
+hub-pipe = { path = "../hub-pipe" }
+hub-shader = { path = "../hub-shader" }
+
+# As in hub-display. There are no themes here, so the interface is compiled in.
+slint = { version = "~1.19", features = ["renderer-software"] }
+
+# Decodes and plays, whatever the system has plugins for. Needs its headers to build.
+gstreamer = "0.25"
+
+# Works out the spectrum of what is heard.
+realfft = "3.5"
+
+# Tags and pictures in the files, and pictures beside them.
+lofty = "0.26"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+fastrand = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "6"
+
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# MPRIS. Slint has it in the build already, for screen readers.
+zbus = "5"
+
+[build-dependencies]
+slint-build = "~1.19"

@@ -1,0 +1,77 @@
+// Shown when Hub cannot start; see src/recovery.rs. Like boot.slint it imports nothing and is
+// not part of any theme, as there are no settings to say which.
+
+export component TroubleWindow inherits Window {
+    // What is wrong.
+    in property <string> message;
+    // What there is to do about it, and which of it is in focus.
+    in property <[string]> ways;
+    in property <int> focused;
+    // As in shell.slint.
+    callback key(string, bool);
+    // One of the ways was clicked.
+    callback picked(int);
+    callback resized();
+    changed width => { root.resized(); }
+    changed height => { root.resized(); }
+
+    title: "Credenza";
+    icon: @image-url("icon.svg");
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    background: #0b1020;
+    forward-focus: scope;
+
+    scope := FocusScope {
+        key-pressed(event) => {
+            root.key(event.text, event.repeat);
+            accept
+        }
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 28px;
+
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("icon.svg");
+                width: 96px;
+                height: 96px;
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                width: 720px;
+                text: root.message;
+                color: #eef2ff;
+                font-size: 20px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                spacing: 8px;
+                for way[index] in root.ways: Rectangle {
+                    width: 480px;
+                    height: 48px;
+                    background: index == root.focused ? #eef2ff : #161d33;
+                    Text {
+                        text: way;
+                        color: index == root.focused ? #0b1020 : #eef2ff;
+                        font-size: 18px;
+                        font-weight: 600;
+                    }
+                    TouchArea {
+                        clicked => { root.picked(index); }
+                    }
+                }
+            }
+        }
+    }
+}

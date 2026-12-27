@@ -1,0 +1,27 @@
+// The mirror image of a picture as on a polished floor, fading out downwards into
+// the background color. Slint has no masks, so it suits places where the backdrop is
+// about that dark.
+
+import { Theme } from "@credenza/contract.slint";
+
+export component Reflection inherits Rectangle {
+    in property <image> source;
+    // The height of the picture above it.
+    in property <length> image-height;
+    in property <float> strength: 0.5;
+
+    clip: true;
+
+    Image {
+        y: 0px;
+        width: 100%;
+        height: root.image-height;
+        source: root.source;
+        image-fit: fill;
+        transform-scale-y: -1;
+        opacity: root.strength;
+    }
+    Rectangle {
+        background: @linear-gradient(180deg, Theme.background.with-alpha(0.1) 0%, Theme.background.with-alpha(0.97) 100%);
+    }
+}

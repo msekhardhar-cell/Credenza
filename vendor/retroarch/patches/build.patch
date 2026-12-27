@@ -1,0 +1,25 @@
+diff --git a/gfx/common/sdl2_common.c b/gfx/common/sdl2_common.c
+index be0bb3d683e4..7ea3fcdc6932 100644
+--- a/gfx/common/sdl2_common.c
++++ b/gfx/common/sdl2_common.c
+@@ -50,7 +50,7 @@ void sdl2_set_handles(void *data, enum rarch_display_type display_type)
+ #endif
+          break;
+       case RARCH_DISPLAY_X11:
+-#if defined(HAVE_X11)
++#if defined(HAVE_X11) && defined(SDL_VIDEO_DRIVER_X11)
+          video_driver_display_type_set(RARCH_DISPLAY_X11);
+          video_driver_display_set((uintptr_t)info.info.x11.display);
+          video_driver_window_set((uintptr_t)info.info.x11.window);
+diff --git a/gfx/display_servers/dispserv_kms.c b/gfx/display_servers/dispserv_kms.c
+index d2781cada8b9..5ef6b4980ba6 100644
+--- a/gfx/display_servers/dispserv_kms.c
++++ b/gfx/display_servers/dispserv_kms.c
+@@ -29,6 +29,7 @@
+ 
+ 
+ #include "../video_display_server.h"
++#include "../../command.h"
+ #include "../../retroarch.h"
+ #include "../video_crt_switch.h" /* Needed to set aspect for low resolution in Linux */
+ #include "../common/drm_common.h"

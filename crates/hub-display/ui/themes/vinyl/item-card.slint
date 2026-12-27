@@ -1,0 +1,47 @@
+// A sleeve with its title below; the record of the focused one shows.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Sleeve } from "sleeve.slint";
+
+export component ItemCard inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <float> out: root.focused ? 1 : 0;
+    animate out { duration: Theme.motion * 1.4; easing: ease-out-quart; }
+    property <length> side: min(self.width * 0.84, self.height - Theme.caption-height - 6px);
+
+    if !data.blank: Rectangle {
+        Sleeve {
+            // Into the free space on both sides, as it is wider with the record out.
+            x: (parent.width - self.width) / 2 - root.out * root.side * 0.09;
+            y: 4px;
+            width: root.side;
+            height: parent.height - Theme.caption-height - 8px;
+            data: root.data;
+            out: root.out * 0.42;
+            focused: root.focused;
+            active: root.active;
+        }
+        VerticalLayout {
+            x: (parent.width - root.side) / 2;
+            y: parent.height - Theme.caption-height + 4px;
+            width: root.side;
+            alignment: start;
+            Text {
+                text: data.title;
+                color: root.focused ? Theme.text : Theme.text-dim;
+                font-size: Theme.font-body;
+                font-weight: root.focused ? 700 : 500;
+                overflow: elide;
+            }
+            Text {
+                text: data.subtitle;
+                color: Theme.text-dim;
+                font-size: Theme.font-badge;
+                overflow: elide;
+            }
+        }
+    }
+}

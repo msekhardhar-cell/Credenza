@@ -1,0 +1,50 @@
+// The backdrop as the shaders of hub-shader draw it, below everything Slint draws
+// (ADR-0032). `shell.slint` describes it, and Hub passes that on for every frame.
+
+// Where a pane of glass is in the window.
+export struct Pane {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+}
+
+// Everything the shaders need to know.
+export struct Shade {
+    // Whose page is showing, as in `Frame`.
+    theme: string,
+    background: color,
+    surface: color,
+    scrim: float,
+    // The pictures to fade between, and both blurred, for the glass of the tabs.
+    first: image,
+    second: image,
+    frost-first: image,
+    frost-second: image,
+    blend: float,
+    zoom-first: float,
+    zoom-second: float,
+    presence: float,
+    covered: float,
+    veil: float,
+    // Where the space for the cards begins. Slint draws the veil below that.
+    top: length,
+    // The glass of the tabs, and that of the filter panel, without a height while there is none.
+    bar: Pane,
+    sheet: Pane,
+}
+
+export global Shading {
+    // Set by Hub: the pages whose backdrop is drawn by a shader. For the
+    // others, and where there are no shaders, the theme's own Backdrop is used.
+    in-out property <bool> shell;
+    in-out property <bool> games;
+    in-out property <bool> video;
+    in-out property <bool> music;
+    in-out property <bool> comics;
+
+    // Whether the backdrop showing now is one of those.
+    in-out property <bool> on;
+    // How far the page showing is still hidden by its background.
+    in-out property <float> veil;
+}

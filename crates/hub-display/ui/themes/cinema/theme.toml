@@ -1,0 +1,56 @@
+# A dark theater: the poster stands in the light, on a polished stage.
+name = "Cinema"
+version = "1.0"
+contract_version = 7
+content = ["video"]
+
+[fields]
+background = "#0a0608"
+surface = "#241318"
+text = "#f7ecd6"
+text-dim = "#c2ab8c"
+accent = "#f0bd62"
+border = "#5a3a30"
+border-focused = "#f5c76e"
+radius = 3
+motion = 260
+scrim = 0.8
+placeholder-saturation = 0.5
+placeholder-value = 0.36
+backdrop-blur = true
+detail-placement = "right"
+detail-size = 320
+list-detail-placement = "left"
+list-detail-size = 420
+row-detail-placement = "bottom"
+row-detail-size = 176
+font-heading = 20
+
+[fields.surface-focused]
+type = "color"
+value = "#8c1524"
+configurable = true
+label = "Highlight color"
+options = [
+    "#b3202a", "#a14a00", "#7a5c00", "#2c7030", "#0b6e66",
+    "#1b62b0", "#5644c4", "#9c2a72",
+]
+
+[fields.gap]
+type = "number"
+value = 18
+configurable = true
+label = "Space between cards"
+min = 4
+max = 32
+step = 2
+
+[fields.collections-view]
+type = "choice"
+value = "carousel"
+configurable = true
+
+[fields.items-view]
+type = "choice"
+value = "carousel"
+configurable = true

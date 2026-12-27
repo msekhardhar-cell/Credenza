@@ -1,0 +1,910 @@
+//! The running frontend: the core plus what the desktop does with its output.
+
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::Instant;
+
+use anyhow::{Context, Result};
+use hub_core::{
+    Adding, BiosQuestion, BiosStage, Candidate, Capture, CollectionChange, ContentKind, Edits,
+    Flow, Group, Hidden, Hub, Installed, ItemDetails, ItemId, KeptItem, Layout, Library,
+    LibraryItem, Listing, Matches, Member, Metadata, NowPlaying, Own, Preferences, Question,
+    RETROARCH, Reached, SettingsRequest, System, Tab, Target,
+};
+use hub_display::window::render::{SlintRenderer, set, shared};
+use hub_display::window::screen::Screen;
+use hub_library::Roots;
+use hub_players::comic;
+use hub_players::emulator::Gamepads;
+use hub_players::mpv::Watched;
+use hub_players::music::Listening;
+use hub_players::output::play_on;
+use hub_players::retroarch::Unplayable;
+use hub_traits::{LaunchPlan, Pressed};
+
+use crate::covers::{self, Wanted};
+use crate::dirs::Dirs;
+use crate::fs::DesktopFs;
+use crate::handoff::{PlayerRequest, now};
+use crate::input::SharedInput;
+use crate::players::Players;
+use crate::sounds::Sounds;
+use crate::storage::Storage;
+
+/// The core bound to its desktop ports, and the services its outcomes need.
+///
+/// Shared by the UI callback and the timers, all on the event-loop thread.
+pub struct Session {
+    hub: RefCell<Hub<SlintRenderer, SharedInput>>,
+    storage: Rc<Storage>,
+    players: Players,
+    screen: Rc<Screen>,
+    sounds: Sounds,
+    /// Does what the settings tab asks for.
+    on_settings: OnceCell<Box<dyn Fn(SettingsRequest)>>,
+    /// Gets BIOS files that are missing.
+    on_lacking: OnceCell<Box<dyn Fn(BiosQuestion)>>,
+    /// Starts and stops players. Without it, what would be started is only logged.
+    on_player: OnceCell<Box<dyn Fn(PlayerRequest)>>,
+    /// How many times the screen was handed over.
+    handoffs: Cell<u32>,
+    /// What went wrong with what was played last, if anything did.
+    failure: RefCell<Option<String>>,
+}
+
+impl Session {
+    /// Wraps `hub`, giving it the collections and favorites in `storage`.
+    pub fn new(
+        mut hub: Hub<SlintRenderer, SharedInput>,
+        storage: Rc<Storage>,
+        players: Players,
+        screen: Rc<Screen>,
+        sounds: Sounds,
+    ) -> Self {
+        hub.set_favorites(storage.favorites.clone());
+        hub.set_own(storage.collections.clone());
+        hub.set_progress(storage.progress.clone());
+        hub.set_edits(storage.edits.borrow().clone());
+        hub.set_hidden(storage.hidden.borrow().clone());
+        hub.set_matches(storage.matches.borrow().clone());
+        Self {
+            hub: RefCell::new(hub),
+            storage,
+            players,
+            screen,
+            sounds,
+            on_settings: OnceCell::new(),
+            on_lacking: OnceCell::new(),
+            on_player: OnceCell::new(),
+            handoffs: Cell::default(),
+            failure: RefCell::default(),
+        }
+    }
+
+    /// Sets what does the settings tab's requests, once.
+    pub fn on_settings(&self, handler: impl Fn(SettingsRequest) + 'static) {
+        let _ = self.on_settings.set(Box::new(handler));
+    }
+
+    /// Sets what gets the BIOS files that a game needs, once.
+    pub fn on_lacking(&self, handler: impl Fn(BiosQuestion) + 'static) {
+        let _ = self.on_lacking.set(Box::new(handler));
+    }
+
+    /// Sets what starts and stops players, once.
+    pub fn on_player(&self, handler: impl Fn(PlayerRequest) + 'static) {
+        let _ = self.on_player.set(Box::new(handler));
+    }
+
+    /// Says or asks something about BIOS files.
+    pub fn ask_for_bios(&self, question: BiosQuestion) {
+        self.hub.borrow_mut().ask_for_bios(question);
+    }
+
+    /// Asks nothing any more.
+    pub fn stop_asking(&self) {
+        self.hub.borrow_mut().stop_asking();
+    }
+
+    /// Whether the user waits for the BIOS files that this game needs.
+    pub fn waits_for_bios(&self, game: ItemId) -> bool {
+        let hub = self.hub.borrow();
+        let question = hub.state().bios_question();
+        question.is_some_and(|question| {
+            question.game == Some(game) && question.stage == BiosStage::Looking
+        })
+    }
+
+    /// Whether the settings show the emulator with this id.
+    pub fn shows_emulator(&self, id: &str) -> bool {
+        self.hub.borrow().state().shows_emulator(id)
+    }
+
+    /// The console of this game, if the emulator with this id lacks a BIOS file for it.
+    pub fn lacking(&self, id: &str, game: ItemId) -> Vec<System> {
+        let system = self.system_of(&Target::Item(game));
+        let system = system.and_then(|system| System::from_label(&system));
+        self.players.emulators.needs(id).lacking(system)
+    }
+
+    /// Whether an external player has the screen.
+    pub fn is_playing(&self) -> bool {
+        self.hub.borrow().state().is_playing()
+    }
+
+    /// What an external player has on the screen: its type, if that is known, and its name.
+    pub fn on_screen(&self) -> Option<(Option<ContentKind>, String)> {
+        let hub = self.hub.borrow();
+        let (kind, title) = hub.state().on_screen()?;
+        Some((kind, title.into()))
+    }
+
+    /// How many times an external player got the screen.
+    pub fn handoffs(&self) -> u32 {
+        self.handoffs.get()
+    }
+
+    /// What went wrong with what was to be played last, if anything did.
+    pub fn failure(&self) -> Option<String> {
+        self.failure.borrow().clone()
+    }
+
+    /// Tells the user what went wrong with what was to be played.
+    pub fn fail(&self, message: &str) {
+        self.failure.replace(Some(message.into()));
+        self.set_notice(message);
+    }
+
+    /// Opens a tab, and returns whether there is such a one now.
+    pub fn open_tab(&self, tab: Tab) -> bool {
+        self.hub.borrow_mut().open_tab(tab)
+    }
+
+    /// The tab that is open.
+    pub fn tab(&self) -> Tab {
+        self.hub.borrow().state().tab()
+    }
+
+    /// What the music-player plays, if anything.
+    pub fn now_playing(&self) -> Option<NowPlaying> {
+        self.hub.borrow().state().now_playing().cloned()
+    }
+
+    /// The item in the library whose file is at `path`.
+    pub fn item_at(&self, path: &Path) -> Option<ItemId> {
+        let hub = self.hub.borrow();
+        let library = hub.state().library();
+        let ids = ContentKind::ALL.map(|kind| ItemId::for_content(kind, path));
+        ids.into_iter().find(|id| library.get(*id).is_some())
+    }
+
+    /// Shows the pictures and videos of the screen there are, the newest first.
+    pub fn set_captures(&self, captures: Vec<Capture>) {
+        self.hub.borrow_mut().set_captures(captures);
+    }
+
+    /// Says whether a video of the screen is being made.
+    pub fn set_recording(&self, recording: bool) {
+        self.hub.borrow_mut().set_recording(recording);
+    }
+
+    /// Says what an external player has on the screen now, and which item that is.
+    pub fn set_playing(&self, title: &str, item: Option<ItemId>) {
+        self.handoffs.set(self.handoffs.get().wrapping_add(1));
+        self.hub.borrow_mut().set_playing(title.into(), item);
+    }
+
+    /// Says that no external player has the screen any more.
+    pub fn end_playing(&self) {
+        self.hub.borrow_mut().end_playing();
+    }
+
+    /// Says what the music-player plays, or that it plays nothing.
+    pub fn set_now_playing(&self, music: Option<NowPlaying>) {
+        self.hub.borrow_mut().set_now_playing(music);
+    }
+
+    /// Tells the user something on every tab, in place of what was there.
+    pub fn set_notice(&self, notice: &str) {
+        if let Some(window) = self.screen.window() {
+            set(&window, "notice", shared(notice));
+        }
+    }
+
+    /// Supplies what the settings tab shows.
+    pub fn set_preferences(&self, preferences: Preferences) {
+        self.hub.borrow_mut().set_preferences(preferences);
+    }
+
+    /// What content is handed to.
+    pub fn players(&self) -> &Players {
+        &self.players
+    }
+
+    /// What Hub plays.
+    pub fn sounds(&self) -> &Sounds {
+        &self.sounds
+    }
+
+    /// Plays the music of the tab that is showing.
+    pub fn play_music(&self) {
+        let hub = self.hub.borrow();
+        let state = hub.state();
+        let is_other = state.now_playing().is_some();
+        self.sounds.play_music(state.tab_kind(), is_other);
+    }
+
+    /// Arranges the screens by `layout`, leaving the user where they are.
+    pub fn rearrange(&self, layout: Layout) {
+        self.hub.borrow_mut().rearrange(layout);
+    }
+
+    /// Shows a folder in the settings tab's folder browser.
+    pub fn set_listing(&self, listing: Listing) {
+        self.hub.borrow_mut().set_listing(listing);
+    }
+
+    /// Tells the user, on the settings tab, what came of a request.
+    pub fn set_settings_message(&self, message: String) {
+        self.hub.borrow_mut().set_settings_message(message);
+    }
+
+    /// Applies queued input and acts on the result. Every input device goes
+    /// through here, so they all behave identically.
+    pub fn tick(&self) {
+        let outcome = self.hub.borrow_mut().tick();
+        if let Some(cue) = outcome.cue {
+            self.sounds.play(cue);
+        }
+        if outcome.favorites_changed {
+            self.save_favorites();
+        }
+        for id in outcome.activated {
+            self.play(id, false);
+        }
+        for id in outcome.started_over {
+            self.play(id, true);
+        }
+        for capture in outcome.watched {
+            self.watch(&capture);
+        }
+        if let Some(handler) = self.on_player.get() {
+            if outcome.stop {
+                handler(PlayerRequest::Stop);
+            }
+            let music = outcome.music.into_iter();
+            music.map(PlayerRequest::Music).for_each(handler);
+            for target in outcome.listened {
+                self.listen(&target, handler);
+            }
+            for (target, place) in outcome.added {
+                self.add_music(&target, place, handler);
+            }
+        }
+        if let Some(handler) = self.on_settings.get() {
+            outcome.settings.into_iter().for_each(handler);
+        }
+        if outcome.flow == Flow::Quit {
+            let _ = slint::quit_event_loop();
+        }
+    }
+
+    /// Takes what is typed so far where a text is being entered.
+    pub fn edit_text(&self, text: &str) {
+        self.hub.borrow_mut().edit_text(text);
+    }
+
+    /// Takes the text that was entered.
+    pub fn submit_text(&self, text: &str) {
+        let request = self.hub.borrow_mut().submit_text(text);
+        if let (Some(request), Some(handler)) = (request, self.on_settings.get()) {
+            handler(request);
+        }
+    }
+
+    /// The library to look up what is missing in.
+    pub fn library_for_lookups(&self) -> Library {
+        self.hub.borrow().state().library_for_lookups()
+    }
+
+    /// Shows what the user entered about items.
+    pub fn set_edits(&self, edits: Edits) {
+        self.hub.borrow_mut().set_edits(edits);
+    }
+
+    /// Shows which entries of services the user chose.
+    pub fn set_matches(&self, matches: Matches) {
+        self.hub.borrow_mut().set_matches(matches);
+    }
+
+    /// Leaves out the items the user does not want to see.
+    pub fn set_hidden(&self, hidden: Hidden) {
+        self.hub.borrow_mut().set_hidden(hidden);
+    }
+
+    /// Shows what a service answered.
+    pub fn set_candidates(&self, question: &Question, answer: Result<Vec<Candidate>, String>) {
+        self.hub.borrow_mut().set_candidates(question, answer);
+    }
+
+    /// Shows how far asking for the buttons of a gamepad is.
+    pub fn set_assigning(&self, given: Option<Vec<bool>>) {
+        self.hub.borrow_mut().set_assigning(given);
+    }
+
+    /// Shows whether something is to be pressed for the button of a console.
+    pub fn set_hearing(&self, hearing: bool) {
+        self.hub.borrow_mut().set_hearing(hearing);
+    }
+
+    /// What there is to do as this was `pressed` for it.
+    pub fn heard(&self, pressed: Pressed) -> Option<SettingsRequest> {
+        self.hub.borrow().heard(pressed)
+    }
+
+    /// The console `target` is for, if it is a game.
+    pub fn system_of(&self, target: &Target) -> Option<String> {
+        let Target::Item(id) = target else {
+            return None;
+        };
+        let hub = self.hub.borrow();
+        match &hub.state().library().get(*id)?.details {
+            ItemDetails::Game { system, .. } => Some(system.clone()),
+            _ => None,
+        }
+    }
+
+    /// What there is to keep about which item `id` is.
+    pub fn kept(&self, id: ItemId) -> Option<KeptItem> {
+        let hub = self.hub.borrow();
+        hub.state().library().get(id).map(|item| item.kept())
+    }
+
+    /// Whether the library has any comic.
+    pub fn has_comics(&self) -> bool {
+        let hub = self.hub.borrow();
+        let mut items = hub.state().library().items().iter();
+        items.any(|item| item.kind() == ContentKind::Comic)
+    }
+
+    /// The consoles there are games for.
+    pub fn systems(&self) -> HashSet<System> {
+        let hub = self.hub.borrow();
+        let items = hub.state().library().items().iter();
+        let labels: HashSet<_> = items
+            .filter_map(|item| match &item.details {
+                ItemDetails::Game { system, .. } => Some(system.as_str()),
+                _ => None,
+            })
+            .collect();
+        labels.into_iter().filter_map(System::from_label).collect()
+    }
+
+    /// Marks the library as being scanned and draws the first frame.
+    pub fn begin_scan(&self) {
+        self.hub.borrow_mut().begin_scan();
+        self.tick();
+    }
+
+    /// Shows the result of a finished scan.
+    pub fn finish_scan(&self, library: Library) {
+        self.hub.borrow_mut().finish_scan(library);
+    }
+
+    /// Shows covers that were made for comics.
+    pub fn add_covers(&self, covers: HashMap<ItemId, PathBuf>) {
+        self.hub.borrow_mut().add_covers(covers);
+    }
+
+    /// Shows what services have answered: all of it if `anew`, else more.
+    pub fn found(&self, found: HashMap<ItemId, Metadata>, anew: bool) {
+        self.hub.borrow_mut().found(found, anew);
+    }
+
+    fn save_favorites(&self) {
+        let hub = self.hub.borrow();
+        self.storage.store.set_favorites(hub.state().favorites());
+        drop(hub);
+        if let Some(handler) = self.on_player.get() {
+            handler(PlayerRequest::Favorites(self.favorite_tracks()));
+        }
+    }
+
+    /// Stores and shows a change of the user's collections. Returns which of them are gone.
+    pub fn change_own(&self, change: &CollectionChange) -> Vec<Group> {
+        let before = self.hub.borrow().state().own().clone();
+        if !self.hub.borrow_mut().change_own(change) {
+            return Vec::new();
+        }
+        let hub = self.hub.borrow();
+        let own = hub.state().own();
+        self.storage.store.set_collections(own);
+        let is_left = |group: &Group| own.as_slice().iter().any(|own| own.group() == *group);
+        let before = before.as_slice().iter().map(Own::group);
+        before.filter(|group| !is_left(group)).collect()
+    }
+
+    /// Has the collection `group` be no favorite any more, if it was one.
+    pub fn forget_favorite(&self, group: &Group) {
+        let forgotten = self.hub.borrow_mut().forget_favorite(group);
+        if forgotten {
+            self.save_favorites();
+        }
+    }
+
+    /// The files of the tracks among the favorites.
+    pub fn favorite_tracks(&self) -> Vec<PathBuf> {
+        let hub = self.hub.borrow();
+        let marks = hub.state().favorites().as_slice().iter();
+        let tracks = marks.filter_map(|mark| match mark {
+            Member::Item(item) if item.kind == ContentKind::Music => Some(item.path.clone()),
+            _ => None,
+        });
+        tracks.collect()
+    }
+
+    /// Stores and shows that the track in the file at `path` is a favorite, or none any more.
+    pub fn mark_track(&self, path: &Path, on: bool) {
+        let item = self.kept_at(ContentKind::Music, path);
+        tracing::info!(title = item.title, on, "marked in the music-player");
+        if self.hub.borrow_mut().mark(item, on) {
+            self.save_favorites();
+        }
+    }
+
+    /// Stores and shows that the track in the file at `path` was heard at a `time`, in seconds
+    /// since the Unix epoch.
+    pub fn add_heard(&self, path: &Path, time: i64) {
+        let item = self.kept_at(ContentKind::Music, path);
+        tracing::info!(title = item.title, "track heard");
+        self.count(item, time);
+    }
+
+    /// Stores and shows that `item` was played or heard once more at a `time`, in seconds since
+    /// the Unix epoch.
+    pub fn count(&self, item: KeptItem, time: i64) {
+        let reached = self.hub.borrow_mut().count(item.id, time);
+        self.storage.store.set_progress(item, reached, time);
+    }
+
+    /// Stores and shows how far `item` was gone through at a `time`, in seconds since the Unix
+    /// epoch, if that is worth it.
+    fn note(&self, item: KeptItem, reached: Reached, time: i64) {
+        let mut hub = self.hub.borrow_mut();
+        if hub.note(item.id, item.kind, reached, time) {
+            tracing::debug!(title = item.title, ?reached, "progress");
+            self.storage.store.set_progress(item, reached, time);
+        }
+    }
+
+    /// Stores and shows that the user is through with the item `id`, or has not begun it, as they
+    /// say.
+    pub fn mark_finished(&self, id: ItemId, finished: bool) {
+        let Some(item) = self.kept(id) else {
+            return;
+        };
+        let time = now();
+        let reached = self.hub.borrow_mut().mark_finished(id, finished, time);
+        self.storage.store.set_progress(item, reached, time);
+    }
+
+    /// Has all the music that `target` stands for played.
+    fn listen(&self, target: &Target, handler: &dyn Fn(PlayerRequest)) {
+        self.failure.replace(None);
+        self.set_notice("");
+        if let Some((item, listening)) = self.plan_music(target) {
+            handler(PlayerRequest::Listen { item, listening });
+        }
+    }
+
+    /// Has the music that `target` stands for added to what plays.
+    fn add_music(&self, target: &Target, place: Adding, handler: &dyn Fn(PlayerRequest)) {
+        if let Some((item, listening)) = self.plan_music(target) {
+            tracing::info!(
+                title = item.title,
+                count = listening.opening.tracks.len(),
+                ?place,
+                "adding music"
+            );
+            handler(PlayerRequest::Add {
+                item,
+                next: place == Adding::Next,
+                listening,
+            });
+        }
+    }
+
+    /// The music that `target` stands for, the first of it, and how to play it.
+    fn plan_music(&self, target: &Target) -> Option<(KeptItem, Listening)> {
+        let hub = self.hub.borrow();
+        let items = hub.state().tracks_of(target);
+        let item = items.first()?.kept();
+        let chosen = &self.storage.players.borrow();
+        let tracks = Players::tracks(items, (hub.state(), chosen));
+        let mappings = self
+            .players
+            .gamepad_mappings(ContentKind::Music, self.gamepads());
+        let output = self.storage.settings.borrow().output();
+        let by = (&**chosen, output.as_ref());
+        Some((item, self.players.play(tracks, 0, by, &mappings)))
+    }
+
+    /// Says what was chosen for a game but is not there to be used.
+    fn report_gone(&self, gone: &[Installed]) {
+        let texts = &self.storage.texts().messages;
+        let messages = gone.iter().map(|gone| match gone {
+            Installed::Core(id) => (texts.not_used)(id),
+            Installed::Shader(path) => (texts.not_used)(&path.display().to_string()),
+        });
+        let message = messages.collect::<Vec<_>>().join(" ");
+        if !message.is_empty() {
+            tracing::warn!("{message}");
+        }
+        // Also when it is empty, in place of what was said about the game before.
+        self.set_notice(&message);
+    }
+
+    /// Stores and shows how far a comic was `read`. Returns which one it is.
+    pub fn set_read(&self, read: &comic::Progress) -> KeptItem {
+        let item = self.kept_at(ContentKind::Comic, &read.path);
+        self.note(item.clone(), comic::reached(read), read.time);
+        item
+    }
+
+    /// Does the same for comics of the library that were `read` while nobody told Hub.
+    pub fn catch_up(&self, read: &[comic::Progress]) {
+        for read in read {
+            let id = ItemId::for_content(ContentKind::Comic, &read.path);
+            // The user may have said something else about it since.
+            let is_news = self.hub.borrow().state().progress().is_older(id, read.time);
+            if is_news && self.kept(id).is_some() {
+                let item = self.set_read(read);
+                tracing::info!(
+                    title = item.title,
+                    page = read.page,
+                    "read without Credenza"
+                );
+            }
+        }
+    }
+
+    /// Stores and shows how far a video was watched at a `time`, in seconds since the Unix
+    /// epoch. Returns which one it is.
+    pub fn set_watched(&self, watched: &Watched, time: i64) -> KeptItem {
+        let item = self.kept_at(ContentKind::Video, &watched.path);
+        self.note(item.clone(), watched.reached(), time);
+        item
+    }
+
+    /// What there is to keep about which item of a `kind` the file at `path` is.
+    fn kept_at(&self, kind: ContentKind, path: &Path) -> KeptItem {
+        let id = ItemId::for_content(kind, path);
+        // The library may not be scanned yet. It knows the better title.
+        self.kept(id).unwrap_or_else(|| KeptItem {
+            id,
+            kind,
+            path: path.into(),
+            title: path
+                .file_stem()
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy()
+                .into_owned(),
+        })
+    }
+
+    /// Where the buttons of gamepads are that the user assigned, each after the model. Not as
+    /// it was at the start: some may have been assigned since.
+    pub fn gamepads(&self) -> Vec<(String, String)> {
+        let mappings = self.storage.store.gamepad_mappings();
+        mappings.unwrap_or_else(|error| {
+            tracing::error!(%error, "cannot read the buttons that were assigned");
+            self.storage.gamepads.clone()
+        })
+    }
+
+    /// Opens the emulator with this id by itself.
+    pub fn open_emulator(&self, id: &str) {
+        let emulators = self.storage.emulators.borrow();
+        let Some(emulator) = emulators.iter().find(|emulator| emulator.id == id) else {
+            return;
+        };
+        self.set_notice("");
+        let mappings = self
+            .players
+            .gamepad_mappings(ContentKind::Game, self.gamepads());
+        if let Some(handler) = self.on_player.get() {
+            let plan = self.players.emulators.open_plan(emulator, &mappings);
+            let output = self.storage.settings.borrow().output();
+            let plan = play_on(plan, output.as_ref());
+            let name = emulator.name.clone();
+            handler(PlayerRequest::Open { name, plan });
+        }
+    }
+
+    /// Opens the file-explorer, which offers `places` to begin at.
+    pub fn open_files(&self, places: Vec<PathBuf>) {
+        self.set_notice("");
+        if let Some(handler) = self.on_player.get() {
+            let plan = self.players.explore(places, self.gamepads());
+            handler(PlayerRequest::Explore(plan));
+        }
+    }
+
+    /// Has a video of the screen played.
+    fn watch(&self, video: &Capture) {
+        self.set_notice("");
+        let gamepads = self.gamepads();
+        let mappings = self.players.gamepad_mappings(ContentKind::Video, gamepads);
+        if let Some(handler) = self.on_player.get() {
+            let chosen = self.storage.players.borrow();
+            let texts = self.storage.texts();
+            let plan = self.players.watch_capture(video, &chosen, texts, mappings);
+            let output = self.storage.settings.borrow().output();
+            handler(PlayerRequest::Open {
+                name: video.title.clone(),
+                plan: play_on(plan, output.as_ref()),
+            });
+        }
+    }
+
+    /// How to play `game`, which is for `system`; if `anew`, it does not go on where it was left.
+    /// If it cannot be played, the user is told why.
+    fn plan_game(
+        &self,
+        (game, anew): (&LibraryItem, bool),
+        system: System,
+        gamepad_mappings: &[String],
+    ) -> Result<LaunchPlan, Unplayable> {
+        let retroarch = &self.players.retroarch;
+        let is_there = |chosen: &Installed| retroarch.has(chosen);
+        let (settings, gone) = self.storage.players.borrow().for_game(game, is_there);
+        let emulators = self.storage.emulators.borrow();
+        let mut emulators = emulators.iter();
+        let chosen = settings.emulator.as_ref();
+        if let Some(emulator) = emulators.find(|emulator| Some(&emulator.id) == chosen) {
+            self.set_notice("");
+            let gamepads = Gamepads {
+                names: self.players.gamepad_names(),
+                mappings: gamepad_mappings.into(),
+            };
+            return Ok(self.players.emulators.launch_plan(
+                emulator,
+                (system, &game.source),
+                &settings,
+                &gamepads,
+                |path| std::fs::read_to_string(path),
+            ));
+        }
+        self.report_gone(&gone);
+        let plan = retroarch.launch_plan(system, game, (&settings, anew), gamepad_mappings);
+        let texts = &self.storage.texts().messages;
+        plan.inspect_err(|unplayable| {
+            self.fail(&match unplayable {
+                Unplayable::NoEmulator => (texts.no_emulator)(system.label()),
+                Unplayable::Incomplete => texts.incomplete.into(),
+            });
+        })
+    }
+
+    /// The emulator that plays `game`, if its BIOS files are Hub's concern. Another core than the
+    /// usual one may do without.
+    fn known_emulator(&self, game: &LibraryItem, system: System) -> Option<String> {
+        let retroarch = &self.players.retroarch;
+        let is_there = |chosen: &Installed| retroarch.has(chosen);
+        let (settings, _) = self.storage.players.borrow().for_game(game, is_there);
+        let emulators = self.storage.emulators.borrow();
+        let chosen = settings.emulator.filter(|chosen| {
+            let mut emulators = emulators.iter();
+            emulators.any(|emulator| emulator.id == *chosen)
+        });
+        if chosen.is_some() {
+            return chosen;
+        }
+        let is_usual = settings.core.is_none() || settings.core.as_deref() == system.default_core();
+        is_usual.then(|| RETROARCH.into())
+    }
+
+    /// Whether an emulator besides the RetroArch of Hub plays `item`, as is chosen now.
+    pub fn is_by_emulator(&self, item: ItemId) -> bool {
+        let hub = self.hub.borrow();
+        let Some(game) = hub.state().library().get(item) else {
+            return false;
+        };
+        let ItemDetails::Game { system, .. } = &game.details else {
+            return false;
+        };
+        let system = System::from_label(system);
+        let by = system.and_then(|system| self.known_emulator(game, system));
+        by.is_some_and(|by| by != RETROARCH)
+    }
+
+    /// Whether `program` is that of an emulator besides the RetroArch of Hub.
+    pub fn is_emulator(&self, program: &Path) -> bool {
+        let emulators = self.storage.emulators.borrow();
+        emulators.iter().any(|emulator| emulator.program == program)
+    }
+
+    /// What is asked before `game` is started, if a BIOS file is missing.
+    fn missing_bios(&self, game: &LibraryItem, anew: bool) -> Option<BiosQuestion> {
+        let ItemDetails::Game { system, .. } = &game.details else {
+            return None;
+        };
+        let system = System::from_label(system)?;
+        let emulator = self.known_emulator(game, system)?;
+        let needs = self.players.emulators.needs(&emulator);
+        needs.prefer_originals();
+        let systems = needs.lacking([system]);
+        (!systems.is_empty()).then_some(BiosQuestion {
+            emulator,
+            systems,
+            game: Some(game.id),
+            anew,
+            stage: BiosStage::Looking,
+        })
+    }
+
+    /// Has the item opened by its player, unless it is a game for an unknown console. If `anew`,
+    /// it does not go on where it was left.
+    pub fn play(&self, id: ItemId, anew: bool) {
+        self.failure.replace(None);
+        let hub = self.hub.borrow();
+        let Some(item) = hub.state().library().get(id) else {
+            return;
+        };
+        let mut unplayable = None;
+        // What the music-player is told, as it can go on with other music.
+        let mut opening = None;
+        let players = &self.players;
+        let mappings = players.gamepad_mappings(item.kind(), self.gamepads());
+        if item.kind() != ContentKind::Game {
+            self.set_notice("");
+        }
+        let output = self.storage.settings.borrow().output();
+        let output = output.as_ref();
+        let plan = {
+            let chosen = &self.storage.players.borrow();
+            let by = (hub.state(), &**chosen);
+            match &item.details {
+                ItemDetails::Game { system, .. } => System::from_label(system)
+                    .map(|system| self.plan_game((item, anew), system, &mappings))
+                    .and_then(|plan| plan.map_err(|why| unplayable = Some(why)).ok()),
+                ItemDetails::Comic { .. } => Some(players.read((item, anew), by, &mappings)),
+                ItemDetails::Music { .. } => {
+                    let listening = players.listen(item, by, output, &mappings);
+                    opening = Some(listening.opening);
+                    Some(listening.plan)
+                }
+                ItemDetails::Video { .. } => {
+                    Some(players.watch((item, anew), by, self.storage.texts(), mappings))
+                }
+            }
+        };
+        let plan = plan.map(|plan| match item.kind() {
+            ContentKind::Game | ContentKind::Video => play_on(plan, output),
+            ContentKind::Music | ContentKind::Comic => plan,
+        });
+        let Some(plan) = plan else {
+            tracing::info!(
+                title = item.title,
+                kind = ?item.kind(),
+                source = %item.source.display(),
+                "item activated; there is no player for it"
+            );
+            drop(hub);
+            if unplayable == Some(Unplayable::NoEmulator) {
+                // Where something can be done about it.
+                self.hub.borrow_mut().show_emulators();
+            }
+            return;
+        };
+        if let Some(question) = self.missing_bios(item, anew) {
+            tracing::info!(title = item.title, ?question, "a BIOS file is missing");
+            drop(hub);
+            if let Some(handler) = self.on_lacking.get() {
+                handler(question);
+            }
+            return;
+        }
+        tracing::info!(
+            title = item.title,
+            program = %plan.program().display(),
+            args = ?plan.args_slice(),
+            // Not what is in them, which can be long.
+            files = ?plan.files().iter().map(|(path, _)| path).collect::<Vec<_>>(),
+            "item activated"
+        );
+        if let Some(handler) = self.on_player.get() {
+            let item = item.kept();
+            handler(match opening {
+                Some(opening) => PlayerRequest::Listen {
+                    item,
+                    listening: Listening { plan, opening },
+                },
+                None => PlayerRequest::Start { item, plan },
+            });
+        }
+    }
+}
+
+/// A library scan running on its own thread, so browsing never waits on a disk.
+pub struct Scan {
+    messages: Receiver<Message>,
+    /// What is being scanned now.
+    current: Cell<Option<ContentKind>>,
+}
+
+/// What a scan found.
+#[derive(Default)]
+pub struct Scanned {
+    pub library: Library,
+    /// The covers of comics that are to be made.
+    pub covers: Vec<Wanted>,
+}
+
+enum Message {
+    Begin(ContentKind),
+    Done(Scanned),
+}
+
+impl Scan {
+    /// Starts scanning `roots`, unless `dirs` has a sample to show instead.
+    pub fn start(dirs: &Dirs, roots: Roots) -> Result<Self> {
+        let (sender, receiver) = channel();
+        if let Some(sample) = &dirs.sample {
+            let _ = sender.send(Message::Done(Scanned {
+                library: sample.clone(),
+                covers: Vec::new(),
+            }));
+            return Ok(Self {
+                messages: receiver,
+                current: Cell::new(None),
+            });
+        }
+        let covers = dirs.comic_covers.clone();
+        std::thread::Builder::new()
+            .name("library-scan".into())
+            .spawn(move || {
+                let start = Instant::now();
+                let library = hub_library::scan(&DesktopFs::new(), &roots, &|kind| {
+                    let _ = sender.send(Message::Begin(kind));
+                });
+                let (library, covers) = covers::fill(&library, &covers);
+                tracing::info!(
+                    items = library.len(),
+                    playlists = library.playlists().len(),
+                    elapsed_ms = start.elapsed().as_millis(),
+                    "library scanned"
+                );
+                // The window may have closed meanwhile; nobody is waiting then.
+                let _ = sender.send(Message::Done(Scanned { library, covers }));
+            })
+            .context("starting the library scan")?;
+        Ok(Self {
+            messages: receiver,
+            current: Cell::new(None),
+        })
+    }
+
+    /// What was found once that is all, or `None` while still running.
+    pub fn poll(&self) -> Option<Scanned> {
+        loop {
+            match self.messages.try_recv() {
+                Ok(Message::Begin(kind)) => self.current.set(Some(kind)),
+                Ok(Message::Done(scanned)) => return Some(scanned),
+                Err(TryRecvError::Empty) => return None,
+                Err(TryRecvError::Disconnected) => {
+                    tracing::error!("the library scan died; showing an empty library");
+                    return Some(Scanned::default());
+                }
+            }
+        }
+    }
+
+    /// The content type being scanned, as of the last [`poll`](Self::poll).
+    pub fn current(&self) -> Option<ContentKind> {
+        self.current.get()
+    }
+}

@@ -1,0 +1,35 @@
+// A tile with its title under it, for grids.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Tile } from "tile.slint";
+
+export component ItemCard inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <length> inset: root.focused ? 0px : Theme.focus-growth;
+    animate inset { duration: Theme.motion; easing: ease-out; }
+
+    if !data.blank: Rectangle {
+        Tile {
+            x: root.inset;
+            y: root.inset;
+            width: parent.width - 2 * root.inset;
+            height: parent.height - Theme.caption-height - 2 * root.inset;
+            data: root.data;
+            focused: root.focused;
+            active: root.active;
+        }
+        Text {
+            x: Theme.focus-growth;
+            y: parent.height - Theme.caption-height + 6px;
+            width: parent.width - 2 * Theme.focus-growth;
+            text: data.title;
+            color: root.focused ? Theme.text : Theme.text-dim;
+            font-size: Theme.font-body;
+            font-weight: root.focused ? 600 : 400;
+            overflow: elide;
+        }
+    }
+}

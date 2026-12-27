@@ -1,0 +1,51 @@
+// One long shelf that the comics move along.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Board } from "board.slint";
+import { ItemCard } from "@theme/item-card.slint";
+import { PickCard } from "@credenza/surfaces/pick.slint";
+
+export component ShelfRow inherits Rectangle {
+    in property <string> title;
+    in property <[CardData]> cards;
+    in property <int> count;
+    in property <int> focused-index;
+    in property <bool> square-covers;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <length> title-height: root.title == "" ? 0px : 32px;
+    property <length> card-height: self.height - root.title-height;
+    property <length> card-width: (root.card-height - Theme.caption-height) * (root.square-covers ? 1 : 0.68);
+    property <length> pitch: root.card-width + Theme.gap;
+    property <int> fitting: max(1, floor(self.width / max(1px, root.pitch)));
+    property <float> position: max(0, min(root.focused-index - 1, root.count - root.fitting));
+    animate position { duration: Theme.motion * 1.3; easing: ease-out-quart; }
+
+    clip: true;
+
+    if root.title != "": Text {
+        x: 8px;
+        y: 0px;
+        text: root.title;
+        color: root.focused ? Theme.text : Theme.text-dim;
+        font-size: Theme.font-title;
+        font-weight: 700;
+    }
+    Board {
+        y: parent.height - Theme.caption-height + 4px;
+        height: 34px;
+    }
+    for card in root.cards: ItemCard {
+        x: (card.index - root.position) * root.pitch;
+        y: root.title-height;
+        width: root.card-width;
+        height: root.card-height;
+        visible: !card.blank;
+        data: card;
+        focused: root.focused && card.index == root.focused-index;
+        active: root.active;
+
+        PickCard { data: card; }
+    }
+}

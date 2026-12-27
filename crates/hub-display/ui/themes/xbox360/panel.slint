@@ -1,0 +1,102 @@
+// A white-edged panel with a cover, and its title on a strip at the bottom.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Cover } from "@credenza/surfaces/cover.slint";
+import { Standing } from "@credenza/surfaces/standing.slint";
+
+export component Panel inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> focused;
+    in property <bool> active;
+    // How far back it is: 1 is hidden in the haze.
+    in property <float> haze;
+
+    // Two plain shapes for a shadow: Slint blurs a real one anew for each size a
+    // panel has on its way.
+    Rectangle {
+        x: -1px;
+        y: 2px;
+        width: parent.width + 5px;
+        height: parent.height + 3px;
+        border-radius: Theme.radius + 2px;
+        background: #0000001c;
+    }
+    Rectangle {
+        x: 1px;
+        y: 2px;
+        width: parent.width + 1px;
+        height: parent.height;
+        border-radius: Theme.radius;
+        background: #00000030;
+    }
+    Rectangle {
+        border-radius: Theme.radius;
+        background: white;
+    }
+    Rectangle {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: parent.height - 8px;
+        background: data.has-cover ? #30383d : hsv(data.hue, Theme.placeholder-saturation, Theme.placeholder-value);
+
+        // It changes size as it moves, for which rounded clipping is slow.
+        if data.has-cover: Cover {
+            source: data.cover;
+            border-radius: 0px;
+        }
+        if !data.has-cover: Text {
+            x: 10px;
+            y: 10px;
+            width: parent.width - 20px;
+            height: parent.height - 68px;
+            text: data.title;
+            color: white;
+            font-size: Theme.font-title;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+        // Above the strip.
+        Standing {
+            y: 0px;
+            height: parent.height - 48px;
+            data: root.data;
+        }
+        Rectangle {
+            y: parent.height - self.height;
+            height: 48px;
+            background: root.focused && root.active ? #2f6a0ee8 : #20282ccc;
+
+            VerticalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                alignment: center;
+                Text {
+                    text: data.title;
+                    color: white;
+                    font-size: Theme.font-body;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+                Text {
+                    text: data.subtitle;
+                    color: #ffffffd0;
+                    font-size: Theme.font-badge;
+                    overflow: elide;
+                }
+            }
+        }
+        Rectangle {
+            background: Theme.background;
+            opacity: root.haze;
+        }
+    }
+    if root.focused: Rectangle {
+        border-radius: Theme.radius;
+        border-width: 4px;
+        border-color: root.active ? Theme.border-focused : Theme.border;
+    }
+}

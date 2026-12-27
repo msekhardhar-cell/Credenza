@@ -1,0 +1,44 @@
+// A panel with its title in a strip of color.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Panel } from "panel.slint";
+
+export component ItemCard inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <length> inset: root.focused ? 0px : Theme.focus-growth;
+    animate inset { duration: Theme.motion; easing: ease-out-back; }
+
+    if !data.blank: Rectangle {
+        panel := Panel {
+            x: root.inset;
+            y: root.inset;
+            width: parent.width - 2 * root.inset - 8px;
+            height: parent.height - Theme.caption-height - 2 * root.inset;
+            data: root.data;
+            focused: root.focused;
+            active: root.active;
+        }
+        Rectangle {
+            x: root.inset;
+            y: parent.height - Theme.caption-height + 14px;
+            width: panel.width;
+            height: 28px;
+            background: root.focused ? #14110f : white;
+            border-width: 3px;
+            border-color: #14110f;
+            Text {
+                x: 8px;
+                width: parent.width - 16px;
+                text: data.title;
+                color: root.focused ? #ffd21c : #14110f;
+                font-size: Theme.font-badge;
+                font-weight: 800;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}

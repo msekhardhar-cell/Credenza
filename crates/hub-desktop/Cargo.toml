@@ -1,0 +1,64 @@
+# hub-desktop — the desktop adapter + composition root (ADR-0013).
+#
+# The binary. It implements every hub-traits port with a concrete desktop
+# backend (Slint for UI, SDL for audio, hub-supervisor for handoff, std::fs for
+# storage, std::time for the clock, keyboard for input) and wires them into
+# hub-core, which runs as a Slint app. The dependency arrow points at the core:
+# hub-core/hub-traits know nothing about this crate.
+[package]
+name = "hub-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-audio = { path = "../hub-audio" }
+hub-core = { path = "../hub-core" }
+hub-display = { path = "../hub-display" }
+hub-input = { path = "../hub-input" }
+hub-library = { path = "../hub-library" }
+hub-metadata = { path = "../hub-metadata" }
+hub-players = { path = "../hub-players" }
+hub-recorder = { path = "../hub-recorder" }
+hub-store = { path = "../hub-store" }
+hub-supervisor = { path = "../hub-supervisor" }
+hub-traits = { path = "../hub-traits" }
+
+# The event loop, and what is put into windows; see hub-display for the renderer.
+slint = "~1.19"
+slint-interpreter = "~1.19"
+
+# Wall-clock local time for the status bar. The hub-traits Clock port
+# is deliberately monotonic (animation/timeouts), never wall-clock, so the bar
+# reads the system clock here. `clock` gives `Local::now`; default features are
+# off to skip serde/oldtime.
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+# The time in another time zone than that of the system (ADR-0068), whatever that has installed.
+chrono-tz = { version = "0.10", default-features = false }
+
+# Pictures of themes, and the covers of the sample library in them (ADR-0027).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+
+# Online metadata (ADR-0018), behind the HttpClient port. Blocking, which suits
+# the few paced requests made from background threads, with TLS by rustls.
+ureq = { version = "3.3", default-features = false, features = ["rustls", "gzip"] }
+# Checksums of what is downloaded, by what rustls uses already.
+aws-lc-rs = { workspace = true }
+# Archives with a BIOS file.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+# What is asked of a running Hub, and settings in a file (ADR-0069).
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Slint has it in the build already.
+async-channel = "2"
+
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+directories = "6"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Hears commands. Slint has it in the build already, for screen readers.
+zbus = "5"

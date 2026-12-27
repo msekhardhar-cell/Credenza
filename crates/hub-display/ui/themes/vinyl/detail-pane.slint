@@ -1,0 +1,47 @@
+// What is known, under the shelf; or beside a list or grid, with the sleeve and its
+// record.
+
+import { DetailData, Theme } from "@credenza/contract.slint";
+import { Sleeve } from "sleeve.slint";
+import { Story } from "@credenza/surfaces/story.slint";
+
+export component DetailPane inherits Rectangle {
+    in property <DetailData> detail;
+    in property <bool> has-detail;
+    in property <bool> has-cover;
+    in property <image> cover;
+
+    property <bool> wide: self.width > 520px;
+
+    if root.wide: Story {
+        x: 10px;
+        width: min(parent.width - 20px, 820px);
+        height: 100%;
+        detail: root.detail;
+        has-detail: root.has-detail;
+        title-size: 34px;
+        spacing: 5px;
+    }
+    if !root.wide: VerticalLayout {
+        spacing: 22px;
+        if root.has-cover: Rectangle {
+            property <length> side: min(root.width * 0.66, root.height * 0.52);
+            height: side + 6px;
+            Sleeve {
+                x: 0px;
+                y: 0px;
+                width: side;
+                height: side;
+                data: { has-cover: true, cover: root.cover, hue: 24 };
+                out: story.strength;
+            }
+        }
+        story := Story {
+            vertical-stretch: 1;
+            detail: root.detail;
+            has-detail: root.has-detail;
+            title-size: 30px;
+            title-wraps: true;
+        }
+    }
+}

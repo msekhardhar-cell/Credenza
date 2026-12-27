@@ -1,0 +1,54 @@
+# Covers one leafs through, as music players of the 2000s had. Everything is drawn for
+# Hub; not affiliated with or endorsed by Apple.
+name = "Cover Flow style"
+version = "1.0"
+contract_version = 7
+content = ["music"]
+
+[fields]
+background = "#000000"
+surface = "#1b1d21"
+surface-focused = "#2f6fc4"
+text = "#ffffff"
+text-dim = "#a2a7b0"
+accent = "#8cbcf5"
+border = "#4a4f58"
+border-focused = "#dfe9f7"
+radius = 2
+motion = 240
+backdrop-blur = true
+detail-placement = "right"
+detail-size = 300
+list-detail-placement = "left"
+list-detail-size = 380
+row-detail-placement = "bottom"
+row-detail-size = 150
+font-heading = 18
+
+[fields.gap]
+type = "number"
+value = 16
+configurable = true
+label = "Space between cards"
+min = 4
+max = 32
+step = 2
+
+[fields.focus-growth]
+type = "number"
+value = 5
+configurable = true
+label = "Growth of the focused card"
+min = 0
+max = 12
+step = 1
+
+[fields.collections-view]
+type = "choice"
+value = "carousel"
+configurable = true
+
+[fields.items-view]
+type = "choice"
+value = "carousel"
+configurable = true

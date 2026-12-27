@@ -1,0 +1,12 @@
+[package]
+name = "hub-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The pure frontend core depends ONLY on the ports (ADR-0013). No platform
+# crate, no serialization, no OS — platform concerns live behind hub-traits and
+# are implemented by an adapter.
+hub-traits = { path = "../hub-traits" }

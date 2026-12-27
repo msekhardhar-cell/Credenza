@@ -1,0 +1,258 @@
+// The gamepad of a console, on which the user goes to a button and presses what it shall be
+// (ADR-0065).
+
+import { CellData, SettingsRow, SpotData } from "frame.slint";
+import { Icon } from "icons.slint";
+import { MouseArea, Pick } from "mouse.slint";
+import { Palette } from "palette.slint";
+import { Glass } from "shell-glass.slint";
+import { ShellText } from "shell-text.slint";
+
+// What resets the buttons on one device.
+component ResetCell inherits Rectangle {
+    in property <CellData> data;
+    in property <bool> focused;
+
+    background: root.focused ? Glass.lit : Glass.ink.with-alpha(0.06);
+    animate background { duration: 160ms; }
+
+    ShellText {
+        x: 12px;
+        width: parent.width - 24px;
+        height: 100%;
+        text: root.data.value;
+        color: root.focused ? Glass.on-lit : root.data.enabled ? Glass.ink : Glass.quiet;
+        opacity: root.data.enabled || root.focused ? 1 : 0.8;
+        font-size: Palette.font-small;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// What is drawn on a button rather than written, by its sign: the same size for each, which no
+// font has.
+component Shape inherits Rectangle {
+    in property <string> sign;
+    in property <color> ink: Glass.ink;
+
+    if root.sign == "○": Rectangle {
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.ink;
+    }
+    if root.sign == "□": Rectangle {
+        width: 88%;
+        height: 88%;
+        border-width: 2px;
+        border-color: root.ink;
+    }
+    if root.sign != "○" && root.sign != "□": Path {
+        viewbox-width: 16;
+        viewbox-height: 16;
+        commands: root.sign == "×" ? "M 2 2 L 14 14 M 14 2 L 2 14" : root.sign == "△" ? "M 8 1 L 15 14 L 1 14 Z" : root.sign == "↑" ? "M 8 15 L 8 2 M 3 7 L 8 2 L 13 7" : root.sign == "↓" ? "M 8 1 L 8 14 M 3 9 L 8 14 L 13 9" : root.sign == "←" ? "M 15 8 L 2 8 M 7 3 L 2 8 L 7 13" : "M 1 8 L 14 8 M 9 3 L 14 8 L 9 13";
+        stroke: root.ink;
+        stroke-width: 2px;
+    }
+}
+
+// What is written on a button, or beside it.
+component Sign inherits Rectangle {
+    in property <SettingsRow> entry;
+    in property <color> ink;
+    in property <float> scale;
+
+    if root.entry.symbol != "": Shape {
+        width: 15px * root.scale;
+        height: 15px * root.scale;
+        sign: root.entry.symbol;
+        ink: root.ink;
+    }
+    if root.entry.symbol == "": ShellText {
+        text: root.entry.label;
+        color: root.ink;
+        font-size: 16px * root.scale;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// What is pressed for the button in focus on one device.
+component Assigned inherits HorizontalLayout {
+    in property <string> icon;
+    in property <string> value;
+    in property <bool> usable;
+
+    spacing: 14px;
+
+    VerticalLayout {
+        alignment: center;
+
+        Icon {
+            width: self.size;
+            height: self.size;
+            name: root.icon;
+            ink: Glass.quiet;
+        }
+    }
+    ShellText {
+        horizontal-stretch: 1;
+        text: root.value;
+        color: root.usable ? Glass.ink : Glass.quiet;
+        font-size: Palette.font-value;
+        font-weight: 600;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component Controller inherits Rectangle {
+    in property <image> drawing;
+    // The buttons on it, and perhaps one more that resets them.
+    in property <[SettingsRow]> rows;
+    // -1 for none.
+    in property <int> focused-row;
+    in property <int> focused-column;
+    // Whether something is to be pressed for the one in focus.
+    in property <bool> hearing;
+    in property <bool> active;
+
+    property <SettingsRow> focused: root.rows[root.focused-row];
+    property <bool> on-button: root.focused-row >= 0 && root.focused.spot.outline != "";
+    property <SettingsRow> last: root.rows[root.rows.length - 1];
+    property <bool> resets: root.rows.length > 0 && root.last.spot.outline == "";
+
+    property <length> strip-height: 64px;
+    property <length> reset-height: 48px;
+    property <length> gap: 10px;
+    // As large as fits, with the room for what resets always kept.
+    property <float> scale: min(root.width / 760px, (root.height - root.strip-height - root.reset-height - 3 * root.gap) / 420px);
+
+    // Between the buttons the wheel would do nothing.
+    MouseArea { }
+
+    sheet := Rectangle {
+        y: 0px;
+        width: 760px * root.scale;
+        height: 420px * root.scale;
+
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.drawing;
+        }
+        if root.on-button && root.active && root.hearing: Path {
+            // A path leaves room for its stroke.
+            x: -self.stroke-width / 2;
+            y: -self.stroke-width / 2;
+            width: parent.width + self.stroke-width;
+            height: parent.height + self.stroke-width;
+            viewbox-width: 760;
+            viewbox-height: 420;
+            commands: root.focused.spot.outline;
+            stroke: Palette.accent.with-alpha(0.35);
+            stroke-width: 16px * root.scale;
+        }
+        if root.on-button && root.active: Path {
+            viewbox-width: 760;
+            viewbox-height: 420;
+            commands: root.focused.spot.outline;
+            fill: root.hearing ? Palette.accent : Glass.lit;
+        }
+        for row[index] in root.rows: Rectangle {
+            property <bool> current: index == root.focused-row && root.active;
+            // A name beside its button is on the body also while that has focus.
+            property <bool> beside: row.spot.sign-x != row.spot.x || row.spot.sign-y != row.spot.y;
+
+            if row.spot.signed: Sign {
+                x: row.spot.sign-x * 1px * root.scale - self.width / 2;
+                y: row.spot.sign-y * 1px * root.scale - self.height / 2;
+                // Beside a button there is as much room as it needs.
+                width: max(110, row.spot.width) * 1px * root.scale;
+                height: 24px * root.scale;
+                entry: row;
+                ink: !current ? row.spot.ink : beside ? Glass.ink : root.hearing ? Palette.page : Glass.on-lit;
+                scale: root.scale;
+            }
+            if row.spot.outline != "": Pick {
+                x: (row.spot.x - row.spot.width / 2) * 1px * root.scale;
+                y: (row.spot.y - row.spot.height / 2) * 1px * root.scale;
+                width: row.spot.width * 1px * root.scale;
+                height: row.spot.height * 1px * root.scale;
+                what: "row";
+                index: index;
+            }
+        }
+    }
+
+    // What the button in focus is, and what is pressed for it.
+    if root.on-button: Rectangle {
+        y: sheet.height + root.gap;
+        width: 100%;
+        height: root.strip-height;
+        background: Glass.ink.with-alpha(0.06);
+
+        ShellText {
+            x: 20px;
+            width: parent.width * 0.36 - 20px;
+            height: 100%;
+            text: root.focused.label;
+            color: Glass.ink;
+            font-size: Palette.font-row;
+            font-weight: 700;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.hearing: ShellText {
+            x: parent.width * 0.36;
+            width: parent.width * 0.64 - 20px;
+            height: 100%;
+            text: root.focused.cells[0].value;
+            color: Palette.accent;
+            font-size: Palette.font-row;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        if !root.hearing: Assigned {
+            x: parent.width * 0.36;
+            width: parent.width * 0.24;
+            height: 100%;
+            icon: "keyboard";
+            value: root.focused.cells[0].value;
+            usable: root.focused.cells[0].enabled;
+        }
+        if !root.hearing: Assigned {
+            x: parent.width * 0.6;
+            width: parent.width * 0.4 - 20px;
+            height: 100%;
+            icon: "games";
+            value: root.focused.cells[1].value;
+            usable: root.focused.cells[1].enabled;
+        }
+    }
+
+    // Under what they reset.
+    if root.resets: Rectangle {
+        y: sheet.height + root.strip-height + 2 * root.gap;
+        width: 100%;
+        height: root.reset-height;
+
+        for cell[column] in root.last.cells: Rectangle {
+            x: parent.width * (column == 0 ? 0.36 : 0.6);
+            width: parent.width * 0.24 - root.gap;
+            height: 100%;
+
+            if cell.enabled: ResetCell {
+                data: cell;
+                focused: root.focused-row == root.rows.length - 1 && column == root.focused-column && root.active;
+            }
+            if cell.enabled: Pick {
+                what: "cell";
+                shelf: column;
+                index: root.rows.length - 1;
+            }
+        }
+    }
+}

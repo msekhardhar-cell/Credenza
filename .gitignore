@@ -1,0 +1,19 @@
+# Rust
+/target
+**/*.rs.bk
+
+# Local content / caches used while testing (never commit media or metadata caches)
+/library/
+/cache/
+/.media-test/
+
+# Environment & secrets
+.env
+.env.*
+*.local
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

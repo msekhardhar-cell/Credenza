@@ -1,0 +1,23 @@
+// A panel in a grid. The title is on it, so there is nothing under it.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Panel } from "panel.slint";
+
+export component ItemCard inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <length> inset: root.focused ? 0px : Theme.focus-growth;
+    animate inset { duration: Theme.motion; easing: ease-out; }
+
+    if !data.blank: Panel {
+        x: root.inset;
+        y: root.inset;
+        width: parent.width - 2 * root.inset;
+        height: parent.height - 2 * root.inset;
+        data: root.data;
+        focused: root.focused;
+        active: root.active;
+    }
+}

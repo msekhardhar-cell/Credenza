@@ -1,0 +1,65 @@
+// A card from the library's index, in ink on paper.
+
+import { DetailData, Theme } from "@credenza/contract.slint";
+import { Story } from "@credenza/surfaces/story.slint";
+
+export component DetailPane inherits Rectangle {
+    in property <DetailData> detail;
+    in property <bool> has-detail;
+    in property <bool> has-cover;
+    in property <image> cover;
+
+    property <bool> wide: self.width > 480px;
+
+    Rectangle {
+        x: 5px;
+        y: 6px;
+        background: #00000055;
+    }
+    Rectangle {
+        background: @linear-gradient(170deg, #fdf6e6 0%, #efe0c2 100%);
+
+        // The ruled line of an index card.
+        Rectangle {
+            x: 0px;
+            y: 12px;
+            height: 2px;
+            background: #c4553f90;
+        }
+        HorizontalLayout {
+            padding: 20px;
+            padding-top: 26px;
+            spacing: 22px;
+
+            if root.wide && root.has-cover: Image {
+                width: (root.height - 46px) * 0.68;
+                source: root.cover;
+                image-fit: contain;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 14px;
+
+                if !root.wide && root.has-cover: Rectangle {
+                    height: root.height * 0.42;
+                    Image {
+                        width: 100%;
+                        height: 100%;
+                        source: root.cover;
+                        image-fit: contain;
+                    }
+                }
+                Story {
+                    vertical-stretch: 1;
+                    detail: root.detail;
+                    has-detail: root.has-detail;
+                    ink: #2f1d0e;
+                    label-color: #9c3b26;
+                    spacing: 5px;
+                    title-size: root.wide ? 30px : 25px;
+                    title-wraps: !root.wide;
+                }
+            }
+        }
+    }
+}

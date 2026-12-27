@@ -1,0 +1,142 @@
+// What a row of the settings is changed with, at its end. What is on or chosen has the user's
+// color, except on the light block of the focus, where the shape alone tells.
+
+import { SettingsRow } from "frame.slint";
+import { Palette } from "palette.slint";
+import { Glass } from "shell-glass.slint";
+import { ShellText } from "shell-text.slint";
+
+component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> lit;
+    in property <color> ink;
+
+    width: 50px;
+    height: 28px;
+    border-radius: self.height / 2;
+    background: !root.on ? root.ink.with-alpha(0.22) : root.lit ? root.ink : Glass.mark;
+    animate background { duration: 160ms; }
+
+    Rectangle {
+        x: root.on ? root.width - self.width - 4px : 4px;
+        width: 20px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: !root.on ? root.ink.with-alpha(0.85) : root.lit ? Glass.lit : Glass.light ? Glass.tint : Glass.on-lit;
+        animate x { duration: 160ms; easing: ease-out-quart; }
+    }
+}
+
+component Level inherits Rectangle {
+    in property <float> share;
+    in property <bool> lit;
+    in property <color> ink;
+
+    width: 200px;
+    height: 6px;
+    background: root.ink.with-alpha(0.22);
+
+    Rectangle {
+        x: 0px;
+        width: parent.width * root.share;
+        background: root.lit ? root.ink : Glass.mark;
+        animate width { duration: 160ms; easing: ease-out-quart; }
+    }
+}
+
+export component Arrow inherits Path {
+    in property <bool> back;
+
+    width: 8px;
+    height: 14px;
+    viewbox-width: 8;
+    viewbox-height: 14;
+    commands: root.back ? "M 7 1 L 1 7 L 7 13" : "M 1 1 L 7 7 L 1 13";
+    stroke-width: 2px;
+}
+
+// Something in the middle of the height of a row.
+export component Middle inherits VerticalLayout {
+    alignment: center;
+    horizontal-stretch: 0;
+}
+
+export component Control inherits HorizontalLayout {
+    in property <SettingsRow> entry;
+    // Whether the row has focus, and what to draw on it with.
+    in property <bool> lit;
+    in property <color> ink;
+    in property <length> most;
+
+    property <string> kind: root.entry.control;
+
+    horizontal-stretch: 0;
+    spacing: 14px;
+
+    if root.kind == "level": Middle {
+        Level {
+            share: root.entry.share;
+            lit: root.lit;
+            ink: root.ink;
+        }
+    }
+    if root.kind == "steps" && root.lit: Middle {
+        Arrow { back: true; stroke: root.ink; }
+    }
+    if root.entry.value != "": ShellText {
+        // The bar before it stays in place whatever the number is.
+        min-width: root.kind == "level" ? 56px : 0px;
+        max-width: root.most;
+        text: root.entry.value;
+        color: root.lit ? root.ink : Glass.quiet;
+        font-size: Palette.font-value;
+        font-weight: 500;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.kind == "steps" && root.lit: Middle {
+        Arrow { stroke: root.ink; }
+    }
+    if root.kind == "switch": Middle {
+        Switch {
+            on: root.entry.share > 0;
+            lit: root.lit;
+            ink: root.ink;
+        }
+    }
+    if root.kind == "colors": Middle {
+        HorizontalLayout {
+            spacing: 8px;
+
+            for color[index] in root.entry.colors: Rectangle {
+                property <bool> current: index == root.entry.share;
+                width: 30px;
+                height: 38px;
+
+                Rectangle {
+                    y: 4px;
+                    height: 24px;
+                    background: color;
+                }
+                // A bar rather than a frame, as the tabs of a book have.
+                Rectangle {
+                    y: 32px;
+                    height: 4px;
+                    background: parent.current ? root.ink : transparent;
+                }
+            }
+        }
+    }
+    if root.kind == "chosen": Middle {
+        Path {
+            width: 20px;
+            height: 15px;
+            viewbox-width: 20;
+            viewbox-height: 15;
+            commands: "M 1.5 7.5 L 7.5 13 L 18.5 1.5";
+            stroke: root.lit ? root.ink : Glass.mark;
+            stroke-width: 3px;
+        }
+    }
+}

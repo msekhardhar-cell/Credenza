@@ -1,0 +1,30 @@
+// How the shell looks: the only place with its colors, the sizes of its text and its margins
+// (ADR-0062). The tokens of the themes are apart from this, in tokens.slint.
+//
+// Each color means one thing. A light block is where focus is, the accent is for what is on or
+// chosen, and red is for deleting and for what went wrong.
+
+export global Palette {
+    out property <color> page: #0b1020;
+    out property <color> raised: #161d33;
+    out property <color> high: #222b47;
+    out property <color> text: #eef2ff;
+    out property <color> dim: #a3adc9;
+    out property <color> danger: #ff8a8a;
+    // The user's choice.
+    in-out property <color> accent: #7da2ff;
+    // The same hue, dark enough for light text on it.
+    out property <color> accent-deep: oklch(0.47, min(0.15, root.accent.to-oklch().chroma), root.accent.to-oklch().hue);
+
+    // On a TV at 1920x1080 these are half as large again, so that none is below 24 pixels.
+    out property <length> font-heading: 28px;
+    out property <length> font-row: 20px;
+    out property <length> font-value: 18px;
+    out property <length> font-small: 16px;
+
+    // A row of a list.
+    out property <length> row-height: 60px;
+    // What a page of the shell leaves at its edges, as a TV can cut some off.
+    out property <length> side: 64px;
+    out property <length> foot: 36px;
+}

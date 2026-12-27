@@ -1,0 +1,47 @@
+// How far the user is with a video or a comic, over its cover: a bar at the bottom, or a tick
+// once they are through with it. Nothing for anything else.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+
+export component Standing inherits Rectangle {
+    in property <CardData> data;
+    // How round the corners of the cover are.
+    in property <length> corner: 0px;
+    // How much of the cover, on each side, is under a frame.
+    in property <length> edge: 0px;
+
+    property <length> thickness: max(3px, min(10px, root.width * 0.065));
+    property <length> mark: max(14px, min(30px, root.width * 0.2));
+
+    if root.data.finished: Rectangle {
+        x: parent.width - self.width - root.mark * 0.25 - root.edge;
+        y: root.mark * 0.25 + root.edge;
+        width: root.mark;
+        height: root.mark;
+        border-radius: root.mark / 2;
+        background: #000000b0;
+
+        Path {
+            width: 60%;
+            height: 60%;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M9 19.5 L2 12.5 L4.3 10.2 L9 14.9 L19.7 4.2 L22 6.5 Z";
+            fill: white;
+        }
+    }
+    if !root.data.finished && root.data.progress > 0: Rectangle {
+        y: parent.height - self.height;
+        height: root.thickness + root.edge;
+        border-bottom-left-radius: root.corner;
+        border-bottom-right-radius: root.corner;
+        background: #000000b0;
+
+        Rectangle {
+            x: 0px;
+            width: parent.width * root.data.progress;
+            border-bottom-left-radius: root.corner;
+            background: Theme.accent;
+        }
+    }
+}

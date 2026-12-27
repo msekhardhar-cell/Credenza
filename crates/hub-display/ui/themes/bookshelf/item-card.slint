@@ -1,0 +1,68 @@
+// A comic and its piece of the shelf, which goes on under an empty place. The focused
+// one is lifted a little.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Board } from "board.slint";
+import { Book } from "book.slint";
+
+export component ItemCard inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <length> board-y: self.height - Theme.caption-height + 4px;
+    property <length> lift: root.focused ? 10px : 0px;
+    animate lift { duration: Theme.motion; easing: ease-out; }
+
+    // Of each card, up to the next one.
+    Board {
+        x: 0px;
+        y: root.board-y;
+        width: parent.width + Theme.gap + 1px;
+        height: 34px;
+    }
+    if !data.blank: Rectangle {
+        Book {
+            x: Theme.focus-growth;
+            y: 12px - root.lift;
+            width: parent.width - 2 * Theme.focus-growth;
+            height: root.board-y - 12px;
+            data: root.data;
+            focused: root.focused;
+            active: root.active;
+        }
+        Text {
+            x: 4px;
+            y: root.board-y;
+            width: parent.width - 8px;
+            height: 34px;
+            text: data.title;
+            color: Theme.text;
+            visible: !root.focused;
+            font-size: Theme.font-badge;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        // A label of brass for the focused one.
+        if root.focused: Rectangle {
+            x: 0px;
+            y: root.board-y + 5px;
+            width: parent.width;
+            height: 24px;
+            border-radius: 3px;
+            background: @linear-gradient(180deg, #ffe3ac 0%, #dba552 100%);
+            Text {
+                x: 6px;
+                width: parent.width - 12px;
+                text: data.title;
+                color: #2b1604;
+                font-size: Theme.font-badge;
+                font-weight: 800;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}

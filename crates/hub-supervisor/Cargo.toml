@@ -1,0 +1,23 @@
+# hub-supervisor — starts external players and keeps track of them (ADR-0035).
+#
+# The only crate that starts processes. It knows nothing of windows, content or the
+# database: the adapter (hub-desktop) lets go of input and sound before, and stores what
+# was played.
+[package]
+name = "hub-supervisor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-traits = { path = "../hub-traits" }
+tracing = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+# Signals to a group of processes, which `std` cannot send, without unsafe code here.
+rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Talks to systemd. Slint has it in the build already, for screen readers.
+zbus = "5"

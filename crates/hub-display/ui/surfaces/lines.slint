@@ -1,0 +1,68 @@
+// A plain list, for themes that do not want the built-in wheel.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Cover } from "@credenza/surfaces/cover.slint";
+import { Standing } from "@credenza/surfaces/standing.slint";
+import { PickCard } from "@credenza/surfaces/pick.slint";
+
+export component Lines inherits Rectangle {
+    in property <[CardData]> cards;
+    in property <int> count;
+    in property <int> focused-index;
+    in property <bool> active;
+
+    property <length> line-height: 70px;
+    property <int> fitting: max(1, floor(self.height / root.line-height));
+
+    // The index of the line at the top. Keeps the focused one in the middle, away
+    // from the ends of the list.
+    property <float> position: max(0, min(root.focused-index - floor(root.fitting / 2), root.count - root.fitting));
+    animate position { duration: Theme.motion; easing: ease-out; }
+
+    clip: true;
+
+    for card in root.cards: Rectangle {
+        property <bool> focused: card.index == root.focused-index;
+        y: (card.index - root.position) * root.line-height;
+        height: root.line-height - 6px;
+        visible: !card.blank;
+        border-radius: Theme.radius;
+        background: focused ? (root.active ? Theme.surface-focused : Theme.surface) : Theme.surface.with-alpha(Theme.pane-opacity * 0.5);
+        border-width: focused ? 2px : 0px;
+        border-color: root.active ? Theme.border-focused : Theme.border;
+
+        HorizontalLayout {
+            padding: 6px;
+            spacing: 14px;
+
+            Rectangle {
+                width: 52px;
+                border-radius: Theme.radius;
+                clip: true;
+                background: card.has-cover ? transparent : hsv(card.hue, Theme.placeholder-saturation, Theme.placeholder-value);
+                if card.has-cover: Cover { source: card.cover; }
+                Standing { data: card; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+
+                Text {
+                    text: card.title;
+                    color: Theme.text;
+                    font-size: Theme.font-title;
+                    font-weight: focused ? 700 : 400;
+                    overflow: elide;
+                }
+                Text {
+                    text: card.subtitle;
+                    color: focused ? Theme.text : Theme.text-dim;
+                    font-size: Theme.font-badge;
+                    overflow: elide;
+                }
+            }
+        }
+        PickCard { data: card; }
+    }
+}

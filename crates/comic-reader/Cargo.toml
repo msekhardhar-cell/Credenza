@@ -1,0 +1,37 @@
+# comic-reader — a standalone reader of comics in CBZ files (ADR-0014, ADR-0036).
+#
+# A program of its own: it opens a comic without Hub, and has its own interface, settings and
+# reading positions. Hub starts it as it starts any other player. It shares only the crate
+# for gamepads with Hub, which brings hub-traits with it, and what they say to each other; it
+# knows nothing of hub-core.
+[package]
+name = "comic-reader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-input = { path = "../hub-input" }
+hub-pipe = { path = "../hub-pipe" }
+
+# As in hub-display. There are no themes here, so the interface is compiled in.
+slint = { version = "~1.19", features = ["renderer-software"] }
+
+# The archive, with the only two methods in use, and the ComicInfo.xml in it.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+quick-xml = { version = "0.41", features = ["serialize"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+# Scales a page of 19 megapixels in 25 ms, where `image` takes 380 ms and decoding it 80 ms.
+fast_image_resize = "6"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "6"
+
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[build-dependencies]
+slint-build = "~1.19"

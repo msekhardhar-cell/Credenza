@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="fold" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#3a070f"/><stop offset=".35" stop-color="#8a1422"/>
+      <stop offset=".6" stop-color="#5a0c17"/><stop offset="1" stop-color="#2a050b"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#0a0608" stop-opacity=".75"/><stop offset=".35" stop-color="#0a0608" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#0a0608" stop-opacity=".8"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#ffe7b5" stop-opacity=".34"/><stop offset="1" stop-color="#ffe7b5" stop-opacity=".03"/>
+    </linearGradient>
+    <radialGradient id="pool" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ffdf9e" stop-opacity=".30"/><stop offset="1" stop-color="#ffdf9e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="floor" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#2c161a"/><stop offset=".25" stop-color="#130a0d"/><stop offset="1" stop-color="#0a0608"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="#0a0608"/>
+  <rect y="700" width="1600" height="300" fill="url(#floor)"/>
+  <polygon points="760,0 840,0 1130,740 470,740" fill="url(#beam)"/>
+  <polygon points="786,0 814,0 980,740 620,740" fill="url(#beam)"/>
+  <ellipse cx="800" cy="735" rx="470" ry="62" fill="url(#pool)"/>
+  <path d="M0 0 h46 C46 400 40 700 46 1000 h-46 C0 700 0 400 0 0z" fill="url(#fold)"/>
+  <path d="M44 0 h46 C88 400 79 700 84 1000 h-46 C39 700 42 400 44 0z" fill="url(#fold)"/>
+  <path d="M88 0 h46 C130 400 118 700 122 1000 h-46 C78 700 84 400 88 0z" fill="url(#fold)"/>
+  <path d="M132 0 h46 C172 400 157 700 160 1000 h-46 C117 700 126 400 132 0z" fill="url(#fold)"/>
+  <path d="M176 0 h46 C214 400 196 700 198 1000 h-46 C156 700 168 400 176 0z" fill="url(#fold)"/>
+  <path transform="translate(1600 0) scale(-1 1)" d="M0 0 h46 C46 400 40 700 46 1000 h-46 C0 700 0 400 0 0z" fill="url(#fold)"/>
+  <path transform="translate(1600 0) scale(-1 1)" d="M44 0 h46 C88 400 79 700 84 1000 h-46 C39 700 42 400 44 0z" fill="url(#fold)"/>
+  <path transform="translate(1600 0) scale(-1 1)" d="M88 0 h46 C130 400 118 700 122 1000 h-46 C78 700 84 400 88 0z" fill="url(#fold)"/>
+  <path transform="translate(1600 0) scale(-1 1)" d="M132 0 h46 C172 400 157 700 160 1000 h-46 C117 700 126 400 132 0z" fill="url(#fold)"/>
+  <path transform="translate(1600 0) scale(-1 1)" d="M176 0 h46 C214 400 196 700 198 1000 h-46 C156 700 168 400 176 0z" fill="url(#fold)"/>
+  <rect width="250" height="1000" fill="url(#shade)"/>
+  <rect x="1350" width="250" height="1000" fill="url(#shade)"/>
+</svg>

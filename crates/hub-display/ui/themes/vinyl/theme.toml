@@ -1,0 +1,57 @@
+# A record collection on warm wood: the chosen record comes out of its sleeve.
+name = "Vinyl"
+version = "1.0"
+contract_version = 7
+content = ["music"]
+
+[fields]
+background = "#2b190e"
+surface = "#4a2d1a"
+text = "#fbeed9"
+text-dim = "#d9bd97"
+accent = "#ffb562"
+border = "#7b5435"
+border-focused = "#ffd9a0"
+radius = 2
+caption-height = 44
+focus-growth = 6
+motion = 260
+placeholder-saturation = 0.5
+placeholder-value = 0.5
+backdrop-blur = true
+detail-placement = "right"
+detail-size = 320
+list-detail-placement = "left"
+list-detail-size = 470
+row-detail-placement = "bottom"
+row-detail-size = 190
+font-heading = 20
+
+[fields.surface-focused]
+type = "color"
+value = "#a8501d"
+configurable = true
+label = "Highlight color"
+options = [
+    "#b3202a", "#a14a00", "#7a5c00", "#2c7030", "#0b6e66",
+    "#1b62b0", "#5644c4", "#9c2a72",
+]
+
+[fields.gap]
+type = "number"
+value = 26
+configurable = true
+label = "Space between cards"
+min = 4
+max = 32
+step = 2
+
+[fields.collections-view]
+type = "choice"
+value = "shelf"
+configurable = true
+
+[fields.items-view]
+type = "choice"
+value = "list"
+configurable = true

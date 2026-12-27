@@ -1,0 +1,35 @@
+// The pictures of a Backdrop, without anything over them: the new one settles into
+// place while it fades in.
+
+import { Theme } from "@credenza/contract.slint";
+
+export component Pictures inherits Rectangle {
+    in property <image> first;
+    in property <image> second;
+    in property <bool> show-second;
+
+    property <float> mix: root.show-second ? 1 : 0;
+    animate mix { duration: Theme.fade; easing: ease-in-out; }
+
+    clip: true;
+
+    Image {
+        property <float> zoom: root.show-second ? 1.05 : 1;
+        animate zoom { duration: Theme.fade * 2; easing: ease-out-quart; }
+        width: parent.width * zoom;
+        height: parent.height * zoom;
+        source: root.first;
+        visible: root.mix < 1;
+        image-fit: cover;
+    }
+    Image {
+        property <float> zoom: root.show-second ? 1 : 1.05;
+        animate zoom { duration: Theme.fade * 2; easing: ease-out-quart; }
+        width: parent.width * zoom;
+        height: parent.height * zoom;
+        source: root.second;
+        image-fit: cover;
+        visible: root.mix > 0;
+        opacity: root.mix;
+    }
+}

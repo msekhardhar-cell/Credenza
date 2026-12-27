@@ -1,0 +1,68 @@
+// A cover with its title on a tile that lights up, with a play button.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Art } from "@credenza/surfaces/art.slint";
+
+export component ItemCard inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <length> pad: 10px;
+    property <float> lit: root.focused ? 1 : 0;
+    animate lit { duration: Theme.motion; }
+
+    if !data.blank: Rectangle {
+        border-radius: Theme.radius;
+        background: #ffffff.with-alpha(0.04 + root.lit * 0.13);
+        border-width: root.focused && root.active ? 2px : 0px;
+        border-color: Theme.border-focused;
+
+        art := Art {
+            x: root.pad;
+            y: root.pad;
+            width: parent.width - 2 * root.pad;
+            height: parent.height - Theme.caption-height - root.pad;
+            data: root.data;
+        }
+        if root.lit > 0: Rectangle {
+            x: art.x + art.width - self.width - 8px;
+            y: art.y + art.height - self.height - 16px + root.lit * 8px;
+            width: 40px;
+            height: 40px;
+            border-radius: 20px;
+            background: Theme.accent.with-alpha(root.lit);
+
+            Path {
+                x: 15px;
+                y: 12px;
+                width: 13px;
+                height: 16px;
+                commands: "M 0 0 L 13 8 L 0 16 Z";
+                fill: #000000.with-alpha(root.lit);
+            }
+        }
+        VerticalLayout {
+            x: root.pad;
+            y: parent.height - Theme.caption-height + 9px;
+            width: parent.width - 2 * root.pad;
+            height: Theme.caption-height - 16px;
+            alignment: start;
+            spacing: 3px;
+
+            Text {
+                text: data.title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: data.subtitle;
+                color: Theme.text-dim;
+                font-size: Theme.font-badge;
+                overflow: elide;
+            }
+        }
+    }
+}

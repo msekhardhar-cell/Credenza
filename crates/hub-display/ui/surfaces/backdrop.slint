@@ -1,0 +1,71 @@
+// The built-in Backdrop: a picture that goes with the focused card, dark at the left
+// and the bottom, where the text is, and darkened at the right for a list.
+
+import { Theme } from "@credenza/contract.slint";
+
+export component Backdrop inherits Rectangle {
+    // Hub fades between two pictures: it loads the hidden one, then flips
+    // `show-second`.
+    in property <image> first;
+    in property <image> second;
+    in property <bool> show-second;
+    // Whether there is a picture at all.
+    in property <bool> has-image;
+    // Whether the settings or the filter panel are over it.
+    in property <bool> covered;
+
+    // Without a picture, a faint glow.
+    // Filling the window is most of the work of a frame, so only what shows is drawn.
+    property <float> presence: root.has-image ? 1 : 0;
+    animate presence { duration: Theme.fade; }
+    property <float> mix: root.show-second ? 1 : 0;
+    animate mix { duration: Theme.fade; easing: ease-in-out; }
+
+    if root.presence < 1: Rectangle {
+        background: @radial-gradient(circle, Theme.surface 0%, Theme.background 100%);
+    }
+
+    Rectangle {
+        visible: root.presence > 0;
+        opacity: root.presence;
+
+        // The new picture settles into place while it fades in.
+        Image {
+            property <float> zoom: root.show-second ? 1.05 : 1;
+            animate zoom { duration: Theme.fade * 2; easing: ease-out-quart; }
+            width: parent.width * zoom;
+            height: parent.height * zoom;
+            source: root.first;
+            visible: root.mix < 1;
+            image-fit: cover;
+        }
+        Image {
+            property <float> zoom: root.show-second ? 1 : 1.05;
+            animate zoom { duration: Theme.fade * 2; easing: ease-out-quart; }
+            width: parent.width * zoom;
+            height: parent.height * zoom;
+            source: root.second;
+            image-fit: cover;
+            visible: root.mix > 0;
+            opacity: root.mix;
+        }
+        Rectangle {
+            background: @linear-gradient(90deg, Theme.background.with-alpha(0.96) 0%, Theme.background.with-alpha(0.8) 35%, Theme.background.with-alpha(Theme.scrim * 0.6) 58%, Theme.background.with-alpha(Theme.scrim * 1.25) 82%, Theme.background.with-alpha(Theme.scrim * 1.4) 100%);
+        }
+        Rectangle {
+            y: 0px;
+            height: 25%;
+            background: @linear-gradient(180deg, Theme.background.with-alpha(0.7) 0%, Theme.background.with-alpha(0) 100%);
+        }
+        Rectangle {
+            y: parent.height - self.height;
+            height: 45%;
+            background: @linear-gradient(180deg, Theme.background.with-alpha(0) 0%, Theme.background.with-alpha(0.85) 100%);
+        }
+        Rectangle {
+            background: Theme.background;
+            opacity: root.covered ? 0.75 : 0;
+            animate opacity { duration: Theme.motion; }
+        }
+    }
+}

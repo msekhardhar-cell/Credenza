@@ -1,0 +1,31 @@
+// Runs from 0 to 1 each time `key` changes, for something new to fade or slide in.
+
+import { Theme } from "@credenza/contract.slint";
+
+export component Appear inherits Rectangle {
+    in property <string> key;
+    in property <duration> duration: Theme.fade;
+    out property <float> progress: root.running ? root.eased : 1;
+
+    property <bool> running;
+    property <duration> start;
+    property <float> linear: root.running ? clamp((animation-tick() - root.start) / root.duration, 0, 1) : 1;
+    property <float> eased: 1 - pow(1 - root.linear, 3);
+
+    width: 0px;
+    height: 0px;
+
+    changed key => {
+        root.start = animation-tick();
+        root.running = true;
+        // Counts from the last change.
+        timer.restart();
+    }
+
+    // Afterwards nothing depends on the time, so nothing is redrawn.
+    timer := Timer {
+        interval: root.duration + 50ms;
+        running: root.running;
+        triggered => { root.running = false; }
+    }
+}

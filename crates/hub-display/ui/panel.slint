@@ -1,0 +1,116 @@
+// The filter panel. Part of the shell, on its glass over a page with a theme, too. It shows the
+// filter, or the values to choose from for one row of it.
+
+import { ListView } from "std-widgets.slint";
+import { Arrow, Middle } from "@shared/controls.slint";
+import { Frame, PanelRow } from "@shared/frame.slint";
+import { Pick } from "@shared/mouse.slint";
+import { Palette } from "@shared/palette.slint";
+import { Pane } from "@shared/shading.slint";
+import { Glass, GlassChoice, ShellGlass } from "@shared/shell-glass.slint";
+import { ShellText } from "@shared/shell-text.slint";
+
+component PanelEntry inherits GlassChoice {
+    in property <PanelRow> entry;
+
+    bare: true;
+
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 12px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            if root.entry.value != "": ShellText {
+                text: root.entry.label;
+                color: root.focused ? root.ink : Glass.quiet;
+                font-size: Palette.font-small;
+                font-weight: 600;
+            }
+            ShellText {
+                text: root.entry.value == "" ? root.entry.label : root.entry.value;
+                color: root.ink;
+                font-size: Palette.font-row;
+                font-weight: 600;
+                overflow: elide;
+            }
+        }
+        if root.entry.value != "" && root.focused: Middle {
+            Arrow { back: true; stroke: root.ink; }
+        }
+        if root.entry.value != "" && root.focused: Middle {
+            Arrow { stroke: root.ink; }
+        }
+        if root.entry.chosen: Middle {
+            Path {
+                width: 20px;
+                height: 15px;
+                viewbox-width: 20;
+                viewbox-height: 15;
+                commands: "M 1.5 7.5 L 7.5 13 L 18.5 1.5";
+                stroke: root.focused ? root.ink : Glass.mark;
+                stroke-width: 3px;
+            }
+        }
+    }
+}
+
+export component FilterPanel inherits ShellGlass {
+    // Where its content begins: a notice below the tabs is over it.
+    in property <length> top;
+
+    // The shaders have to know where it is.
+    property <Pane> pane: { x: self.absolute-position.x, y: self.absolute-position.y, width: self.width, height: self.height };
+    changed pane => { Glass.sheet = self.pane; }
+    init => { Glass.sheet = self.pane; }
+
+    VerticalLayout {
+        padding: 12px;
+        padding-top: root.top;
+
+        HorizontalLayout {
+            padding-left: 20px;
+            height: 48px;
+
+            ShellText {
+                text: Frame.panel-title;
+                color: Glass.ink;
+                font-size: Palette.font-heading;
+                font-weight: 800;
+            }
+        }
+        list := ListView {
+            property <int> focused: Frame.panel-focused;
+            property <string> title: Frame.panel-title;
+
+            horizontal-scrollbar-policy: always-off;
+
+            for row[index] in Frame.panel-rows: Rectangle {
+                height: row.value == "" ? Palette.row-height : 74px;
+
+                PanelEntry {
+                    x: 0px;
+                    width: list.visible-width;
+                    entry: row;
+                    focused: index == Frame.panel-focused;
+                }
+                Pick {
+                    what: "panel-row";
+                    index: index;
+                }
+            }
+
+            function show-focused() {
+                self.ensure-row-visible(max(0, self.focused), ScrollBehavior.instant);
+            }
+            changed focused => { self.show-focused(); }
+            changed title => { self.show-focused(); }
+            changed height => { self.show-focused(); }
+            init => { self.show-focused(); }
+        }
+    }
+}

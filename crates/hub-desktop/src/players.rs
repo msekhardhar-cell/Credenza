@@ -1,0 +1,175 @@
+//! The players as they are on this machine: where each keeps its files, and the gamepads they
+//! are told about. What to start is up to `hub-players`.
+
+use std::path::PathBuf;
+
+use hub_core::{
+    AppState, Capture, ContentKind, ItemDetails, LibraryItem, Output, Players as Chosen, Scope,
+    Status, Texts, VideoSettings,
+};
+use hub_players::comic::{self, ComicReader};
+use hub_players::emulator::Emulators;
+use hub_players::files;
+use hub_players::mpv::VideoPlayer;
+use hub_players::music::{self, Listening, MusicPlayer, Track};
+use hub_players::retroarch::Install;
+use hub_traits::LaunchPlan;
+
+use crate::dirs::Dirs;
+use crate::input::SharedInput;
+use crate::programs::own_program;
+
+/// What plays each type of content.
+pub struct Players {
+    pub retroarch: Install,
+    pub emulators: Emulators,
+    pub video: VideoPlayer,
+    pub music: MusicPlayer,
+    pub comics: ComicReader,
+    /// Knows the gamepads.
+    input: SharedInput,
+}
+
+impl Players {
+    /// Those with their files in `dirs`, for the gamepads of `input`.
+    pub fn new(dirs: &Dirs, input: SharedInput) -> Self {
+        let socket = dirs.mpv_socket.clone();
+        // Its own go where those of Hub do.
+        let screenshots = dirs.captures.as_ref().map_or_else(
+            || dirs.games.join("screenshots"),
+            |folders| folders.pictures.join("Games"),
+        );
+        let retroarch = Install::new(&dirs.retroarch, &dirs.games, &screenshots);
+        Self {
+            emulators: Emulators::new(&dirs.emulators, retroarch.bios_folder()),
+            retroarch,
+            video: VideoPlayer::new(dirs.mpv_script.clone(), dirs.mpv_about.clone(), socket),
+            music: MusicPlayer::new(own_program(music::PROGRAM)),
+            comics: ComicReader::new(own_program(comic::PROGRAM)),
+            input,
+        }
+    }
+
+    /// Where the buttons of gamepads are, as SDL writes it, for what plays `kind`. The user
+    /// `assigned` some, each after the model.
+    pub fn gamepad_mappings(
+        &self,
+        kind: ContentKind,
+        assigned: Vec<(String, String)>,
+    ) -> Vec<String> {
+        match kind {
+            ContentKind::Game | ContentKind::Video => {
+                self.input.mappings_for_player(kind, assigned)
+            }
+            // The players of Hub's own know as much about gamepads as Hub.
+            ContentKind::Music | ContentKind::Comic => {
+                assigned.into_iter().map(|(_, mapping)| mapping).collect()
+            }
+        }
+    }
+
+    /// The names of the gamepads that are connected and can be used, in order.
+    pub fn gamepad_names(&self) -> Vec<String> {
+        self.input.names()
+    }
+
+    /// How to open the file-explorer, which offers `places` to begin at.
+    pub fn explore(&self, places: Vec<PathBuf>, assigned: Vec<(String, String)>) -> LaunchPlan {
+        // One of Hub's own, too.
+        let mappings: Vec<_> = assigned.into_iter().map(|(_, mapping)| mapping).collect();
+        files::launch_plan(&own_program(files::PROGRAM), places, &mappings)
+    }
+
+    /// How to read `comic` as is `chosen` for it. If `anew`, it does not go on where it was left.
+    pub fn read(
+        &self,
+        (comic, anew): (&LibraryItem, bool),
+        (state, chosen): (&AppState, &Chosen),
+        gamepad_mappings: &[String],
+    ) -> LaunchPlan {
+        let settings = state.comic_settings(comic, chosen);
+        // The reader may still remember a page of one that the user is through with, or says so.
+        let reached = state.progress().of(comic.id);
+        let anew = anew || reached.is_some_and(|reached| reached.status() != Status::Begun);
+        self.comics
+            .launch_plan((comic, anew), settings, gamepad_mappings)
+    }
+
+    /// How to play `track`, and those around it, as is `chosen` for each, on the device
+    /// `output`.
+    pub fn listen(
+        &self,
+        track: &LibraryItem,
+        (state, chosen): (&AppState, &Chosen),
+        output: Option<&Output>,
+        gamepad_mappings: &[String],
+    ) -> Listening {
+        let (tracks, start) = state.tracks_around(track.id);
+        let tracks = Self::tracks(tracks, (state, chosen));
+        self.play(tracks, start, (chosen, output), gamepad_mappings)
+    }
+
+    /// The tracks that these `items` are for the music-player, as is `chosen` for each.
+    pub fn tracks(items: Vec<&LibraryItem>, (state, chosen): (&AppState, &Chosen)) -> Vec<Track> {
+        let items = items.into_iter();
+        let tracks = items.map(|item| music::track(item, &state.track_settings(item, chosen)));
+        tracks.collect()
+    }
+
+    /// How to play `tracks` from the one at the place `start` on, on the device `output`, as is
+    /// `chosen` for all music.
+    pub fn play(
+        &self,
+        tracks: Vec<Track>,
+        start: usize,
+        (chosen, output): (&Chosen, Option<&Output>),
+        gamepad_mappings: &[String],
+    ) -> Listening {
+        let all = chosen.music(&Scope::Kind(ContentKind::Music));
+        self.music
+            .listening(tracks, start, (&all, output), gamepad_mappings)
+    }
+
+    /// How to play `video`, and the episodes around it, as is `chosen` for each. The controls
+    /// are in the words of `texts`. If `anew`, it does not go on where it was left.
+    pub fn watch(
+        &self,
+        (video, anew): (&LibraryItem, bool),
+        (state, chosen): (&AppState, &Chosen),
+        texts: &Texts,
+        gamepad_mappings: Vec<String>,
+    ) -> LaunchPlan {
+        let (episodes, start) = state.episodes_around(video.id);
+        let episodes = episodes.into_iter().map(|video| {
+            let settings = state.video_settings(video, chosen);
+            (video, settings, state.progress().of(video.id))
+        });
+        let all = chosen.videos(&Scope::Kind(ContentKind::Video));
+        self.video
+            .launch_plan(episodes, (start, anew), (&all, texts), gamepad_mappings)
+    }
+
+    /// How to play the video of the screen `capture`, as is `chosen` for all videos.
+    pub fn watch_capture(
+        &self,
+        capture: &Capture,
+        chosen: &Chosen,
+        texts: &Texts,
+        gamepad_mappings: Vec<String>,
+    ) -> LaunchPlan {
+        let details = ItemDetails::Video {
+            show: None,
+            season: None,
+            episode: None,
+        };
+        let video = LibraryItem::new(&capture.title, &capture.path, None, details);
+        let all = VideoSettings {
+            // It is short.
+            resume: Some(false),
+            ..chosen.videos(&Scope::Kind(ContentKind::Video))
+        };
+        let videos = std::iter::once((&video, VideoSettings::default(), None));
+        self.video
+            .launch_plan(videos, (0, false), (&all, texts), gamepad_mappings)
+    }
+}

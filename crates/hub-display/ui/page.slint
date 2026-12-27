@@ -1,0 +1,209 @@
+// The screen below the tabs, in the theme of one content type. Hub's shell has one of
+// these for each type, compiled with that type's theme, and shows the one that `Frame`
+// asks for. Its own pages are made of another one, in its own look; see shell-page.slint.
+
+import { Scene, Theme } from "@credenza/contract.slint";
+import { Frame } from "@shared/frame.slint";
+import { Shading } from "@shared/shading.slint";
+import { Glass } from "@shared/shell-glass.slint";
+import { FilterPanel } from "@shell/credenza/panel.slint";
+import { Appear } from "@credenza/surfaces/appear.slint";
+import { Backdrop } from "@theme/backdrop.slint";
+import { DetailPane } from "@theme/detail-pane.slint";
+import { LibraryView } from "@theme/library-view.slint";
+
+// The backdrop as it is seen through glass that is here.
+component Frosted inherits Rectangle {
+    clip: true;
+
+    Backdrop {
+        x: -root.x;
+        y: -root.y;
+        width: Scene.width;
+        height: Scene.height;
+        first: Scene.first;
+        second: Scene.second;
+        show-second: Scene.show-second;
+        has-image: Scene.has-image;
+        covered: Frame.covered;
+    }
+}
+
+export component Page inherits Rectangle {
+    // Where the space for the cards begins, below the tabs.
+    in property <length> top;
+
+    // The shell has other things on its pages, which are its children there. It says whether
+    // the heading and the cards are shown, whether there is no detail pane, how much
+    // space the cards leave above and beside them, and what fades in when it changes.
+    in property <bool> titled: true;
+    in property <bool> cards: true;
+    in property <bool> alone;
+    in property <length> above;
+    in property <length> beside;
+    in property <string> key: Frame.heading;
+    // What is left free at the edges of the window.
+    in property <length> side: 24px;
+    in property <length> foot: 24px;
+
+    // Another theme comes out of its own background.
+    property <float> veil: 1;
+    animate veil { duration: Theme.fade; easing: ease-out; }
+    changed veil => { Shading.veil = root.veil; }
+    init => {
+        Shading.veil = 1;
+        root.veil = 0;
+    }
+
+    if !Shading.on: Backdrop {
+        width: 100%;
+        height: 100%;
+        first: Frame.backdrop-a;
+        second: Frame.backdrop-b;
+        show-second: Frame.backdrop-second;
+        has-image: Frame.has-backdrop;
+        covered: Frame.covered;
+    }
+    // The same again behind the glass, with blurred pictures.
+    if !Shading.on: Frosted {
+        width: 100%;
+        height: Glass.bar-height;
+        y: 0px;
+    }
+    if !Shading.on && (Frame.zone == "panel" || Frame.in-menu): Frosted {
+        x: Glass.sheet.x;
+        y: Glass.sheet.y;
+        width: Glass.sheet.width;
+        height: Glass.sheet.height;
+    }
+
+    // The cards beside, above or below the detail pane. While open, the
+    // filter panel takes its place if that is at a side, and else the right.
+    // A menu is over the right end of the page, where its glass shows only the backdrop.
+    Rectangle {
+        x: 0px;
+        width: root.width - (Frame.in-menu ? Glass.sheet.width : 0px);
+        height: 100%;
+        clip: Frame.in-menu;
+
+        content := Rectangle {
+            x: root.side;
+            y: root.top;
+            width: root.width - 2 * root.side;
+            height: root.height - self.y - root.foot;
+
+            property <bool> panel-open: Frame.zone == "panel";
+            property <bool> in-list: Frame.shelves.length == 0 && Frame.view-type == "list";
+            property <bool> in-row: Frame.shelves.length > 0 || Frame.view-type == "shelf" || Frame.view-type == "carousel";
+            property <string> own-placement: in-list ? Theme.list-detail-placement : in-row ? Theme.row-detail-placement : "";
+            property <length> own-size: in-list ? Theme.list-detail-size : in-row ? Theme.row-detail-size : 0px;
+            property <string> pane-placement: own-placement != "" ? own-placement : Theme.detail-placement;
+            property <length> detail-size: own-size > 0px ? own-size : Theme.detail-size;
+
+            property <string> placement: root.alone ? "none" : panel-open && pane-placement != "left" ? "right" : pane-placement;
+            property <bool> alone: placement == "none";
+            property <bool> stacked: placement == "top" || placement == "bottom";
+            property <length> pane-size: panel-open && placement == "right" ? 320px : detail-size;
+            // Away from the detail pane, to not read as part of it.
+            property <TextHorizontalAlignment> text-side: placement == "left" ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            property <length> taken: alone ? 0px : pane-size + 24px;
+
+            // What is being shown, and the cards.
+            VerticalLayout {
+                x: content.placement == "left" ? content.taken : 0px;
+                y: content.placement == "top" ? content.taken : 0px;
+                width: parent.width - (content.stacked ? 0px : content.taken);
+                height: parent.height - (content.stacked ? content.taken : 0px);
+                spacing: Theme.gap;
+
+                if root.titled: Text {
+                    text: Frame.heading;
+                    color: Theme.text;
+                    font-size: Theme.font-heading;
+                    font-weight: 800;
+                    overflow: elide;
+                    horizontal-alignment: content.text-side;
+                }
+
+                if root.above > 0px: Rectangle {
+                    height: root.above;
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    opacity: entrance.progress;
+
+                    // Another tab or collection fades in.
+                    entrance := Appear { key: root.key; }
+
+                    @children
+
+                    if root.cards && Frame.count > 0: LibraryView {
+                        x: root.beside;
+                        width: parent.width - self.x;
+                        height: 100%;
+                        view-type: Frame.view-type;
+                        rows: Frame.rows;
+                        columns: Frame.columns;
+                        list-revision: Frame.list-revision;
+                        cards: Frame.cards;
+                        count: Frame.count;
+                        square-covers: Frame.square-covers;
+                        focused-index: Frame.focused-index;
+                        active: Frame.zone == "grid";
+                    }
+
+                    Text {
+                        x: root.beside;
+                        y: 0px;
+                        width: parent.width - self.x;
+                        text: Frame.empty-message;
+                        color: Theme.text-dim;
+                        font-size: Theme.font-title;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // The filter panel while open, else the focused card.
+            if !content.alone: Rectangle {
+                x: content.placement == "right" ? parent.width - self.width : 0px;
+                y: content.placement == "bottom" ? parent.height - self.height : 0px;
+                width: content.stacked ? parent.width : content.pane-size;
+                height: content.stacked ? content.pane-size : parent.height;
+
+                if Frame.zone == "panel": FilterPanel {
+                    // Out to the edges of the window, and up to the tabs.
+                    x: content.placement == "right" ? 0px : -root.side;
+                    y: Glass.bar-height - root.top;
+                    top: root.top - Glass.bar-height;
+                    width: parent.width + root.side;
+                    height: root.height - Glass.bar-height;
+                }
+                if Frame.zone != "panel": DetailPane {
+                    width: 100%;
+                    height: 100%;
+                    detail: Frame.detail;
+                    has-detail: Frame.has-detail;
+                    has-cover: Frame.has-detail-cover;
+                    cover: Frame.detail-cover;
+                }
+            }
+        }
+    }
+    if Frame.in-menu: Rectangle {
+        x: 0px;
+        y: Glass.bar-height;
+        width: root.width - Glass.sheet.width;
+        height: root.height - self.y;
+        background: #000000;
+        opacity: 0.5;
+    }
+    if root.veil > 0: Rectangle {
+        // The shaders do the same above it, below the glass of the tabs.
+        y: Shading.on ? root.top + 4px : 0px;
+        height: parent.height - self.y;
+        background: Theme.background;
+        opacity: root.veil;
+    }
+}

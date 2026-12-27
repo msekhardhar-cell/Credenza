@@ -1,0 +1,55 @@
+# A page of manga: ink on paper, halftone dots and speed lines.
+name = "Manga"
+version = "1.0"
+contract_version = 7
+content = ["comics"]
+
+[fields]
+background = "#f6f4ee"
+surface = "#ffffff"
+surface-focused = "#d3cfc4"
+text = "#111111"
+text-dim = "#4b4943"
+accent = "#111111"
+border = "#77736a"
+border-focused = "#111111"
+radius = 0
+caption-height = 44
+motion = 140
+placeholder-saturation = 0
+placeholder-value = 0.42
+detail-placement = "right"
+detail-size = 330
+list-detail-placement = "right"
+list-detail-size = 420
+row-detail-placement = "bottom"
+row-detail-size = 200
+font-heading = 22
+
+[fields.gap]
+type = "number"
+value = 16
+configurable = true
+label = "Space between cards"
+min = 4
+max = 32
+step = 2
+
+[fields.focus-growth]
+type = "number"
+value = 5
+configurable = true
+label = "Growth of the focused card"
+min = 0
+max = 12
+step = 1
+
+[fields.collections-view]
+type = "choice"
+value = "grid"
+configurable = true
+
+[fields.items-view]
+type = "choice"
+value = "grid"
+configurable = true

@@ -1,0 +1,30 @@
+import { Theme } from "@credenza/contract.slint";
+
+// An image in a box: filling it when the shapes are close, and otherwise whole,
+// so that a landscape box is not cropped to a strip.
+export component Cover inherits Rectangle {
+    in property <image> source;
+
+    property <float> shape: source.width / max(1, source.height);
+    property <float> box: self.width / max(1px, self.height);
+
+    property <bool> fills: shape > box * 0.75 && shape < box * 1.35;
+
+    border-radius: Theme.radius;
+    clip: true;
+
+    // What a differently shaped image leaves free shows it again, dimmed.
+    if !root.fills: Image {
+        width: 100%;
+        height: 100%;
+        source: root.source;
+        image-fit: cover;
+        opacity: 0.3;
+    }
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.source;
+        image-fit: root.fills ? ImageFit.cover : ImageFit.contain;
+    }
+}

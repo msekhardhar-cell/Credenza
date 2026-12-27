@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="a" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#7cc4ff" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#7cc4ff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#7cc4ff" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="b" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0.03"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.18"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#a)" d="M0 560C260 430 480 690 800 580S1330 420 1600 540V640C1330 540 1120 700 800 690S260 580 0 680Z"/>
+  <path fill="url(#b)" d="M0 640C300 760 520 520 860 610S1380 740 1600 610V650C1380 780 1200 660 860 650S300 800 0 690Z"/>
+  <path fill="none" stroke="#ffffff" stroke-opacity="0.3" stroke-width="1.5" d="M0 600C280 480 500 720 820 615S1340 470 1600 580"/>
+  <path fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5" d="M0 665C320 770 560 560 880 640S1400 760 1600 640"/>
+</svg>

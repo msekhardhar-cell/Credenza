@@ -1,0 +1,81 @@
+// A row of square tiles that moves past a fixed place, where the focused one is
+// large, with its title beside its lower half.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Tile } from "tile.slint";
+import { PickCard } from "@credenza/surfaces/pick.slint";
+
+export component ShelfRow inherits Rectangle {
+    in property <string> title;
+    in property <[CardData]> cards;
+    in property <int> count;
+    in property <int> focused-index;
+    in property <bool> square-covers;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <length> title-height: root.title == "" ? 0px : 32px;
+    property <length> large: self.height - root.title-height - 24px;
+    property <length> small: root.large * 0.62;
+    property <length> pitch: root.small + Theme.gap;
+    // How much the focused tile is larger: not at all on a shelf without focus.
+    property <length> growth: root.focused ? root.large - root.small : 0px;
+    animate growth { duration: Theme.motion; easing: ease-out; }
+
+    property <float> position: root.focused-index;
+    animate position { duration: Theme.motion; easing: ease-out; }
+    // The first tile starts at the left; from then on one before the focused shows.
+    property <length> origin: 8px + min(1, root.position) * root.pitch;
+
+    clip: true;
+
+    if root.title != "": Text {
+        x: 8px;
+        y: 0px;
+        text: root.title;
+        color: root.focused ? Theme.text : Theme.text-dim;
+        font-size: Theme.font-title;
+        font-weight: root.focused ? 600 : 300;
+    }
+    for card in root.cards: Tile {
+        property <float> offset: card.index - root.position;
+        property <float> near: max(0, 1 - abs(offset));
+
+        x: root.origin + offset * root.pitch + max(0, min(1, offset)) * root.growth;
+        y: root.title-height + 8px;
+        width: root.small + root.growth * near;
+        height: self.width;
+        visible: !card.blank;
+        data: card;
+        focused: root.focused && card.index == root.focused-index;
+        active: root.active;
+
+        PickCard { data: card; }
+    }
+    for card in root.cards: Rectangle {
+        property <bool> current: root.focused && card.index == root.focused-index && !card.blank;
+        property <float> strength: current ? 1 : 0;
+        animate strength { duration: Theme.motion; }
+        x: root.origin + root.large + 18px;
+        y: root.title-height + 8px + root.small + 14px;
+        width: max(0px, root.width - self.x);
+        height: root.large - root.small - 14px;
+
+        if strength > 0: VerticalLayout {
+            alignment: start;
+            Text {
+                text: card.title;
+                color: Theme.text.with-alpha(strength);
+                font-size: root.large > 220px ? 28px : 22px;
+                font-weight: 300;
+                overflow: elide;
+            }
+            Text {
+                text: card.subtitle;
+                color: Theme.text-dim.with-alpha(strength);
+                font-size: Theme.font-badge;
+                overflow: elide;
+            }
+        }
+    }
+}

@@ -1,0 +1,25 @@
+# hub-pipe — what Hub and the programs of this workspace say to each other, over the standard
+# input and output of the program (ADR-0075).
+#
+# Both sides use it, so each message is described once. It knows nothing of Hub, of processes
+# or of what is played: hub-supervisor carries the lines, hub-players understands them.
+[package]
+name = "hub-pipe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+# Puts something else in place of the standard input and output, without unsafe code here.
+rustix = { version = "1", features = ["stdio"] }
+
+[[test]]
+# A program of its own, which has to have its output for itself.
+name = "programs"
+harness = false

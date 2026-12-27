@@ -1,0 +1,61 @@
+# In the style of Spotify. Everything is drawn for Hub; not affiliated with or
+# endorsed by Spotify.
+name = "Spotify style"
+version = "1.0"
+contract_version = 7
+content = ["music"]
+
+[fields]
+background = "#000000"
+surface = "#1f1f1f"
+surface-focused = "#17803d"
+text = "#ffffff"
+text-dim = "#b3b3b3"
+border = "#4d4d4d"
+border-focused = "#ffffff"
+radius = 8
+caption-height = 62
+focus-growth = 0
+motion = 160
+detail-placement = "right"
+detail-size = 310
+list-detail-placement = "top"
+list-detail-size = 212
+row-detail-placement = "top"
+row-detail-size = 212
+font-heading = 22
+
+[fields.accent]
+type = "color"
+value = "#1ed760"
+configurable = true
+label = "Accent color"
+options = [
+    "#ff6b6b", "#ffb454", "#ffd84a", "#8fe06a", "#3fd0c0",
+    "#5cc8ff", "#9db8ff", "#d0a8ff", "#ff9ccb",
+]
+
+[fields.gap]
+type = "number"
+value = 10
+configurable = true
+label = "Space between cards"
+min = 4
+max = 32
+step = 2
+
+[fields.backdrop-blur]
+type = "bool"
+value = true
+configurable = true
+label = "Blurred backdrop"
+
+[fields.collections-view]
+type = "choice"
+value = "grid"
+configurable = true
+
+[fields.items-view]
+type = "choice"
+value = "list"
+configurable = true

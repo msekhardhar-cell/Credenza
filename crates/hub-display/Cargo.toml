@@ -1,0 +1,49 @@
+# hub-display — everything that is seen of Hub: windows, themes and images (ADR-0044).
+#
+# It isolates the interpreter of Slint and what comes with it. The host, hub-desktop, opens the
+# windows and connects them with input, settings and players, which this crate knows nothing of.
+[package]
+name = "hub-display"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-core = { path = "../hub-core" }
+hub-shader = { path = "../hub-shader" }
+hub-traits = { path = "../hub-traits" }
+
+# Slint presents the UI with its STANDARD renderer (invariant #5): the winit
+# backend + the femtovg (GL) renderer, never the wgpu path and never a direct
+# wgpu dependency. Screens are .slint loaded at runtime via slint-interpreter
+# (invariant #4: UI is data). This adapter owns the only `slint` dependency; the
+# workspace has no wgpu-featured `slint` entry (that was a compositor-era leftover).
+# `renderer-software` is kept available alongside the default femtovg renderer
+# so a frame can be snapshotted to a file (SLINT_BACKEND=winit-software +
+# HUB_DESKTOP_SNAPSHOT) for the "verify before reporting" screenshot AGENT.md
+# requires — independent of any external screen grab.
+# `raw-window-handle-06` tells whether the system has opened a window yet, before which
+# its scale must be left alone (ADR-0028). `unstable-winit-030` tells whether it has the focus, and
+# lets a new one have it (ADR-0069).
+slint = { version = "~1.19", features = ["renderer-software", "raw-window-handle-06", "unstable-winit-030"] }
+raw-window-handle = "0.6"
+slint-interpreter = "~1.19"
+# Drives slint-interpreter's async `build_from_path` to completion without a
+# full async runtime — the build is I/O-free here (no file loader is set), so a
+# minimal executor is enough (the pattern Slint's own interpreter example uses).
+spin_on = "0.1"
+
+# Cover art (ADR-0018). The decoder Slint itself uses, called directly so that
+# large images are decoded and scaled down off the UI thread.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+
+anyhow = { workspace = true }
+tracing = { workspace = true }
+
+# Theme packages (ADR-0019): theme.toml and the archive it can come in.
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# Making a theme from another one keeps the comments in its theme.toml (ADR-0027).
+toml_edit = "0.25"

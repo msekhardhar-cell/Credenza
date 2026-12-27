@@ -1,0 +1,60 @@
+// The glass that the shell puts over a page: the tabs, the filter panel and questions. It is flat,
+// without an outline, and what is behind it is blurred: by the shaders, or else by the page.
+//
+// It takes the hue of the theme showing, while how light it is stays with the shell: dark glass
+// with light text over a dark page, and the other way round over a light one. So it goes with
+// every theme, and the text on it can always be read (ADR-0045).
+
+import { Palette } from "palette.slint";
+import { Pane } from "shading.slint";
+
+// The colors of the glass, and where it is.
+export global Glass {
+    // Set by the shell: the background and the accent of the page showing.
+    in-out property <color> page: Palette.page;
+    in-out property <color> accent: Palette.text;
+
+    // A page without a hue of its own has a little of its accent's.
+    property <bool> gray: root.page.to-oklch().chroma < 0.03;
+    property <color> of: root.gray ? root.accent : root.page;
+    property <float> hue: root.of.to-oklch().hue;
+    property <float> chroma: min(root.of.to-oklch().chroma, root.gray ? 0.03 : 0.08);
+    out property <bool> light: root.page.to-oklch().lightness > 0.7;
+
+    out property <color> tint: root.light ? oklch(0.96, root.chroma * 0.6, root.hue) : oklch(0.25, root.chroma, root.hue);
+    // For text, and for what is in focus with the text on that.
+    out property <color> ink: root.light ? oklch(0.2, root.chroma * 0.5, root.hue) : oklch(0.99, 0.005, root.hue);
+    out property <color> lit: root.light ? oklch(0.3, root.chroma, root.hue) : oklch(0.95, min(root.accent.to-oklch().chroma, 0.04), root.accent.to-oklch().hue);
+    out property <color> on-lit: root.light ? oklch(0.99, 0.005, root.hue) : oklch(0.2, 0.02, root.hue);
+
+    // For text that matters less, and for what is on or chosen, in the user's color.
+    out property <color> quiet: root.ink.with-alpha(root.light ? 0.75 : 0.7);
+    property <float> mark-hue: Palette.accent.to-oklch().hue;
+    out property <color> mark: root.light ? oklch(0.48, 0.15, root.mark-hue) : Palette.accent;
+
+    // The tabs are along the whole top of the window.
+    out property <length> bar-height: 60px;
+    // Where the filter panel is, for as long as it is open. Set by that.
+    in-out property <Pane> sheet;
+}
+
+export component ShellGlass inherits Rectangle {
+    // How dense it is, from clear at 0 to solid at 1.
+    in property <float> density: Glass.light ? 0.62 : 0.5;
+
+    background: Glass.tint.with-alpha(root.density);
+    animate background { duration: 300ms; easing: ease-in-out; }
+}
+
+// Something to choose on that glass. In focus it lights up, as the tabs do.
+export component GlassChoice inherits Rectangle {
+    in property <bool> focused;
+    // Whether nothing shows where it is until then, as in a list.
+    in property <bool> bare;
+    // What to write on it with.
+    out property <color> ink: root.focused ? Glass.on-lit : Glass.ink;
+    animate ink { duration: 200ms; }
+
+    background: root.focused ? Glass.lit : Glass.ink.with-alpha(root.bare ? 0 : 0.08);
+    animate background { duration: 200ms; }
+}

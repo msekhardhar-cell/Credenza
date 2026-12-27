@@ -1,0 +1,57 @@
+// A cover filling a square, or the title on a color.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Cover } from "@credenza/surfaces/cover.slint";
+import { Standing } from "@credenza/surfaces/standing.slint";
+
+export component Tile inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> focused;
+    in property <bool> active;
+
+    background: data.has-cover ? Theme.surface : hsv(data.hue, Theme.placeholder-saturation, Theme.placeholder-value);
+    border-radius: Theme.radius;
+
+    // A glow out of plain outlines: Slint blurs a shadow anew for each size a tile
+    // has on its way.
+    if root.focused && root.active: Rectangle {
+        for ring in 4: Rectangle {
+            property <length> out: (ring + 1) * 2px;
+            x: -out;
+            y: -out;
+            width: root.width + 2 * out;
+            height: root.height + 2 * out;
+            border-radius: Theme.radius + out;
+            border-width: 2px;
+            border-color: Theme.accent.with-alpha(0.5 - ring * 0.12);
+        }
+    }
+    // It changes size as it moves, for which rounded clipping is slow.
+    if data.has-cover: Cover {
+        source: data.cover;
+        border-radius: 0px;
+    }
+    if !data.has-cover: Text {
+        x: 8px;
+        y: 8px;
+        width: parent.width - 16px;
+        height: parent.height - 16px;
+        text: data.title;
+        color: white;
+        font-size: Theme.font-title;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+    Standing {
+        data: root.data;
+        edge: root.focused ? 3px : 0px;
+    }
+    if root.focused: Rectangle {
+        border-radius: Theme.radius;
+        border-width: 3px;
+        border-color: root.active ? Theme.border-focused : Theme.border;
+    }
+}

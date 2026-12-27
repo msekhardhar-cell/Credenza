@@ -1,0 +1,10 @@
+// Rows as on a program.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Rows } from "@credenza/surfaces/rows.slint";
+
+export component CardList inherits Rows {
+    row-height: 68px;
+    fill: @linear-gradient(90deg, Theme.surface-focused 0%, Theme.surface-focused.with-alpha(0) 100%);
+    rule: #f0bd6222;
+}

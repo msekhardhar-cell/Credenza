@@ -1,0 +1,100 @@
+// Two columns under a row of cards, or one column beside a list or grid.
+
+import { DetailData, Texts, Theme } from "@credenza/contract.slint";
+
+component Description inherits Text {
+    vertical-stretch: 1;
+    min-height: 0px;
+    preferred-height: 0px;
+    color: Theme.text;
+    font-size: Theme.font-body;
+    wrap: word-wrap;
+    overflow: elide;
+}
+
+component Small inherits Text {
+    color: Theme.text-dim;
+    font-size: Theme.font-badge;
+    overflow: elide;
+}
+
+component Facts inherits VerticalLayout {
+    in property <DetailData> detail;
+    in property <bool> has-detail;
+    in property <TextWrap> title-wrap;
+
+    alignment: start;
+    spacing: 6px;
+
+    Text {
+        text: root.detail.title;
+        color: Theme.text;
+        font-size: 24px;
+        font-weight: 700;
+        wrap: root.title-wrap;
+        overflow: elide;
+    }
+    Small {
+        text: root.detail.badge + (root.detail.subtitle == "" ? "" : "  ·  " + root.detail.subtitle);
+        color: Theme.accent;
+        font-weight: 700;
+    }
+    if root.detail.facts != "": Text {
+        text: root.detail.facts;
+        color: Theme.text-dim;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+    }
+}
+
+export component DetailPane inherits Rectangle {
+    in property <DetailData> detail;
+    in property <bool> has-detail;
+    in property <bool> has-cover;
+    in property <image> cover;
+
+    property <bool> wide: self.width > 700px;
+
+    border-radius: Theme.radius;
+    // Only the title of a collection is known, which needs no pane.
+    background: root.wide && root.detail.facts == "" && root.detail.description == "" ? transparent : Theme.surface.with-alpha(Theme.pane-opacity);
+
+    if root.wide: HorizontalLayout {
+        padding: 18px;
+        spacing: 28px;
+
+        Facts {
+            width: 34%;
+            detail: root.detail;
+            has-detail: root.has-detail;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+
+            Description { text: root.detail.description; }
+            if root.detail.credit != "": Small { text: Texts.credit + " " + root.detail.credit; }
+        }
+    }
+    if !root.wide: VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+
+        if root.has-cover: Rectangle {
+            height: 240px;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.cover;
+                image-fit: contain;
+            }
+        }
+        Facts {
+            detail: root.detail;
+            has-detail: root.has-detail;
+            title-wrap: TextWrap.word-wrap;
+        }
+        Description { text: root.detail.description; }
+        if root.detail.credit != "": Small { text: Texts.credit + " " + root.detail.credit; }
+    }
+}

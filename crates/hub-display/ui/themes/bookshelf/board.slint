@@ -1,0 +1,12 @@
+// The front edge of a shelf.
+
+export component Board inherits Rectangle {
+    Rectangle {
+        background: @linear-gradient(180deg, #d19a62 0%, #a8733f 12%, #8a5a30 85%, #5b3819 100%);
+    }
+    Rectangle {
+        y: parent.height;
+        height: 9px;
+        background: @linear-gradient(180deg, #00000078 0%, #00000000 100%);
+    }
+}

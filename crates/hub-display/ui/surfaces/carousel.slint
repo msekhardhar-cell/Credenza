@@ -1,0 +1,47 @@
+// The built-in Carousel: a row of cards that moves past a larger one in the middle.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { ItemCard } from "@theme/item-card.slint";
+import { PickCard } from "@credenza/surfaces/pick.slint";
+
+export component Carousel inherits Rectangle {
+    in property <[CardData]> cards;
+    // How many cards there are in all.
+    in property <int> count;
+    in property <int> focused-index;
+    in property <bool> square-covers;
+    in property <bool> active;
+
+    // How large the other cards are, compared to the focused one.
+    property <float> others: 0.72;
+    property <length> card-height: min(self.height, 520px);
+    property <length> card-width: square-covers ? card-height - Theme.caption-height : (card-height - Theme.caption-height) / 1.5;
+    property <length> pitch: card-width * others + Theme.gap;
+
+    // The index of the card in the middle.
+    property <float> position: root.focused-index;
+    animate position { duration: Theme.motion * 1.5; easing: ease-out-quart; }
+
+    clip: true;
+
+    for card in root.cards: Rectangle {
+        property <float> offset: card.index - root.position;
+        // From 1 in the middle to `others` one card away from it.
+        property <float> scale: 1 - (1 - root.others) * min(1, abs(offset));
+        // The wider middle card pushes its neighbours outwards.
+        x: (root.width - self.width) / 2 + offset * root.pitch + max(-1, min(1, offset)) * root.card-width * (1 - root.others) / 2;
+        y: (root.height - self.height) / 2;
+        width: root.card-width * scale;
+        height: root.card-height * scale;
+        visible: !card.blank;
+
+        ItemCard {
+            width: 100%;
+            height: 100%;
+            data: card;
+            focused: card.index == root.focused-index;
+            active: root.active;
+        }
+        PickCard { data: card; }
+    }
+}

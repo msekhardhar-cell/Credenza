@@ -1,0 +1,90 @@
+diff --git a/gfx/common/wayland_common.c b/gfx/common/wayland_common.c
+index afa0b5106554..0bc9021329fe 100644
+--- a/gfx/common/wayland_common.c
++++ b/gfx/common/wayland_common.c
+@@ -34,7 +34,7 @@
+ 
+ #define SPLASH_SHM_NAME "retroarch-wayland-vk-splash"
+ 
+-#define WINDOW_TITLE "RetroArch"
++#define WINDOW_TITLE "Credenza"
+ 
+ #ifdef HAVE_LIBDECOR_H
+ #include <libdecor.h>
+diff --git a/gfx/common/wayland_common.h b/gfx/common/wayland_common.h
+index 41f32a9e2e4d..7e7d486f6443 100644
+--- a/gfx/common/wayland_common.h
++++ b/gfx/common/wayland_common.h
+@@ -21,7 +21,7 @@
+ 
+ #include "../../input/common/wayland_common.h"
+ 
+-#define WAYLAND_APP_ID "com.libretro.RetroArch"
++#define WAYLAND_APP_ID "credenza-games"
+ 
+ typedef struct toplevel_listener
+ {
+diff --git a/gfx/common/x11_common.c b/gfx/common/x11_common.c
+index 901cea170d7e..05d1f74e0f7b 100644
+--- a/gfx/common/x11_common.c
++++ b/gfx/common/x11_common.c
+@@ -170,8 +170,8 @@ static void x11_set_window_class(Display *dpy, Window win)
+ {
+    XClassHint hint;
+ 
+-   hint.res_name   = (char*)"retroarch"; /* Broken header. */
+-   hint.res_class  = (char*)"retroarch";
++   hint.res_name   = (char*)"credenza-games"; /* Broken header. */
++   hint.res_class  = (char*)"credenza-games";
+    XSetClassHint(dpy, win, &hint);
+ }
+ 
+diff --git a/runloop.c b/runloop.c
+index 679517b280af..8223190a5a93 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -4678,7 +4678,6 @@ bool runloop_event_init_core(
+       const char *old_savefile_dir,
+       const char *old_savestate_dir)
+ {
+-   size_t _len;
+    runloop_state_t *runloop_st     = &runloop_state;
+    input_driver_state_t *input_st  = (input_driver_state_t*)input_data;
+    video_driver_state_t *video_st  = video_state_get_ptr();
+@@ -4716,28 +4715,14 @@ bool runloop_event_init_core(
+    if (!sys_info->info.library_version)
+       sys_info->info.library_version = "v0";
+ 
+-   _len = strlcpy(
+-         video_st->title_buf,
+-         msg_hash_to_str(MSG_PROGRAM),
+-         sizeof(video_st->title_buf));
+-
+-   if (!string_is_empty(sys_info->info.library_name))
+-   {
+-      video_st->title_buf[  _len] = ' ';
+-      video_st->title_buf[++_len] = '\0';
+-      _len += strlcpy(video_st->title_buf + _len,
+-            sys_info->info.library_name,
+-            sizeof(video_st->title_buf)   - _len);
+-   }
+-
+-   if (!string_is_empty(sys_info->info.library_version))
+-   {
+-      video_st->title_buf[  _len] = ' ';
+-      video_st->title_buf[++_len] = '\0';
+-      strlcpy(video_st->title_buf        + _len,
+-            sys_info->info.library_version,
+-            sizeof(video_st->title_buf)  - _len);
+-   }
++   /* The window is called after the game. */
++   if (!string_is_empty(path_get(RARCH_PATH_BASENAME)))
++      strlcpy(video_st->title_buf,
++            path_basename_nocompression(path_get(RARCH_PATH_BASENAME)),
++            sizeof(video_st->title_buf));
++   else
++      strlcpy(video_st->title_buf, "Credenza",
++            sizeof(video_st->title_buf));
+ 
+    if (!sys_info->info.valid_extensions)
+    strlcpy(sys_info->valid_extensions, DEFAULT_EXT,

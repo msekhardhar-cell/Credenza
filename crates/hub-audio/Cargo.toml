@@ -1,0 +1,32 @@
+# hub-audio — what Hub makes audible (ADR-0034).
+#
+# The only crate that knows a sound device. It knows nothing of Slint, of themes or of
+# settings: the adapter (hub-desktop) says what to play.
+[package]
+name = "hub-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-traits = { path = "../hub-traits" }
+# Mixes, resamples, and goes on to another device when the default one changes.
+sdl3 = { workspace = true }
+sdl3-sys = { workspace = true }
+# Decodes music, as SDL itself reads nothing but WAV. All of it is Rust.
+symphonia = { version = "0.6", default-features = false, features = [
+    "aac",
+    "alac",
+    "all-meta",
+    "flac",
+    "isomp4",
+    "mp3",
+    "ogg",
+    "opt-simd",
+    "pcm",
+    "vorbis",
+    "wav",
+] }
+thiserror = { workspace = true }
+tracing = { workspace = true }

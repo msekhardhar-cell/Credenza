@@ -1,0 +1,78 @@
+// A speech bubble. Above a row of cards it points down at the one in the middle, and
+// beside a list or grid to the left.
+
+import { DetailData, Theme } from "@credenza/contract.slint";
+import { Story } from "@credenza/surfaces/story.slint";
+
+export component DetailPane inherits Rectangle {
+    in property <DetailData> detail;
+    in property <bool> has-detail;
+    in property <bool> has-cover;
+    in property <image> cover;
+
+    property <bool> wide: self.width > 480px;
+    property <length> tail: 26px;
+
+    bubble := Rectangle {
+        x: root.wide ? (root.width - self.width) / 2 : root.tail - 4px;
+        y: 0px;
+        width: root.wide ? min(root.width, 860px) : root.width - root.tail + 4px;
+        height: root.wide ? root.height - root.tail + 12px : root.height;
+        border-radius: 26px;
+        background: white;
+        border-width: 5px;
+        border-color: #14110f;
+
+        VerticalLayout {
+            padding: 20px;
+            padding-left: 28px;
+            padding-right: 28px;
+            spacing: 12px;
+
+            if !root.wide && root.has-cover: Rectangle {
+                height: root.height * 0.4;
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.cover;
+                    image-fit: contain;
+                }
+            }
+            Story {
+                vertical-stretch: 1;
+                detail: root.detail;
+                has-detail: root.has-detail;
+                align: root.wide ? TextHorizontalAlignment.center : TextHorizontalAlignment.left;
+                spacing: 4px;
+                title-size: root.wide ? 36px : 28px;
+                title-weight: 900;
+                title-wraps: !root.wide;
+            }
+        }
+    }
+    // Over the outline, which it opens.
+    if root.wide: Path {
+        x: root.width / 2 - 26px;
+        y: bubble.height - 5px;
+        width: 52px;
+        height: 32px;
+        viewbox-width: 52;
+        viewbox-height: 32;
+        commands: "M 3 0 L 22 29 L 49 0";
+        fill: white;
+        stroke: #14110f;
+        stroke-width: 5px;
+    }
+    if !root.wide: Path {
+        x: 0px;
+        y: 70px;
+        width: 28px;
+        height: 48px;
+        viewbox-width: 28;
+        viewbox-height: 48;
+        commands: "M 27 2 L 3 20 L 27 44";
+        fill: white;
+        stroke: #14110f;
+        stroke-width: 5px;
+    }
+}

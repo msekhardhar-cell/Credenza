@@ -1,0 +1,39 @@
+// The chosen comic in the middle, right below the tip of the speech bubble.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Panel } from "panel.slint";
+import { PickCard } from "@credenza/surfaces/pick.slint";
+
+export component Carousel inherits Rectangle {
+    in property <[CardData]> cards;
+    in property <int> count;
+    in property <int> focused-index;
+    in property <bool> square-covers;
+    in property <bool> active;
+
+    property <length> front-height: min(self.height - 24px, 560px);
+    property <length> front-width: root.front-height * (root.square-covers ? 1 : 0.68);
+    property <length> pitch: root.front-width * 0.7 + Theme.gap;
+    property <float> position: root.focused-index;
+    animate position { duration: Theme.motion * 1.5; easing: ease-out-quart; }
+
+    clip: true;
+
+    for card in root.cards: Rectangle {
+        property <float> offset: card.index - root.position;
+        property <float> scale: 1 - 0.3 * min(1, abs(offset));
+
+        x: (root.width - self.width) / 2 + offset * root.pitch + max(-1, min(1, offset)) * root.front-width * 0.18;
+        y: 4px + (root.front-height - self.height) * 0.7;
+        width: root.front-width * scale;
+        height: root.front-height * scale;
+        visible: !card.blank;
+
+        if !card.blank && self.x < root.width && self.x > -self.width - 12px: Panel {
+            data: card;
+            focused: card.index == root.focused-index;
+            active: root.active;
+        }
+        PickCard { data: card; }
+    }
+}

@@ -1,0 +1,19 @@
+# hub-input — what the user presses, on any device, as the abstract vocabulary of
+# hub-traits (ADR-0033).
+#
+# The only crate that knows gamepads. It knows nothing of Slint: the adapter (hub-desktop)
+# hands it what the window reports.
+[package]
+name = "hub-input"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-traits = { path = "../hub-traits" }
+# Gamepads: drivers for those of Sony, Nintendo and Microsoft, and mappings for the rest.
+sdl3 = { workspace = true }
+sdl3-sys = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }

@@ -1,0 +1,591 @@
+// The window of the explorer: a folder, and over it the menu, a question, a name to write, or how
+// far something is. What is where is up to explorer.rs; this only draws it and reports what the
+// user does.
+
+export struct FileRow {
+    // Which picture; see Icon.
+    icon: string,
+    name: string,
+    size: string,
+    date: string,
+    focused: bool,
+    selected: bool,
+}
+
+export struct MenuRow {
+    label: string,
+    // What is set, if it is a setting.
+    value: string,
+}
+
+// A key of the keyboard on the screen: the column it begins in, and how many it has.
+export struct KeyCap {
+    start: int,
+    span: int,
+    label: string,
+    focused: bool,
+}
+
+// Everything is laid out for a screen of 1280x720 and as much larger as the screen is.
+global Unit {
+    in-out property <length> u: 1px;
+}
+
+// The mouse, which is only seen while it moves.
+global Pointer {
+    in-out property <bool> shown;
+    in-out property <int> moves;
+}
+
+component Label inherits Text {
+    color: #f2f2f2;
+    font-size: 20 * Unit.u;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// Drawn on a square of 24 by 24. Most are those of Hub, in icons.slint of hub-display.
+component Icon inherits Path {
+    in property <string> name;
+
+    pure function shape(name: string) -> string {
+        if (name == "home") { return "M3 11 L12 3 L21 11 V21 H15 V15 H9 V21 H3 Z"; }
+        if (name == "video") { return "M3 5 H21 V19 H3 Z M5 7 V9 H7 V7 Z M5 11 V13 H7 V11 Z M5 15 V17 H7 V15 Z M17 7 V9 H19 V7 Z M17 11 V13 H19 V11 Z M17 15 V17 H19 V15 Z M9 7 V17 H15 V7 Z"; }
+        if (name == "music") { return "M9 4.5 L20 2 V16 a3.4 3.4 0 1 1 -2.2 -3.1 V7.2 L11.2 8.7 V18.5 a3.4 3.4 0 1 1 -2.2 -3.1 Z"; }
+        if (name == "book") { return "M3 5 C6 3.5 9 3.5 11 5.3 V19.8 C9 18.2 6 18.2 3 19.5 Z M21 5 C18 3.5 15 3.5 13 5.3 V19.8 C15 18.2 18 18.2 21 19.5 Z"; }
+        if (name == "game") { return "M7 6.5 H17 a5 5 0 0 1 5 5 V13 a4 4 0 0 1 -7 2.6 L14.5 15 H9.5 L9 15.6 a4 4 0 0 1 -7 -2.6 V11.5 a5 5 0 0 1 5 -5 Z M7 9 V10.5 H5.5 V12 H7 V13.5 H8.5 V12 H10 V10.5 H8.5 V9 Z M14.6 11 H16.4 V12.8 H14.6 Z M17 9 H18.8 V10.8 H17 Z"; }
+        if (name == "folder") { return "M2 5 H9 L11 7.5 H22 V20 H2 Z"; }
+        if (name == "picture") { return "M2 4 H22 V20 H2 Z M4.500 6.500 V16 L9 10.500 L13 15 L15.5 12.500 L19.500 16.500 V6.500 Z M15.500 8 a1.500 1.500 0 1 0 0.010 0 Z"; }
+        if (name == "drive") { return "M4 4 H20 L22 13 V20 H2 V13 Z M4 14.500 V18 H20 V14.500 Z M15.500 15.300 H18 V17.300 H15.500 Z"; }
+        if (name == "archive") { return "M2 3 H22 V8 H2 Z M3.500 9.500 H20.500 V21 H3.500 Z M9 11.500 V14 H15 V11.500 Z"; }
+        if (name == "file") { return "M5 2 H14 L19 7 V22 H5 Z M13 4 V8 H17 Z"; }
+        if (name == "menu") { return "M3 5 H21 V7.500 H3 Z M3 10.800 H21 V13.300 H3 Z M3 16.600 H21 V19.100 H3 Z"; }
+        if (name == "check") { return "M9 19.5 L2 12.5 L4.3 10.2 L9 14.9 L19.7 4.2 L22 6.5 Z"; }
+        return "";
+    }
+
+    width: 24 * Unit.u;
+    height: 24 * Unit.u;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: root.shape(root.name);
+    fill: #f2f2f2;
+    fill-rule: evenodd;
+}
+
+component Click inherits TouchArea {
+    callback back();
+    callback wheel(length, length);
+    mouse-cursor: Pointer.shown ? MouseCursor.default : MouseCursor.none;
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.move) {
+            Pointer.moves += 1;
+        }
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+            root.back();
+        }
+    }
+    scroll-event(event) => {
+        root.wheel(event.delta-x, event.delta-y);
+        accept
+    }
+}
+
+component FileLine inherits Rectangle {
+    in property <FileRow> line;
+    in property <bool> selecting;
+    callback clicked <=> area.clicked;
+    callback back <=> area.back;
+    callback wheel <=> area.wheel;
+
+    border-radius: 8 * Unit.u;
+    background: root.line.focused ? #ffffff26 : transparent;
+
+    area := Click { }
+
+    if root.selecting: Rectangle {
+        x: 18 * Unit.u;
+        width: 26 * Unit.u;
+        height: 26 * Unit.u;
+        border-radius: 6 * Unit.u;
+        border-width: root.line.selected ? 0 : 2 * Unit.u;
+        border-color: #ffffff80;
+        background: root.line.selected ? #f2f2f2 : transparent;
+
+        if root.line.selected: Icon {
+            width: 16 * Unit.u;
+            height: 16 * Unit.u;
+            name: "check";
+            fill: #161616;
+        }
+    }
+    Icon {
+        x: (root.selecting ? 64 : 20) * Unit.u;
+        name: root.line.icon;
+        fill: #b0b0b0;
+    }
+    Label {
+        property <length> start: (root.selecting ? 108 : 64) * Unit.u;
+        x: self.start;
+        width: parent.width - self.start - 330 * Unit.u;
+        height: 100%;
+        text: root.line.name;
+    }
+    Label {
+        x: parent.width - 310 * Unit.u;
+        width: 120 * Unit.u;
+        height: 100%;
+        text: root.line.size;
+        color: #b0b0b0;
+        font-size: 18 * Unit.u;
+        horizontal-alignment: right;
+    }
+    Label {
+        x: parent.width - 170 * Unit.u;
+        width: 150 * Unit.u;
+        height: 100%;
+        text: root.line.date;
+        color: #b0b0b0;
+        font-size: 18 * Unit.u;
+        horizontal-alignment: right;
+    }
+}
+
+component MenuLine inherits Rectangle {
+    in property <MenuRow> line;
+    in property <bool> focused;
+    callback clicked <=> area.clicked;
+    callback back <=> area.back;
+
+    height: 52 * Unit.u;
+    border-radius: 8 * Unit.u;
+    background: root.focused ? #ffffff26 : transparent;
+
+    area := Click { }
+    Label {
+        x: 18 * Unit.u;
+        width: parent.width - 36 * Unit.u - value.width;
+        height: 100%;
+        text: root.line.label;
+    }
+    value := Label {
+        x: parent.width - self.width - 18 * Unit.u;
+        width: self.preferred-width;
+        height: 100%;
+        text: root.line.value;
+        color: #b0b0b0;
+        font-weight: 700;
+    }
+}
+
+// A box over everything else, as high as what is in it.
+component Sheet inherits Rectangle {
+    callback back <=> area.back;
+    in property <length> box-width: 640 * Unit.u;
+    background: #000000b0;
+
+    area := Click { }
+
+    Rectangle {
+        width: root.box-width;
+        height: box.preferred-height;
+        border-radius: 14 * Unit.u;
+        background: #1c1c1c;
+
+        box := VerticalLayout {
+            padding: 32 * Unit.u;
+            spacing: 20 * Unit.u;
+            @children
+        }
+    }
+}
+
+component Answer inherits Rectangle {
+    in property <string> text;
+    in property <bool> focused;
+    callback clicked <=> area.clicked;
+    callback back <=> area.back;
+
+    height: 54 * Unit.u;
+    // All as wide as each other.
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    border-radius: 8 * Unit.u;
+    background: root.focused ? #f2f2f2 : #ffffff1a;
+
+    Label {
+        text: root.text;
+        color: root.focused ? #161616 : #f2f2f2;
+        font-weight: 700;
+    }
+    area := Click { }
+}
+
+export component ExplorerWindow inherits Window {
+    in property <string> heading;
+    // What is selected, or to be put somewhere.
+    in property <string> status;
+    in property <[FileRow]> files;
+    in property <bool> selecting;
+    // The first of the files among all, and how many there are.
+    in property <int> top;
+    in property <int> count;
+    // Said where there are none.
+    in property <string> nothing;
+    in property <string> notice;
+    // Whether a folder is being looked into, and that takes long.
+    in property <bool> waiting;
+    in property <bool> has-menu;
+
+    in property <bool> menu-open;
+    in property <string> menu-title;
+    in property <[MenuRow]> menu-rows;
+    in property <int> menu-focused;
+
+    in property <bool> asking;
+    in property <string> question;
+    in property <[string]> answers;
+    in property <int> answer-focused;
+
+    in property <bool> naming;
+    in property <string> name-heading;
+    in-out property <string> name-text;
+    in property <string> name-extension;
+    in property <string> name-problem;
+    in property <[[KeyCap]]> keys;
+
+    in property <bool> working;
+    in property <string> work-heading;
+    in property <string> work-name;
+    in property <string> work-amount;
+    in property <float> work-share;
+    in property <string> stop-text;
+
+    // Whether a gamepad is in use, and the mouse is not.
+    in property <bool> gamepad;
+
+    // How many files there is room for.
+    out property <int> rows: max(1, floor((root.height - 140 * Unit.u) / (56 * Unit.u)));
+
+    callback key(string, bool);
+    callback click-file(int);
+    callback pick(int);
+    callback open-menu();
+    callback stop();
+    callback wheel(length, length);
+    callback back();
+    callback name-edited(string);
+    callback name-accepted(string);
+    callback resized();
+    // Something was found out on another thread.
+    callback arrived();
+
+    // Whether the window is in use, or else another one.
+    private property <bool> name-has-focus;
+    out property <bool> in-use: focus.has-focus || root.name-has-focus;
+    callback in-use-changed();
+    changed in-use => { root.in-use-changed(); }
+
+    title: root.heading;
+    preferred-width: 1280px;
+    preferred-height: 720px;
+    background: #101014;
+    default-font-family: "sans-serif";
+    forward-focus: focus;
+
+    changed rows => { root.resized(); }
+
+    private property <length> unit: min(root.width / 1280, root.height / 720);
+    changed unit => { Unit.u = root.unit; }
+    init => { Unit.u = root.unit; }
+
+    changed naming => {
+        if (!root.naming) {
+            root.name-has-focus = false;
+            focus.focus();
+        }
+    }
+
+    private property <int> moves: Pointer.moves;
+    changed moves => {
+        Pointer.shown = !root.gamepad;
+        hide.restart();
+    }
+    hide := Timer {
+        interval: 2s;
+        running: Pointer.shown;
+        triggered => { Pointer.shown = false; }
+    }
+
+    focus := FocusScope {
+        key-pressed(event) => {
+            root.key(event.text, event.repeat);
+            accept
+        }
+    }
+
+    Click {
+        back => { root.back(); }
+        wheel(x, y) => { root.wheel(x, y); }
+    }
+
+    Label {
+        x: 64 * Unit.u;
+        y: 24 * Unit.u;
+        width: parent.width - 128 * Unit.u - 72 * Unit.u - status.width;
+        height: 56 * Unit.u;
+        text: root.heading;
+        font-size: 28 * Unit.u;
+        font-weight: 700;
+    }
+    status := Label {
+        x: parent.width - self.width - 136 * Unit.u;
+        y: 24 * Unit.u;
+        width: min(self.preferred-width, 480 * Unit.u);
+        height: 56 * Unit.u;
+        text: root.status;
+        color: #b0b0b0;
+    }
+    if root.has-menu && !root.gamepad: Rectangle {
+        x: parent.width - self.width - 64 * Unit.u;
+        y: 26 * Unit.u;
+        width: 52 * Unit.u;
+        height: 52 * Unit.u;
+        border-radius: self.height / 2;
+        background: menu-area.has-hover ? #ffffff26 : transparent;
+
+        Icon { name: "menu"; }
+        menu-area := Click {
+            clicked => { root.open-menu(); }
+            back => { root.back(); }
+        }
+    }
+
+    for line[index] in root.files: FileLine {
+        x: 44 * Unit.u;
+        y: (96 + index * 56) * Unit.u;
+        width: root.width - 88 * Unit.u;
+        height: 54 * Unit.u;
+        line: line;
+        selecting: root.selecting;
+        clicked => { root.click-file(root.top + index); }
+        back => { root.back(); }
+        wheel(x, y) => { root.wheel(x, y); }
+    }
+
+    if root.nothing != "": Label {
+        text: root.nothing;
+        color: #b0b0b0;
+        font-size: 24 * Unit.u;
+    }
+
+    if root.count > root.files.length && root.files.length > 0: Rectangle {
+        property <length> track: root.rows * 56 * Unit.u;
+        x: parent.width - 24 * Unit.u;
+        y: (96 * Unit.u) + self.track * root.top / root.count;
+        width: 5 * Unit.u;
+        height: max(24 * Unit.u, self.track * root.files.length / root.count);
+        border-radius: self.width / 2;
+        background: #ffffff59;
+    }
+
+    // Goes to and fro for as long as it takes.
+    if root.waiting: Rectangle {
+        y: 0;
+        x: (parent.width - self.width) * (0.5 + 0.5 * sin(360deg * (animation-tick() / 3s)));
+        width: parent.width / 5;
+        height: 4 * Unit.u;
+        background: #f2f2f2;
+    }
+
+    if root.notice != "": Rectangle {
+        y: parent.height - self.height - 14 * Unit.u;
+        width: min(parent.width - 88 * Unit.u, notice.preferred-width + 48 * Unit.u);
+        height: 44 * Unit.u;
+        border-radius: 8 * Unit.u;
+        background: #5c2626;
+
+        notice := Label {
+            x: 24 * Unit.u;
+            width: parent.width - 48 * Unit.u;
+            height: 100%;
+            text: root.notice;
+        }
+    }
+
+    if root.menu-open: Rectangle {
+        x: parent.width - self.width;
+        width: 440 * Unit.u;
+        background: #161616f8;
+
+        Click { back => { root.back(); } }
+
+        VerticalLayout {
+            padding: 24 * Unit.u;
+            alignment: start;
+
+            Label {
+                height: 48 * Unit.u;
+                text: root.menu-title;
+                font-size: 22 * Unit.u;
+                font-weight: 700;
+            }
+            for row[index] in root.menu-rows: MenuLine {
+                line: row;
+                focused: index == root.menu-focused;
+                clicked => { root.pick(index); }
+                back => { root.back(); }
+            }
+        }
+    }
+
+    if root.working: Sheet {
+        back => { root.stop(); }
+
+        Label {
+            text: root.work-heading;
+            font-size: 24 * Unit.u;
+            font-weight: 700;
+        }
+        if root.work-name != "": Label {
+            text: root.work-name;
+            color: #b0b0b0;
+        }
+        Rectangle {
+            height: 8 * Unit.u;
+            border-radius: self.height / 2;
+            background: #ffffff40;
+
+            Rectangle {
+                x: 0;
+                width: max(parent.height, parent.width * root.work-share);
+                border-radius: self.height / 2;
+                background: #f2f2f2;
+            }
+        }
+        HorizontalLayout {
+            Label {
+                horizontal-stretch: 1;
+                text: root.work-amount;
+                color: #b0b0b0;
+            }
+            Answer {
+                horizontal-stretch: 0;
+                width: 160 * Unit.u;
+                text: root.stop-text;
+                focused: true;
+                clicked => { root.stop(); }
+                back => { root.stop(); }
+            }
+        }
+    }
+
+    if root.asking: Sheet {
+        back => { root.back(); }
+
+        Label {
+            text: root.question;
+            font-size: 24 * Unit.u;
+            font-weight: 700;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 14 * Unit.u;
+            for answer[index] in root.answers: Answer {
+                text: answer;
+                focused: index == root.answer-focused;
+                clicked => { root.pick(index); }
+                back => { root.back(); }
+            }
+        }
+    }
+
+    if root.naming: Sheet {
+        box-width: 760 * Unit.u;
+        back => { root.back(); }
+
+        Label {
+            text: root.name-heading;
+            font-size: 24 * Unit.u;
+            font-weight: 700;
+        }
+        Rectangle {
+            height: 60 * Unit.u;
+            border-radius: 8 * Unit.u;
+            background: #ffffff1a;
+            clip: true;
+
+            name-input := TextInput {
+                x: 18 * Unit.u;
+                width: parent.width - 36 * Unit.u - extension.width;
+                height: 100%;
+                text <=> root.name-text;
+                read-only: root.gamepad;
+                single-line: true;
+                color: #f2f2f2;
+                font-size: 22 * Unit.u;
+                vertical-alignment: center;
+                edited => { root.name-edited(self.text); }
+                accepted => { root.name-accepted(self.text); }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.back();
+                        return accept;
+                    }
+                    reject
+                }
+                changed has-focus => { root.name-has-focus = self.has-focus; }
+                init => {
+                    self.focus();
+                    // Not a change, as it is seen from here on.
+                    root.name-has-focus = true;
+                    self.set-selection-offsets(1000000, 1000000);
+                }
+            }
+            // What the keys on the screen wrote moves the cursor along.
+            property <string> written: root.name-text;
+            changed written => {
+                if (root.gamepad) {
+                    name-input.set-selection-offsets(1000000, 1000000);
+                }
+            }
+            extension := Label {
+                x: parent.width - self.width - 18 * Unit.u;
+                width: self.preferred-width;
+                height: 100%;
+                text: root.name-extension;
+                color: #b0b0b0;
+                font-size: 22 * Unit.u;
+            }
+        }
+        if root.name-problem != "": Label {
+            text: root.name-problem;
+            color: #ff8a8a;
+        }
+        if root.gamepad: Rectangle {
+            height: 5 * 56 * Unit.u;
+
+            for row[index] in root.keys: Rectangle {
+                y: index * 56 * Unit.u;
+                height: 56 * Unit.u;
+
+                for cap in row: Rectangle {
+                    x: cap.start * parent.width / 10 + 3 * Unit.u;
+                    y: 3 * Unit.u;
+                    width: cap.span * parent.width / 10 - 6 * Unit.u;
+                    height: parent.height - 6 * Unit.u;
+                    border-radius: 6 * Unit.u;
+                    background: cap.focused ? #f2f2f2 : #ffffff1a;
+
+                    Label {
+                        text: cap.label;
+                        color: cap.focused ? #161616 : #f2f2f2;
+                        font-size: (cap.span > 1 ? 16 : 20) * Unit.u;
+                        font-weight: 700;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,63 @@
+# In the style of the PlayStation 4's home screen. All artwork is original; not
+# affiliated with or endorsed by Sony.
+name = "PS4 style"
+version = "1.0"
+contract_version = 7
+content = ["games"]
+
+[fields]
+background = "#0a3a8c"
+surface = "#0b2f73"
+surface-focused = "#1c6fd6"
+text = "#ffffff"
+text-dim = "#bcd3f5"
+border = "#3f6fb8"
+border-focused = "#e8f4ff"
+radius = 2
+motion = 200
+placeholder-saturation = 0.55
+placeholder-value = 0.5
+backdrop-blur = true
+list-detail-placement = "right"
+list-detail-size = 380
+row-detail-placement = "bottom"
+row-detail-size = 190
+font-heading = 22
+
+[fields.accent]
+type = "color"
+value = "#9fd0ff"
+configurable = true
+label = "Accent color"
+options = [
+    "#ffb454", "#ffd84a", "#8fe06a", "#3fd0c0", "#5cc8ff",
+    "#9db8ff", "#d0a8ff", "#ff9ccb",
+]
+
+[fields.gap]
+type = "number"
+value = 10
+configurable = true
+label = "Space between cards"
+min = 4
+max = 32
+step = 2
+
+[fields.pane-opacity]
+type = "number"
+value = 0.55
+configurable = true
+label = "Solidity of panes"
+min = 0.3
+max = 1
+step = 0.05
+
+[fields.collections-view]
+type = "choice"
+value = "shelf"
+configurable = true
+
+[fields.items-view]
+type = "choice"
+value = "shelf"
+configurable = true

@@ -1,0 +1,18 @@
+// A picture of the screen, on all of the window.
+
+import { Frame } from "frame.slint";
+import { MouseArea } from "mouse.slint";
+
+export component CaptureView inherits Rectangle {
+    background: black;
+
+    // Nothing below it can be clicked.
+    MouseArea { }
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: Frame.picture;
+        image-fit: contain;
+    }
+}

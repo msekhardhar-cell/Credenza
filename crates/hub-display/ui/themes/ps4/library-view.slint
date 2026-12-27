@@ -1,0 +1,51 @@
+// Rows of tiles for shelves and carousels; lists and grids as usual.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { LibraryView as BuiltInView } from "@credenza/surfaces/library-view.slint";
+import { Lines } from "@credenza/surfaces/lines.slint";
+import { ShelfRow } from "@theme/shelf-row.slint";
+
+export component LibraryView inherits Rectangle {
+    in property <string> view-type;
+    in property <[[CardData]]> rows;
+    in property <int> columns: 1;
+    in property <int> list-revision;
+    in property <[CardData]> cards;
+    in property <int> count;
+    in property <bool> square-covers;
+    in property <int> focused-index;
+    in property <bool> active;
+
+    if root.view-type == "shelf" || root.view-type == "carousel": ShelfRow {
+        y: 0px;
+        width: 100%;
+        height: min(parent.height, 340px);
+        cards: root.cards;
+        count: root.count;
+        focused-index: root.focused-index;
+        square-covers: root.square-covers;
+        focused: true;
+        active: root.active;
+    }
+    if root.view-type == "list": Lines {
+        width: 100%;
+        height: 100%;
+        cards: root.cards;
+        count: root.count;
+        focused-index: root.focused-index;
+        active: root.active;
+    }
+    if root.view-type == "grid": BuiltInView {
+        width: 100%;
+        height: 100%;
+        view-type: root.view-type;
+        rows: root.rows;
+        columns: root.columns;
+        list-revision: root.list-revision;
+        cards: root.cards;
+        count: root.count;
+        square-covers: root.square-covers;
+        focused-index: root.focused-index;
+        active: root.active;
+    }
+}

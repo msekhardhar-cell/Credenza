@@ -1,0 +1,126 @@
+// The pages that are Hub's own: Home, the captures, the settings and the search. They look the
+// same with every theme (ADR-0045).
+
+import { Theme } from "@credenza/contract.slint";
+import { Frame, ShelfData } from "@shared/frame.slint";
+import { Palette } from "@shared/palette.slint";
+import { SettingsList } from "@shared/settings-list.slint";
+import { SettingsPane } from "@shared/settings-pane.slint";
+import { Keys, TextBox } from "@shared/typing.slint";
+import { Page } from "@credenza/page.slint";
+import { Grid } from "@theme/library-view.slint";
+import { ShelfRow } from "@theme/shelf-row.slint";
+
+component Shelves inherits Rectangle {
+    in property <[ShelfData]> shelves;
+    // The focused card of each shelf, and the shelf that has focus.
+    in property <[int]> positions;
+    in property <int> focused-shelf;
+    in property <bool> active;
+
+    property <length> shelf-height: 262px;
+    property <int> fitting: max(1, floor(self.height / root.shelf-height));
+
+    // The shelf at the top: the focused one, unless the last ones all fit.
+    property <float> position: max(0, min(root.focused-shelf, root.shelves.length - root.fitting));
+    animate position { duration: Theme.motion; easing: ease-out; }
+
+    clip: true;
+
+    for shelf[index] in root.shelves: Rectangle {
+        y: (index - root.position) * root.shelf-height;
+        height: root.shelf-height;
+
+        // Only those in view exist, so that others do not ask for covers.
+        if self.y < root.height && self.y > -self.height: ShelfRow {
+            width: 100%;
+            height: 100%;
+            title: shelf.title;
+            cards: shelf.cards;
+            count: shelf.count;
+            square-covers: shelf.square-covers;
+            focused-index: root.positions[index];
+            focused: index == root.focused-shelf;
+            active: root.active;
+        }
+    }
+}
+
+// The settings: the sections at the left, and a
+// page of the current one beside them.
+component Settings inherits Rectangle {
+    in property <bool> active;
+
+    property <length> sections-width: clamp(root.width * 0.3, 260px, 480px);
+
+    SettingsList {
+        x: 0px;
+        y: 0px;
+        // The entries leave some room at the right.
+        width: root.sections-width + 14px;
+        height: 100%;
+        what: "section";
+        rows: Frame.settings-sections;
+        focused-index: Frame.settings-section;
+        active: root.active && Frame.in-settings-sections;
+    }
+
+    SettingsPane {
+        x: root.sections-width + 32px;
+        width: root.width - self.x;
+        height: 100%;
+        active: root.active;
+    }
+}
+
+export component ShellPage inherits Page {
+    property <bool> searching: Frame.searching;
+
+    // The shelves of the home tab have titles of their own, and the settings have
+    // their sections.
+    titled: Frame.shelves.length == 0 && !Frame.in-settings;
+    cards: Frame.shelves.length == 0 && !Frame.in-settings && !Frame.wide-covers;
+    alone: Frame.in-settings || root.searching || Frame.wide-covers;
+    above: root.searching ? 64px : 0px;
+    // The results of a search are beside the keys.
+    beside: root.searching && Frame.gamepad ? 564px : 0px;
+    side: Palette.side;
+    foot: Palette.foot;
+    key: Frame.in-settings ? "settings" : root.searching ? "typing" : Frame.heading;
+
+    // Esc and the like go on to the scope around it.
+    if root.searching: TextBox {
+        x: 0px;
+        y: -Theme.gap - self.height;
+        width: 100%;
+    }
+    if root.searching && Frame.gamepad: Keys {
+        x: 0px;
+        y: 0px;
+        width: min(540px, parent.width);
+        height: min(330px, parent.height);
+    }
+    if Frame.in-settings: Settings {
+        width: 100%;
+        height: 100%;
+        active: Frame.zone == "grid";
+    }
+    if Frame.wide-covers: Grid {
+        width: 100%;
+        height: 100%;
+        rows: Frame.rows;
+        columns: Frame.columns;
+        list-revision: Frame.list-revision;
+        cover-shape: 9 / 16;
+        focused-index: Frame.focused-index;
+        active: Frame.zone == "grid";
+    }
+    if Frame.shelves.length > 0: Shelves {
+        width: 100%;
+        height: 100%;
+        shelves: Frame.shelves;
+        positions: Frame.shelf-positions;
+        focused-shelf: Frame.focused-shelf;
+        active: Frame.zone == "grid";
+    }
+}

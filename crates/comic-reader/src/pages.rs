@@ -1,0 +1,527 @@
+//! Pages as pictures of the size they are shown at, made on threads of their own.
+//!
+//! Decoding a large page takes a tenth of a second, so the ones that come next are made
+//! before they are asked for. What is wanted changes with every page turned; whatever is not
+//! wanted any more is not begun.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+
+use anyhow::{Context, Result};
+use fast_image_resize::images::{Image, ImageRef};
+use fast_image_resize::{PixelType, ResizeOptions, Resizer};
+use image::RgbImage;
+use slint::{Rgba8Pixel, SharedPixelBuffer};
+
+use crate::Band;
+use crate::book::{Archive, Book};
+use crate::crop::{self, Region};
+use crate::reader::{Placed, Reader};
+use crate::spreads::Leaf;
+
+/// The most pages to make at once.
+const MAX_WORKERS: usize = 4;
+/// How much to keep of pictures that are not wanted now.
+const MAX_IDLE_BYTES: usize = 192 * 1024 * 1024;
+/// How much to keep of decoded pages, for when one is wanted again in another size.
+const MAX_DECODED_BYTES: usize = 160 * 1024 * 1024;
+/// Pictures with more pixels than this are not made larger than their page is. The graphics
+/// card does the rest, and at that size it shows little.
+const MAX_ENLARGED: u64 = 12_000_000;
+/// The longest side graphics cards take.
+const MAX_SIDE: u32 = 16_384;
+
+/// How many pixels a band of a picture has. The graphics card gets a band when it comes into
+/// view, which for a whole page can take longer than a frame.
+const BAND: u32 = 1 << 20;
+/// How many rows a band has in common with the next, so that no line shows between them.
+const OVERLAP: u32 = 2;
+
+/// Something to make.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Job {
+    /// Finding the borders of a page.
+    Crop(usize),
+    /// The picture of a part of a page.
+    Picture(Leaf, Region, (u32, u32)),
+}
+
+impl Job {
+    fn page(self) -> usize {
+        match self {
+            Job::Crop(page) | Job::Picture(Leaf { page, .. }, ..) => page,
+        }
+    }
+}
+
+enum Made {
+    Crop(Region),
+    Picture(Vec<Pixels>),
+}
+
+/// A band of a picture, and the row it begins at.
+type Pixels = (u32, SharedPixelBuffer<Rgba8Pixel>);
+
+/// The pages of one comic. The threads end when this is dropped.
+pub struct Pages {
+    shared: Arc<Shared>,
+    results: Receiver<(Job, Result<Made>)>,
+    pictures: HashMap<Leaf, Picture>,
+    broken: HashSet<usize>,
+    /// Stands in for time, to order uses.
+    clock: u64,
+    /// How many pictures there were.
+    made: u64,
+}
+
+struct Picture {
+    /// Tells it from every other one.
+    number: u64,
+    region: Region,
+    size: (u32, u32),
+    bands: Vec<Band>,
+    used: u64,
+}
+
+impl Picture {
+    fn bytes(&self) -> usize {
+        self.size.0 as usize * self.size.1 as usize * 4
+    }
+}
+
+struct Shared {
+    book: Arc<Book>,
+    queue: Mutex<Queue>,
+    ready: Condvar,
+    decoded: Mutex<Decoded>,
+}
+
+#[derive(Default)]
+struct Queue {
+    /// What there is to make, the first last.
+    jobs: Vec<Job>,
+    /// What is being made.
+    running: HashSet<Job>,
+    closed: bool,
+}
+
+/// The pages decoded last, the latest last.
+#[derive(Default)]
+struct Decoded(Vec<(usize, Arc<RgbImage>)>);
+
+impl Pages {
+    /// Gets ready to make pages of `book`. `arrived` is called, on another thread, whenever
+    /// there is something to [`collect`](Self::collect).
+    pub fn start(book: Arc<Book>, arrived: impl Fn() + Send + Clone + 'static) -> Result<Self> {
+        let shared = Arc::new(Shared {
+            book,
+            queue: Mutex::default(),
+            ready: Condvar::new(),
+            decoded: Mutex::default(),
+        });
+        let (sender, results) = channel();
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        for number in 0..(cores / 2).clamp(1, MAX_WORKERS) {
+            let (shared, sender) = (shared.clone(), sender.clone());
+            let arrived = arrived.clone();
+            std::thread::Builder::new()
+                .name(format!("page-{number}"))
+                .spawn(move || work(&shared, &sender, &arrived))
+                .context("starting a thread for pages")?;
+        }
+        Ok(Self {
+            shared,
+            results,
+            pictures: HashMap::new(),
+            broken: HashSet::new(),
+            clock: 0,
+            made: 0,
+        })
+    }
+
+    /// Has everything made that `reader` wants, and nothing else.
+    pub fn want(&mut self, reader: &Reader) {
+        self.clock += 1;
+        let mut jobs = Vec::new();
+        for placed in reader.wanted() {
+            let leaf = placed.leaf;
+            if self.broken.contains(&leaf.page) {
+                continue;
+            }
+            let job = if reader.lacks_crop(leaf.page) {
+                Job::Crop(leaf.page)
+            } else {
+                let region = reader.region(leaf);
+                let size = pixels(&placed, region);
+                if let Some(picture) = self.pictures.get_mut(&leaf) {
+                    picture.used = self.clock;
+                    if (picture.region, picture.size) == (region, size) {
+                        continue;
+                    }
+                }
+                Job::Picture(leaf, region, size)
+            };
+            if !jobs.contains(&job) {
+                jobs.push(job);
+            }
+        }
+        jobs.reverse();
+        let mut queue = lock(&self.shared.queue);
+        jobs.retain(|job| !queue.running.contains(job));
+        queue.jobs = jobs;
+        drop(queue);
+        self.shared.ready.notify_all();
+    }
+
+    /// Takes in what was made since the last time, and tells `reader` about borders. Returns
+    /// whether that was anything.
+    pub fn collect(&mut self, reader: &mut Reader) -> bool {
+        let mut any = false;
+        for (job, made) in self.results.try_iter() {
+            any = true;
+            match (job, made) {
+                (Job::Picture(leaf, region, size), Ok(Made::Picture(pixels))) => {
+                    self.made += 1;
+                    let picture = Picture {
+                        number: self.made,
+                        region,
+                        size,
+                        bands: pixels.into_iter().map(|band| shown(band, size)).collect(),
+                        used: self.clock,
+                    };
+                    self.pictures.insert(leaf, picture);
+                }
+                (Job::Crop(page), Ok(Made::Crop(region))) => reader.set_crop(page, region),
+                (job, Err(error)) => {
+                    tracing::warn!(page = job.page() + 1, "cannot show a page: {error:#}");
+                    self.broken.insert(job.page());
+                }
+                (_, Ok(_)) => {}
+            }
+        }
+        self.forget();
+        any
+    }
+
+    /// The picture for a `leaf`, if there is one of the part `reader` shows. It can be of
+    /// another size, until there is one of the right size. With it comes a number that no
+    /// other has, counted from 1.
+    pub fn picture(&self, reader: &Reader, leaf: Leaf) -> Option<(u64, &[Band])> {
+        let picture = self.pictures.get(&leaf)?;
+        let fits = picture.region == reader.region(leaf) && !reader.lacks_crop(leaf.page);
+        fits.then_some((picture.number, &*picture.bands))
+    }
+
+    pub fn is_broken(&self, page: usize) -> bool {
+        self.broken.contains(&page)
+    }
+
+    /// Whether everything on the screen is there as it should be.
+    pub fn is_ready(&self, reader: &Reader) -> bool {
+        let mut visible = reader.visible().into_iter();
+        visible.all(|placed| {
+            let page = placed.leaf.page;
+            self.is_broken(page) || self.is_sharp(reader, &placed) && !reader.lacks_crop(page)
+        })
+    }
+
+    /// Whether the picture of what is `placed` has the size it is shown at.
+    pub fn is_sharp(&self, reader: &Reader, placed: &Placed) -> bool {
+        let region = reader.region(placed.leaf);
+        let picture = self.pictures.get(&placed.leaf);
+        picture.is_some_and(|picture| {
+            (picture.region, picture.size) == (region, pixels(placed, region))
+        })
+    }
+
+    /// Drops pictures that nobody wanted for longest, if there are too many.
+    fn forget(&mut self) {
+        let now = self.clock;
+        let mut idle: Vec<_> = self.pictures.iter().filter(|(_, p)| p.used < now).collect();
+        idle.sort_by_key(|(_, picture)| std::cmp::Reverse(picture.used));
+        let mut bytes = 0;
+        let too_much = idle.into_iter().filter(|(_, picture)| {
+            bytes += picture.bytes();
+            bytes > MAX_IDLE_BYTES
+        });
+        let too_much: Vec<_> = too_much.map(|(leaf, _)| *leaf).collect();
+        for leaf in too_much {
+            self.pictures.remove(&leaf);
+        }
+    }
+}
+
+impl Drop for Pages {
+    fn drop(&mut self) {
+        lock(&self.shared.queue).closed = true;
+        self.shared.ready.notify_all();
+    }
+}
+
+/// The size to make the picture in that is `placed` and shows this `region`.
+fn pixels(placed: &Placed, region: Region) -> (u32, u32) {
+    let (width, height) = (placed.width as u32, placed.height as u32);
+    let source = u64::from(region.width) * u64::from(region.height);
+    let wanted = u64::from(width) * u64::from(height);
+    let (width, height) = if wanted > source && wanted > MAX_ENLARGED {
+        (region.width, region.height)
+    } else {
+        (width, height)
+    };
+    let shrink = (MAX_SIDE as f32 / width.max(height) as f32).min(1.0);
+    let side = |side: u32| ((side as f32 * shrink) as u32).max(1);
+    (side(width), side(height))
+}
+
+/// Makes one thing after the other until the comic is closed.
+fn work(shared: &Shared, results: &Sender<(Job, Result<Made>)>, arrived: &impl Fn()) {
+    let mut archive = None;
+    let mut resizer = Resizer::new();
+    loop {
+        let mut queue = lock(&shared.queue);
+        let job = loop {
+            if queue.closed {
+                return;
+            }
+            if let Some(job) = queue.jobs.pop() {
+                break job;
+            }
+            let woken = shared.ready.wait(queue);
+            queue = woken.unwrap_or_else(PoisonError::into_inner);
+        };
+        queue.running.insert(job);
+        drop(queue);
+        let made = make(shared, job, &mut archive, &mut resizer);
+        // Sent before it stops running, or it could be asked for again in between.
+        let sent = results.send((job, made));
+        lock(&shared.queue).running.remove(&job);
+        if sent.is_err() {
+            return;
+        }
+        arrived();
+    }
+}
+
+fn make(
+    shared: &Shared,
+    job: Job,
+    archive: &mut Option<Archive>,
+    resizer: &mut Resizer,
+) -> Result<Made> {
+    let page = decoded(shared, job.page(), archive)?;
+    match job {
+        Job::Crop(_) => Ok(Made::Crop(crop::find(&page))),
+        Job::Picture(_, region, size) => {
+            let colors = scale(&page, region, size, resizer)?;
+            Ok(Made::Picture(bands(&colors, size)))
+        }
+    }
+}
+
+/// A decoded page, which may have been needed just before.
+fn decoded(shared: &Shared, page: usize, archive: &mut Option<Archive>) -> Result<Arc<RgbImage>> {
+    let kept = {
+        let decoded = lock(&shared.decoded);
+        let mut decoded = decoded.0.iter();
+        let kept = decoded.find(|(kept, _)| *kept == page);
+        kept.map(|(_, image)| image.clone())
+    };
+    // Not held while decoding, or the others would wait.
+    if let Some(image) = kept {
+        return Ok(image);
+    }
+    let archive = match archive {
+        Some(archive) => archive,
+        None => archive.insert(Archive::open(&shared.book.path)?),
+    };
+    let image = Arc::new(shared.book.page(archive, page)?);
+    let mut decoded = lock(&shared.decoded);
+    let kept = &mut decoded.0;
+    kept.push((page, image.clone()));
+    while kept.len() > 1
+        && kept.iter().map(|(_, image)| image.len()).sum::<usize>() > MAX_DECODED_BYTES
+    {
+        kept.remove(0);
+    }
+    Ok(image)
+}
+
+/// The `region` of a page in this `size`.
+pub fn scale(
+    page: &RgbImage,
+    region: Region,
+    (width, height): (u32, u32),
+    resizer: &mut Resizer,
+) -> Result<Vec<u8>> {
+    let source = ImageRef::new(page.width(), page.height(), page.as_raw(), PixelType::U8x3)?;
+    // The size the page has may not be the one it said it has.
+    let x = region.x.min(page.width() - 1);
+    let y = region.y.min(page.height() - 1);
+    let options = ResizeOptions::new().crop(
+        x.into(),
+        y.into(),
+        region.width.min(page.width() - x).into(),
+        region.height.min(page.height() - y).into(),
+    );
+    let mut target = Image::new(width, height, PixelType::U8x3);
+    resizer.resize(&source, &mut target, &options)?;
+    Ok(target.into_vec())
+}
+
+/// Red, green and blue as a picture, band by band. It has an alpha channel, though nothing shows
+/// through, as graphics cards take that sooner.
+fn bands(colors: &[u8], (width, height): (u32, u32)) -> Vec<Pixels> {
+    let rows = (BAND / width).max(OVERLAP);
+    let colors: &[[u8; 3]] = colors.as_chunks().0;
+    let band = |from: u32| {
+        let to = (from + rows + OVERLAP).min(height);
+        let mut pixels = SharedPixelBuffer::new(width, to - from);
+        let colors = colors[(from * width) as usize..].iter();
+        for (pixel, [r, g, b]) in pixels.make_mut_slice().iter_mut().zip(colors) {
+            *pixel = Rgba8Pixel::new(*r, *g, *b, 255);
+        }
+        (from, pixels)
+    };
+    (0..height).step_by(rows as usize).map(band).collect()
+}
+
+/// The band for the window, of a picture of this `size`.
+fn shown((from, pixels): Pixels, (_, height): (u32, u32)) -> Band {
+    Band {
+        from: from as f32 / height as f32,
+        height: pixels.height() as f32 / height as f32,
+        image: slint::Image::from_rgba8_premultiplied(pixels),
+    }
+}
+
+/// Nothing here leaves anything half done, so a thread that panicked does no harm.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use image::ImageFormat::Png;
+
+    use super::*;
+    use crate::press::Press;
+    use crate::settings::Settings;
+    use crate::testing::TempDir;
+
+    /// Collects until everything on the screen is there.
+    fn wait(pages: &mut Pages, reader: &mut Reader, arrivals: &Receiver<()>) {
+        pages.want(reader);
+        while !pages.is_ready(reader) {
+            let arrived = arrivals.recv_timeout(Duration::from_secs(10));
+            arrived.expect("a page did not arrive");
+            pages.collect(reader);
+            pages.want(reader);
+        }
+    }
+
+    #[test]
+    fn pages_arrive_in_the_size_they_are_shown_at() {
+        let dir = TempDir::new("pages");
+        let page = |color| crate::testing::picture(200, 300, color, Png);
+        let path = dir.comic(
+            "a.cbz",
+            &[
+                ("1.png", page([255, 0, 0])),
+                ("2.png", page([0, 255, 0])),
+                ("3.png", vec![1, 2, 3]),
+            ],
+        );
+        let book = Arc::new(Book::open(&path).unwrap());
+        let (sender, arrivals) = channel();
+        let mut pages = Pages::start(book.clone(), move || {
+            let _ = sender.send(());
+        })
+        .unwrap();
+        let settings = Settings {
+            crop: true,
+            ..Settings::default()
+        };
+        let mut reader = Reader::new(book.sizes.clone(), 0, settings, (400.0, 150.0), false);
+        wait(&mut pages, &mut reader, &arrivals);
+        let leaf = reader.visible()[0].leaf;
+        let (_, bands) = pages.picture(&reader, leaf).unwrap();
+        let [Band { image, .. }] = bands else {
+            panic!("a small page has one band");
+        };
+        assert_eq!((image.size().width, image.size().height), (100, 150));
+        let pixels = image.to_rgba8().unwrap();
+        assert_eq!(pixels.as_slice()[99], Rgba8Pixel::new(255, 0, 0, 255));
+
+        reader.press(Press::TurnRight);
+        wait(&mut pages, &mut reader, &arrivals);
+        assert!(!pages.is_broken(1) && pages.is_broken(2));
+        // Another size is made, and the old one shown until then.
+        reader.set_screen((800.0, 300.0));
+        let leaf = reader.visible()[0].leaf;
+        let size = |pages: &Pages, reader: &Reader| {
+            let picture = pages.picture(reader, leaf);
+            picture.map(|(_, bands)| bands[0].image.size().height)
+        };
+        assert_eq!(size(&pages, &reader), Some(150));
+        wait(&mut pages, &mut reader, &arrivals);
+        assert_eq!(size(&pages, &reader), Some(300));
+    }
+
+    #[test]
+    fn huge_pictures_are_left_to_the_graphics_card() {
+        let placed = |width, height| Placed {
+            leaf: Leaf {
+                page: 0,
+                half: None,
+            },
+            x: 0.0,
+            y: 0.0,
+            width,
+            height,
+        };
+        let region = |width, height| Region {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        };
+        let small = region(400, 600);
+        assert_eq!(pixels(&placed(800.0, 1200.0), small), (800, 1200));
+        assert_eq!(pixels(&placed(4000.0, 6000.0), small), (400, 600));
+        let long = region(800, 40_000);
+        assert_eq!(pixels(&placed(1000.0, 50_000.0), long), (327, 16_384));
+    }
+
+    #[test]
+    fn a_picture_shows_its_part_of_the_page() {
+        let mut page = RgbImage::new(100, 50);
+        for (x, _, pixel) in page.enumerate_pixels_mut() {
+            pixel.0 = if x < 50 { [255, 0, 0] } else { [0, 0, 255] };
+        }
+        let right = Region {
+            x: 50,
+            y: 0,
+            width: 50,
+            height: 50,
+        };
+        let part = scale(&page, right, (20, 20), &mut Resizer::new()).unwrap();
+        // At the edge, scaling takes in a little of what is beside it.
+        assert!(part.as_chunks::<3>().0.iter().all(|[_, _, b]| *b >= 240));
+    }
+
+    #[test]
+    fn large_pictures_are_cut_into_bands() {
+        let (width, height) = (2048, 1100);
+        let row = |row: u32| [row as u8, (row >> 8) as u8, 0].repeat(width as usize);
+        let colors: Vec<u8> = (0..height).flat_map(row).collect();
+        let bands = bands(&colors, (width, height));
+        let rows = bands.iter().map(|(from, band)| (*from, band.height()));
+        // Each has the first rows of the next as well.
+        assert_eq!(rows.collect::<Vec<_>>(), [(0, 514), (512, 514), (1024, 76)]);
+        let first = bands[1].1.as_slice()[0];
+        assert_eq!((first.r, first.g, first.a), (0, 2, 255));
+    }
+}

@@ -1,0 +1,58 @@
+// The poster and what is known, beside the posters or above a row of them.
+
+import { DetailData, Texts, Theme } from "@credenza/contract.slint";
+import { Story } from "@credenza/surfaces/story.slint";
+
+component Poster inherits Rectangle {
+    in property <image> source;
+    background: Theme.surface;
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.source;
+        image-fit: contain;
+    }
+}
+
+export component DetailPane inherits Rectangle {
+    in property <DetailData> detail;
+    in property <bool> has-detail;
+    in property <bool> has-cover;
+    in property <image> cover;
+
+    property <bool> wide: self.width > 480px;
+    property <string> button: (root.detail.location == "" ? "" : "▶  ") + root.detail.action;
+
+    if root.wide: HorizontalLayout {
+        spacing: 28px;
+        padding-bottom: 6px;
+        if root.has-cover: Poster {
+            width: root.height * 0.68;
+            source: root.cover;
+        }
+        Story {
+            horizontal-stretch: 1;
+            detail: root.detail;
+            has-detail: root.has-detail;
+            title-size: 34px;
+            title-weight: 700;
+            button: root.button;
+        }
+    }
+    if !root.wide: VerticalLayout {
+        spacing: 16px;
+        if root.has-cover: Poster {
+            height: min(root.width * 1.2, root.height * 0.48);
+            source: root.cover;
+        }
+        Story {
+            vertical-stretch: 1;
+            detail: root.detail;
+            has-detail: root.has-detail;
+            title-size: 25px;
+            title-weight: 700;
+            title-wraps: true;
+            button: root.button;
+        }
+    }
+}

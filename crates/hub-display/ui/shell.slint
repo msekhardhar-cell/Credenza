@@ -1,0 +1,258 @@
+// shell.slint — the frontend's window, around the parts that themes supply.
+//
+// Loaded at runtime by hub-display through slint-interpreter
+// (invariant #4: UI is data, not code) and compiled together with the active
+// themes, one per content type (ADR-0019, ADR-0022). `@games/credenza/` is this directory
+// and `@games/theme/` the games theme, with the files in `surfaces/` standing in for
+// those it does not have; likewise for the other types. Each has its own copy of the
+// files, and with them its own `Theme`. What is in `@shared/` exists once.
+//
+// `@shell/` is one more copy, always with the files in `surfaces/`. The shell is made of that:
+// the pages that are Hub's own, and what is around and over the others. No theme changes it
+// (ADR-0045).
+//
+// The adapter projects hub-core's View onto the `Frame` global every frame, and the
+// FocusScope reports the keys pressed through `key`.
+
+import { CaptureView } from "@shared/capture.slint";
+import { Contract, Scene } from "@shared/shared.slint";
+import { Dialog } from "@shared/dialog.slint";
+import { Frame } from "@shared/frame.slint";
+import { Jump } from "@shared/jump.slint";
+import { LaunchScreen } from "@shared/launch.slint";
+import { MenuSheet } from "@shared/menu-sheet.slint";
+import { Mouse, MouseArea } from "@shared/mouse.slint";
+import { Shade, Shading } from "@shared/shading.slint";
+import { Texts } from "@shared/texts.slint";
+import { Palette } from "@shared/palette.slint";
+import { Glass } from "@shared/shell-glass.slint";
+import { TopBar } from "@shared/top-bar.slint";
+import { ShellPage } from "@shell/credenza/shell-page.slint";
+import { Theme as ShellTheme } from "@shell/credenza/tokens.slint";
+import { Page as GamesPage } from "@games/credenza/page.slint";
+import { Theme as GamesTheme } from "@games/credenza/tokens.slint";
+import { Fields as GamesFields } from "@games/theme/fields.slint";
+import { Page as VideoPage } from "@video/credenza/page.slint";
+import { Theme as VideoTheme } from "@video/credenza/tokens.slint";
+import { Fields as VideoFields } from "@video/theme/fields.slint";
+import { Page as MusicPage } from "@music/credenza/page.slint";
+import { Theme as MusicTheme } from "@music/credenza/tokens.slint";
+import { Fields as MusicFields } from "@music/theme/fields.slint";
+import { Page as ComicsPage } from "@comics/credenza/page.slint";
+import { Theme as ComicsTheme } from "@comics/credenza/tokens.slint";
+import { Fields as ComicsFields } from "@comics/theme/fields.slint";
+
+// Read and set by the adapter.
+export { Contract, Scene, Frame, Mouse, Palette, Shading, Texts, ShellTheme, GamesTheme, VideoTheme, MusicTheme, ComicsTheme, GamesFields, VideoFields, MusicFields, ComicsFields }
+
+export component HubWindow inherits Window {
+    // A key was pressed, or repeats as it is held. What it does is up to hub-input.
+    callback key(string, bool);
+    // The window has another size, or the interface another scale.
+    callback resized();
+
+    title: "Credenza";
+    icon: @image-url("icon.svg");
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    background: Frame.theme == "games" ? GamesTheme.background : Frame.theme == "video" ? VideoTheme.background : Frame.theme == "music" ? MusicTheme.background : Frame.theme == "comics" ? ComicsTheme.background : ShellTheme.background;
+    default-font-family: Frame.theme == "games" ? GamesTheme.font-family : Frame.theme == "video" ? VideoTheme.font-family : Frame.theme == "music" ? MusicTheme.font-family : Frame.theme == "comics" ? ComicsTheme.font-family : ShellTheme.font-family;
+    forward-focus: scope;
+
+    // The backdrop for the shaders. It moves as that of the built-in theme does.
+    property <duration> fade: Frame.theme == "games" ? GamesTheme.fade : Frame.theme == "video" ? VideoTheme.fade : Frame.theme == "music" ? MusicTheme.fade : Frame.theme == "comics" ? ComicsTheme.fade : ShellTheme.fade;
+    property <duration> motion: Frame.theme == "games" ? GamesTheme.motion : Frame.theme == "video" ? VideoTheme.motion : Frame.theme == "music" ? MusicTheme.motion : Frame.theme == "comics" ? ComicsTheme.motion : ShellTheme.motion;
+    property <float> blend: Frame.backdrop-second ? 1 : 0;
+    animate blend { duration: root.fade; easing: ease-in-out; }
+    property <float> zoom-first: Frame.backdrop-second ? 1.05 : 1;
+    animate zoom-first { duration: root.fade * 2; easing: ease-out-quart; }
+    property <float> zoom-second: Frame.backdrop-second ? 1 : 1.05;
+    animate zoom-second { duration: root.fade * 2; easing: ease-out-quart; }
+    property <float> presence: Frame.has-backdrop ? 1 : 0;
+    animate presence { duration: root.fade; }
+    property <float> covered: Frame.covered ? 1 : 0;
+    animate covered { duration: root.motion; }
+    out property <Shade> shade: {
+        theme: Frame.theme,
+        background: root.background,
+        surface: Frame.theme == "games" ? GamesTheme.surface : Frame.theme == "video" ? VideoTheme.surface : Frame.theme == "music" ? MusicTheme.surface : Frame.theme == "comics" ? ComicsTheme.surface : ShellTheme.surface,
+        scrim: Frame.theme == "games" ? GamesTheme.scrim : Frame.theme == "video" ? VideoTheme.scrim : Frame.theme == "music" ? MusicTheme.scrim : Frame.theme == "comics" ? ComicsTheme.scrim : ShellTheme.scrim,
+        first: Frame.backdrop-a,
+        second: Frame.backdrop-b,
+        frost-first: Scene.first,
+        frost-second: Scene.second,
+        blend: root.blend,
+        zoom-first: root.zoom-first,
+        zoom-second: root.zoom-second,
+        presence: root.presence,
+        covered: root.covered,
+        veil: Shading.veil,
+        top: scope.top + 4px,
+        bar: { x: 0px, y: 0px, width: root.width, height: Glass.bar-height },
+        sheet: Frame.zone == "panel" || Frame.in-menu ? Glass.sheet : { x: 0px, y: 0px, width: 0px, height: 0px },
+    };
+    property <bool> shaded: Frame.theme == "games" ? Shading.games : Frame.theme == "video" ? Shading.video : Frame.theme == "music" ? Shading.music : Frame.theme == "comics" ? Shading.comics : Shading.shell;
+    changed shaded => { Shading.on = self.shaded; }
+
+    changed width => {
+        Scene.width = self.width;
+        root.resized();
+    }
+    changed height => {
+        Scene.height = self.height;
+        root.resized();
+    }
+    // Of the page showing, for the glass over it.
+    property <color> accent: Frame.theme == "games" ? GamesTheme.accent : Frame.theme == "video" ? VideoTheme.accent : Frame.theme == "music" ? MusicTheme.accent : Frame.theme == "comics" ? ComicsTheme.accent : Palette.text;
+    changed background => { Glass.page = self.background; }
+    changed accent => { Glass.accent = self.accent; }
+    // The cards and the backdrop of Hub's own pages are those of the built-in theme, in the
+    // colors of the shell.
+    function dress() {
+        ShellTheme.background = Palette.page;
+        ShellTheme.surface = Palette.raised;
+        ShellTheme.surface-focused = Palette.accent-deep;
+        ShellTheme.text = Palette.text;
+        ShellTheme.text-dim = Palette.dim;
+        ShellTheme.accent = Palette.accent;
+        ShellTheme.border = Palette.high;
+        ShellTheme.border-focused = Palette.text;
+        ShellTheme.radius = 0px;
+        ShellTheme.caption-height = 54px;
+        ShellTheme.font-heading = Palette.font-heading;
+        ShellTheme.font-title = Palette.font-row;
+        ShellTheme.font-body = Palette.font-value;
+        ShellTheme.font-badge = Palette.font-small;
+    }
+    property <color> chosen: Palette.accent;
+    changed chosen => { root.dress(); }
+    init => {
+        root.dress();
+        Glass.page = self.background;
+        Glass.accent = self.accent;
+        Scene.width = self.width;
+        Scene.height = self.height;
+        Shading.on = self.shaded;
+    }
+
+    property <bool> typing: Frame.typing;
+    changed typing => {
+        if (!root.typing) {
+            scope.focus();
+        }
+    }
+
+    scope := FocusScope {
+        // From the text to the results below it.
+        capture-key-pressed(event) => {
+            // Also what would be typed into a text.
+            if (Frame.gamepad) {
+                root.key(event.text, event.repeat);
+                return accept;
+            }
+            if (Frame.zone == "typing" && event.text == Key.DownArrow) {
+                Frame.typing-submit(Frame.typed-text);
+                return accept;
+            }
+            reject
+        }
+        key-pressed(event) => {
+            root.key(event.text, event.repeat);
+            accept
+        }
+
+        property <length> top: bar.y + bar.height + 18px;
+
+        // Wherever there is nothing to click.
+        MouseArea { }
+
+        if Frame.theme == "shell": ShellPage {
+            width: 100%;
+            height: 100%;
+            top: scope.top;
+        }
+        if Frame.theme == "games": GamesPage {
+            width: 100%;
+            height: 100%;
+            top: scope.top;
+        }
+        if Frame.theme == "video": VideoPage {
+            width: 100%;
+            height: 100%;
+            top: scope.top;
+        }
+        if Frame.theme == "music": MusicPage {
+            width: 100%;
+            height: 100%;
+            top: scope.top;
+        }
+        if Frame.theme == "comics": ComicsPage {
+            width: 100%;
+            height: 100%;
+            top: scope.top;
+        }
+
+        if Frame.viewing: CaptureView {
+            width: 100%;
+            height: 100%;
+        }
+        if Frame.in-menu: MenuSheet {
+            x: parent.width - self.width;
+            y: Glass.bar-height;
+            height: parent.height - self.y;
+            top: scope.top - self.y;
+        }
+
+        bar := TopBar {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: self.preferred-height;
+            visible: !Frame.viewing;
+            tabs: Frame.tabs;
+            active-tab: Frame.active-tab;
+            active: Frame.zone == "tabs";
+            search-focused: Frame.zone == "search";
+            searching: Frame.searching;
+            time: Frame.status-time;
+            date: Frame.status-date;
+            recording: Frame.recording;
+            has-music: Frame.has-music;
+            music-title: Frame.music-title;
+            music-artist: Frame.music-artist;
+            music-plays: Frame.music-plays;
+            has-music-cover: Frame.has-music-cover;
+            music-cover: Frame.music-cover;
+            music-length: Frame.music-length;
+            music-position <=> Frame.music-position;
+            music-focused: Frame.zone == "music" ? Frame.music-focused : -1;
+            notice: Frame.notice;
+        }
+
+        // Draws nothing. Slint draws a frame when something in it changes, which the
+        // shaders' part is not, so this stands for it.
+        if Shading.on: Rectangle {
+            property <Shade> shade: root.shade;
+            x: self.shade.blend * 1px + self.shade.zoom-first * 1px + self.shade.first.width * 1px;
+            width: 0px;
+            height: 0px;
+        }
+
+        Jump { }
+
+        if Frame.is-playing: LaunchScreen {
+            width: 100%;
+            height: 100%;
+        }
+        if Frame.zone == "dialog" && !Frame.is-playing: Dialog {
+            width: 100%;
+            height: 100%;
+        }
+
+        // The mouse does nothing beside a gamepad.
+        if Frame.gamepad: TouchArea {
+            mouse-cursor: none;
+            scroll-event => { accept }
+        }
+    }
+}

@@ -1,0 +1,55 @@
+// A question over the whole window. Part of the shell, so that no theme can hide it.
+
+import { Frame } from "frame.slint";
+import { MouseArea, Pick } from "mouse.slint";
+import { Palette } from "palette.slint";
+import { Glass, GlassChoice, ShellGlass } from "shell-glass.slint";
+import { ShellText } from "shell-text.slint";
+
+export component Dialog inherits Rectangle {
+    background: #000000b0;
+
+    // Nothing below it can be clicked.
+    MouseArea { }
+
+    ShellGlass {
+        width: 600px;
+        height: box.preferred-height;
+        // There can be covers right behind it.
+        density: 0.88;
+
+        box := VerticalLayout {
+            padding: 30px;
+            spacing: 26px;
+
+            ShellText {
+                text: Frame.dialog-title;
+                color: Glass.ink;
+                font-size: Palette.font-heading;
+                font-weight: 800;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if Frame.dialog-options.length > 0: HorizontalLayout {
+                spacing: 14px;
+
+                for option[index] in Frame.dialog-options: GlassChoice {
+                    focused: index == Frame.dialog-focused;
+                    height: Palette.row-height;
+                    horizontal-stretch: 1;
+
+                    ShellText {
+                        text: option;
+                        color: parent.ink;
+                        font-size: Palette.font-row;
+                        font-weight: 700;
+                    }
+                    Pick {
+                        what: "answer";
+                        index: index;
+                    }
+                }
+            }
+        }
+    }
+}

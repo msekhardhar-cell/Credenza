@@ -1,0 +1,12 @@
+// Plain rows, the focused one in glossy blue.
+
+import { Theme } from "@credenza/contract.slint";
+import { Rows } from "@credenza/surfaces/rows.slint";
+
+export component CardList inherits Rows {
+    square-covers: true;
+    row-height: 56px;
+    corner: 0px;
+    fill: @linear-gradient(180deg, #5a96e2 0%, #2a62b4 100%);
+    rule: #ffffff14;
+}

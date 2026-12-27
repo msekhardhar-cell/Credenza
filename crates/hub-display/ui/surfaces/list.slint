@@ -1,0 +1,129 @@
+// The built-in CardList: a wheel of titles that turns past the focused one in the
+// middle.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { PickCard } from "@credenza/surfaces/pick.slint";
+
+export component CardList inherits Rectangle {
+    in property <[CardData]> cards;
+    // How many cards there are in all.
+    in property <int> count;
+    in property <int> focused-index;
+    in property <bool> active;
+
+    // Five lines or so, whatever the size of the window.
+    property <length> line-height: max(104px, min(168px, root.height / 5));
+    // Covers come in every shape, so each is fitted into a square.
+    property <length> cover-side: root.line-height - 12px;
+
+    // The index of the line in the middle.
+    property <float> position: root.focused-index;
+    animate position { duration: Theme.motion * 1.3; easing: ease-out-quart; }
+
+    clip: true;
+
+    // The lines pass over a panel that stays where it is. Not of glass, which is slow to
+    // draw over and over while they move.
+    if root.cards.length > 0: Rectangle {
+        property <float> density: root.active ? 0.5 : 0.65;
+        x: parent.width - self.width;
+        width: min(parent.width, max(560px, root.line-height * 5));
+        height: root.line-height + 8px;
+        border-radius: 14px;
+        background: Theme.surface.with-alpha(density);
+        border-width: 1px;
+        border-color: #ffffff38;
+        animate density { duration: Theme.motion; }
+
+        Rectangle {
+            x: 0px;
+            width: 4px;
+            // Clear of the rounded corners.
+            height: parent.height - 28px;
+            background: root.active ? Theme.surface-focused : transparent;
+            animate background { duration: Theme.motion; }
+        }
+    }
+    // Slint draws an element with children and an opacity, or with rounded clipping,
+    // into a picture of its own, for every frame of a move. So texts and covers
+    // fade one by one, and covers have square corners.
+    for card in root.cards: Rectangle {
+        property <float> offset: card.index - root.position;
+        // From 1 in the middle to 0 one line away from it.
+        property <float> near: max(0, 1 - abs(offset));
+        property <float> strength: max(0.4, 0.8 - abs(offset) * 0.08) + 0.2 * near;
+        property <bool> focused: card.index == root.focused-index;
+        property <length> cover-side: root.cover-side * (0.8 + 0.2 * near);
+        property <float> shape: card.has-cover && card.cover.height > 0 ? card.cover.width / card.cover.height : 0.7;
+        property <length> cover-width: cover-side * min(1, shape);
+        property <length> cover-height: cover-side / max(1, shape);
+
+        x: 0px;
+        // The larger middle line pushes the others away.
+        y: root.height / 2 - self.height / 2 + offset * root.line-height * 0.86 + max(-1, min(1, offset)) * root.line-height * 0.14;
+        width: parent.width;
+        height: root.line-height;
+
+        // Only those in view, and one more on either side to come into it.
+        if !card.blank && abs(card.index - root.focused-index) * root.line-height * 0.86 < root.height / 2 + root.line-height: Rectangle {
+            Rectangle {
+                // Centered in the square, so that covers form a column.
+                x: parent.width - 12px - (root.cover-side + self.width) / 2;
+                width: cover-width;
+                height: cover-height;
+                background: card.has-cover ? transparent : hsv(card.hue, Theme.placeholder-saturation, Theme.placeholder-value).with-alpha(strength);
+
+                if card.has-cover: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: card.cover;
+                    image-fit: fill;
+                    opacity: strength;
+                }
+                if !card.has-cover: Text {
+                    x: 4px;
+                    y: 4px;
+                    width: parent.width - 8px;
+                    height: parent.height - 8px;
+                    text: card.title;
+                    color: white.with-alpha(strength);
+                    font-size: 12px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+                if focused: Rectangle {
+                    border-width: 2px;
+                    border-color: root.active ? Theme.border-focused : Theme.border;
+                }
+            }
+            VerticalLayout {
+                x: 0px;
+                width: parent.width - root.cover-side - 32px;
+                alignment: center;
+                spacing: 2px;
+
+                Text {
+                    text: card.title;
+                    color: Theme.text.with-alpha(strength);
+                    // A long title goes on in more lines, and in smaller letters.
+                    font-size: focused ? (card.title.character-count > 60 ? 19px : card.title.character-count > 26 ? 23px : 28px) : 19px;
+                    font-weight: focused ? 900 : 600;
+                    horizontal-alignment: right;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    // Three lines at most.
+                    height: min(self.preferred-height, self.font-size * 3.8);
+                }
+                Text {
+                    text: card.subtitle;
+                    color: Theme.text.with-alpha(strength);
+                    font-size: Theme.font-badge;
+                    horizontal-alignment: right;
+                    overflow: elide;
+                }
+            }
+        }
+        PickCard { data: card; }
+    }
+}

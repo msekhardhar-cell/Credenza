@@ -1,0 +1,73 @@
+// The boot screen, shown while Hub gets ready; see src/boot.rs. It imports nothing,
+// to open as fast as it can, and is not part of any theme: those are still being
+// compiled.
+
+export component BootWindow inherits Window {
+    // What is being done, and how far along Hub is, from 0 to 1.
+    in property <string> step;
+    in property <float> progress;
+    // As in shell.slint.
+    callback key(string, bool);
+    callback resized();
+    changed width => { root.resized(); }
+    changed height => { root.resized(); }
+
+    title: "Credenza";
+    icon: @image-url("icon.svg");
+    // As large as the main window, which takes the place of this one.
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    background: #0b1020;
+    forward-focus: scope;
+
+    scope := FocusScope {
+        key-pressed(event) => {
+            root.key(event.text, event.repeat);
+            accept
+        }
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 28px;
+
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("icon.svg");
+                width: 132px;
+                height: 132px;
+            }
+        }
+        Text {
+            text: "Credenza";
+            color: #eef2ff;
+            font-size: 34px;
+            font-weight: 800;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 340px;
+                height: 4px;
+                border-radius: 2px;
+                background: #222b47;
+
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * root.progress;
+                    border-radius: 2px;
+                    background: #7da2ff;
+                    animate width { duration: 250ms; easing: ease-out; }
+                }
+            }
+        }
+        Text {
+            text: root.step;
+            color: #a3adc9;
+            font-size: 15px;
+            horizontal-alignment: center;
+        }
+    }
+}

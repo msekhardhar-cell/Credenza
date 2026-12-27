@@ -1,0 +1,99 @@
+// The menu of an item or a collection: a sheet of glass at the right, over the page it was opened
+// on. It has one column, in which a page takes the place of the one it was opened from.
+
+import { Frame } from "frame.slint";
+import { MouseArea } from "mouse.slint";
+import { Palette } from "palette.slint";
+import { SettingsList } from "settings-list.slint";
+import { SettingsPane } from "settings-pane.slint";
+import { Pane } from "shading.slint";
+import { Glass, ShellGlass } from "shell-glass.slint";
+import { ShellText } from "shell-text.slint";
+
+export component MenuSheet inherits ShellGlass {
+    // Room for the keys of the keyboard on the screen.
+    width: 560px;
+    // A picture on all of the window is right behind it, and that can be bright.
+    density: Frame.viewing ? 0.88 : Glass.light ? 0.62 : 0.5;
+    // Where its content begins: a notice below the tabs is over it.
+    in property <length> top;
+
+    // The shaders have to know where it is.
+    property <Pane> pane: { x: self.absolute-position.x, y: self.absolute-position.y, width: self.width, height: self.height };
+    changed pane => { Glass.sheet = self.pane; }
+    init => { Glass.sheet = self.pane; }
+
+    property <bool> active: Frame.zone == "menu";
+    property <bool> covered: Frame.menu-of-card && Frame.has-detail-cover;
+
+    // Nothing below it can be clicked.
+    MouseArea { }
+
+    VerticalLayout {
+        padding-top: root.top + 6px;
+        padding-bottom: Palette.foot;
+        spacing: 18px;
+
+        // What it is about. The text of it is in line with that of the rows.
+        HorizontalLayout {
+            padding-left: 32px;
+            padding-right: 32px;
+            spacing: 20px;
+
+            if root.covered: Rectangle {
+                height: 104px;
+                width: Frame.detail-cover.height > 0 ? min(150px, self.height * Frame.detail-cover.width / Frame.detail-cover.height) : self.height;
+                horizontal-stretch: 0;
+
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: Frame.detail-cover;
+                    image-fit: cover;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                horizontal-stretch: 1;
+
+                ShellText {
+                    max-height: 72px;
+                    text: Frame.menu-title;
+                    color: Glass.ink;
+                    font-size: Palette.font-heading;
+                    font-weight: 800;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+                if Frame.menu-page != "": ShellText {
+                    text: Frame.menu-page;
+                    color: Glass.quiet;
+                    font-size: Palette.font-value;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+
+            if Frame.in-settings-sections: SettingsList {
+                x: 12px;
+                // Its rows leave some room at the right.
+                width: parent.width - 12px;
+                height: 100%;
+                what: "section";
+                rows: Frame.settings-sections;
+                focused-index: Frame.settings-section;
+                active: root.active;
+            }
+            if !Frame.in-settings-sections: SettingsPane {
+                x: Frame.typing || Frame.settings-drawn ? 24px : 12px;
+                width: parent.width - self.x - (Frame.typing || Frame.settings-drawn ? 24px : 0px);
+                height: 100%;
+                active: root.active;
+            }
+        }
+    }
+}

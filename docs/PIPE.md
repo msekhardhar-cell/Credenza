@@ -1,0 +1,87 @@
+# What Hub and its programs say to each other
+
+Hub starts the programs of this workspace with a pipe at their standard input and output. The crate
+`hub-pipe` has both sides of it, and is the place to describe a new message. The `comic-reader`
+and the `file-explorer` (ADR-0075) and the `music-player` (ADR-0076) speak.
+
+| | |
+|---|---|
+| Standard input | What Hub says |
+| Standard output | What the program says |
+| Standard error | The log, for people. With systemd it is in the journal |
+
+Each message is a line of JSON, a notification of [JSON-RPC 2.0](https://www.jsonrpc.org/specification).
+Nobody answers and nobody waits. What a message says is all there is to know about its subject, not only
+what changed. Names in `params` that are not known are ignored, and so are lines that make no sense.
+
+```json
+{"jsonrpc":"2.0","method":"progress","params":{"path":"/comics/Akira 1.cbz","page":34,"pages":124,"finished":false,"time":1766600000}}
+```
+
+## Messages
+
+### Every program
+
+| From | Method | Params | |
+|---|---|---|---|
+| Program | `ready` | `protocol` | The first message. The version is 1 |
+| Hub | `quit` | | To end as if the user had left. After three seconds Hub sends a signal |
+
+### comic-reader
+
+| From | Method | Params | |
+|---|---|---|---|
+| Program | `progress` | `path`, `page`, `pages`, `finished`, `time` | Another page shows. At most every half second |
+
+`path` is absolute, and another one after going on to the next comic. `page` counts from 1, `finished` says
+whether the last page was seen, and `time` is in seconds since the Unix epoch.
+
+### music-player
+
+| From | Method | Params | |
+|---|---|---|---|
+| Hub | `open` | `tracks`, `start`, `replay-gain`, `gapless`, `device` | To play these instead of what there is, and to show the window |
+| Hub | `add` | `tracks`, `next` | To play these as well, right after the current one or else last |
+| Hub | `favorites` | `paths` | To show which files are favorites. All of them, each time |
+| Hub | `play`, `pause`, `toggle`, `previous`, `next` | | |
+| Hub | `show` | | To show the window |
+| Program | `status` | `shown`, `track` | Something is other than before, or the track went on from another place |
+| Program | `marked` | `path`, `on` | The user made a file a favorite in the player, or it is none any more |
+| Program | `heard` | `path` | A file was heard: half of it, or four minutes, without what was skipped |
+| Program | `devices` | `devices` | What it can play on, each with a `name` and the `node` of PipeWire or PulseAudio |
+
+Of a track in `tracks` only `path` is needed:
+
+```json
+{"path":"/music/1.flac","title":"One","artist":"A","album":"B","cover":"/covers/1.jpg","volume":80,"unshuffled":true,"resume":true,"gapless":false,"replay-gain":"track"}
+```
+
+Without a `title`, the tags of the file are read. `volume` is in percent of the other tracks, `unshuffled` leaves
+the track out of a random order, and `resume` has it go on where it was left. `start` counts from 0. `replay-gain`
+is `off`, `track` or `album`.
+
+The `track` of a `status` is not there if nothing plays. It has `title`, `artist`, `plays`, `cover`, `length` and
+`position`, the last two in milliseconds. The position is not said again while the track just goes on.
+
+### file-explorer
+
+It has no messages of its own. Told to end, it stops copying and deletes what is not complete.
+
+## What a program has to do
+
+- **Speak only if asked to**, with `--stdio`. Without it, the program is one like any other.
+- **Open `hub_pipe::Pipe` before anything else can write.** It keeps the pipe for itself and puts the
+  standard error in place of the output, and `/dev/null` in place of the input. So a library that prints
+  something does no harm, and programs that are started do not get the pipe.
+- **Listen once it can do what it is asked for**, with `Pipe::listen`. What Hub said before is not lost.
+- **Go on without Hub**, if the user can see it. If the input ends, Hub is gone, and what is said is lost. A
+  new Hub does not get the pipe back. A `music-player` without a window ends.
+- **Drop the `Pipe` at the end.** That waits, for a second at most, until everything is said.
+
+## Trying it by hand
+
+```sh
+comic-reader --stdio "Akira 1.cbz"        # type {"jsonrpc":"2.0","method":"quit"} to end it
+comic-reader positions                    # the same messages about all comics, and nothing else
+music-player devices                      # a message about what it can play on, and nothing else
+```

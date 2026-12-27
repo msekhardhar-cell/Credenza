@@ -1,0 +1,66 @@
+// Entering text: a box for it, and for a gamepad the keys to write it with. Part of the
+// shell.
+
+import { Frame } from "frame.slint";
+import { Palette } from "palette.slint";
+import { Glass } from "shell-glass.slint";
+import { ShellText } from "shell-text.slint";
+
+export component TextBox inherits Rectangle {
+    height: 64px;
+    background: Glass.ink.with-alpha(0.09);
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: 3px;
+        background: Glass.mark;
+    }
+
+    input := TextInput {
+        x: 18px;
+        width: parent.width - 36px;
+        height: 100%;
+        text <=> Frame.typed-text;
+        read-only: Frame.gamepad;
+        input-type: Frame.typing-secret ? password : text;
+        color: Glass.ink;
+        font-family: "sans-serif";
+        font-size: Palette.font-row;
+        vertical-alignment: center;
+        edited => { Frame.typing-edited(self.text); }
+        accepted => { Frame.typing-submit(self.text); }
+    }
+
+    // What the keys on the screen wrote moves the cursor along.
+    property <int> revision: Frame.typed-revision;
+    changed revision => { input.set-selection-offsets(1000000, 1000000); }
+    init => {
+        input.focus();
+        input.set-selection-offsets(1000000, 1000000);
+    }
+}
+
+export component Keys inherits Rectangle {
+    property <length> unit: root.width / 10;
+    property <length> row-height: root.height / max(1, Frame.typing-keys.length);
+
+    for row[index] in Frame.typing-keys: Rectangle {
+        y: index * root.row-height;
+        height: root.row-height;
+
+        for key in row: Rectangle {
+            x: key.start * root.unit + 3px;
+            y: 3px;
+            width: key.span * root.unit - 6px;
+            height: parent.height - 6px;
+            background: key.focused ? Glass.lit : Glass.ink.with-alpha(0.09);
+
+            ShellText {
+                text: key.label;
+                color: key.focused ? Glass.on-lit : Glass.ink;
+                font-size: key.span > 1 ? Palette.font-small : Palette.font-row;
+                font-weight: 700;
+            }
+        }
+    }
+}

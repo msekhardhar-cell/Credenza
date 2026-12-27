@@ -1,0 +1,23 @@
+# hub-store — the data folder's SQLite database (ADR-0029).
+#
+# The schema and all the SQL. An adapter: SQLite does its own file access, which the
+# FileSystem port cannot carry, so only hub-desktop uses this crate directly.
+[package]
+name = "hub-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-core = { path = "../hub-core" }
+hub-traits = { path = "../hub-traits" }
+
+# Compiled in, so that every platform has the same SQLite.
+rusqlite = { version = "0.44", features = ["bundled"] }
+# Values with parts, such as the arrangement of the screens, are JSON.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+thiserror = { workspace = true }
+tracing = { workspace = true }

@@ -1,0 +1,32 @@
+# file-explorer — a standalone manager of files (ADR-0074).
+#
+# A program of its own: it shows folders, and copies, moves, renames and deletes what is in them,
+# without Hub, and has its own interface and settings. Hub starts it as it starts a player. It
+# shares only the crate for gamepads and the one for speaking to Hub; it knows nothing of hub-core.
+[package]
+name = "file-explorer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-input = { path = "../hub-input" }
+hub-pipe = { path = "../hub-pipe" }
+
+# As in hub-display. There are no themes here, so the interface is compiled in.
+slint = { version = "~1.19", features = ["renderer-software"] }
+
+# The day a file was changed, where the user is. As in hub-desktop.
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "6"
+
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[build-dependencies]
+slint-build = "~1.19"

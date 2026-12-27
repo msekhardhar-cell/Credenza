@@ -1,0 +1,29 @@
+// The picture of the focused card, blurred, over the whole screen.
+
+import { Theme } from "@credenza/contract.slint";
+import { Pictures } from "@credenza/surfaces/pictures.slint";
+
+export component Backdrop inherits Rectangle {
+    in property <image> first;
+    in property <image> second;
+    in property <bool> show-second;
+    in property <bool> has-image;
+    in property <bool> covered;
+
+    property <float> presence: root.has-image ? 1 : 0;
+    animate presence { duration: Theme.fade; }
+
+    if root.presence > 0: Pictures {
+        width: 100%;
+        height: 100%;
+        first: root.first;
+        second: root.second;
+        show-second: root.show-second;
+    }
+    Rectangle {
+        background: @linear-gradient(200deg, Theme.background.with-alpha(1 - root.presence * 0.42) 0%, Theme.background.with-alpha(1 - root.presence * 0.12) 75%);
+    }
+    if root.covered: Rectangle {
+        background: Theme.background.with-alpha(0.7);
+    }
+}

@@ -1,0 +1,22 @@
+# hub-shader — the backdrops as GLSL shaders, drawn below the Slint scene (ADR-0032).
+#
+# All GLSL, OpenGL and `unsafe` of the frontend is here. The crate gets numbers, colors and
+# pixels, and draws into whatever OpenGL has bound: it knows nothing of Slint, of themes on
+# disk or of hub-core. The adapter (hub-desktop) connects it to the window.
+[package]
+name = "hub-shader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# OpenGL through function pointers that Slint provides.
+glow = "0.18"
+# Draws a theme's SVG at the size of the window. The version Slint uses.
+resvg = { version = "0.49", default-features = false }
+thiserror = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# An OpenGL context without a window, for the tests.
+glutin = { version = "0.32", default-features = false, features = ["egl"] }

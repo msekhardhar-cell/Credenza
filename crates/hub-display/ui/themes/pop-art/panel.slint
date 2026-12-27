@@ -1,0 +1,30 @@
+// A cover in thick ink on a flat, off-register color.
+
+import { CardData, Theme } from "@credenza/contract.slint";
+import { Art } from "@credenza/surfaces/art.slint";
+
+export component Panel inherits Rectangle {
+    in property <CardData> data;
+    in property <bool> focused;
+    in property <bool> active;
+
+    property <int> tint: mod(root.data.index, 4);
+    property <color> ink: root.tint == 0 ? #00a5d8 : root.tint == 1 ? #ff3d7f : root.tint == 2 ? #ff5a1f : #2fb457;
+
+    Rectangle {
+        x: root.focused ? 10px : 6px;
+        y: self.x;
+        background: root.ink;
+        border-width: 3px;
+        border-color: #14110f;
+    }
+    Art {
+        data: root.data;
+        edge: root.focused ? 6px : 4px;
+        title-size: root.width > 160px ? 24px : 16px;
+    }
+    Rectangle {
+        border-width: root.focused ? 6px : 4px;
+        border-color: root.focused && !root.active ? #6d5a2a : #14110f;
+    }
+}

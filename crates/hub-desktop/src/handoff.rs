@@ -1,0 +1,590 @@
+//! Handing the screen, the devices and the sound to an external player, and taking them back
+//! (ADR-0035).
+//!
+//! Hub's window stays where it is, behind that of the player, and says what is playing. That
+//! way nothing else shows in between, and whoever comes back to it can stop a player that
+//! hangs.
+//!
+//! Music is the exception (ADR-0014): it goes on when its player is left, so that is followed
+//! apart from the others.
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::{Rc, Weak};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use hub_core::language::MessageTexts;
+use hub_core::{ContentKind, ItemId, KeptItem, MusicAction};
+use hub_players::comic;
+use hub_players::mpv::{Viewing, Watched};
+use hub_players::music::{Ask, Listening, Music, Over, Turn};
+use hub_traits::{Ended, LaunchError, LaunchPlan, Report, Reporter, Running, Supervisor};
+
+use crate::frontend::Frontend;
+use crate::input::{SharedInput, ShownCombo};
+use crate::session::Session;
+use crate::storage::Storage;
+
+/// How often to look for what is reported of a player.
+const POLL_EVERY: Duration = Duration::from_millis(50);
+/// How often to look what the music does.
+const FOLLOW_MUSIC_EVERY: Duration = Duration::from_millis(100);
+
+/// What the user wants of external players.
+pub enum PlayerRequest {
+    /// To play something.
+    Start { item: KeptItem, plan: LaunchPlan },
+    /// To play music, beginning with `item`.
+    Listen {
+        item: KeptItem,
+        listening: Listening,
+    },
+    /// To open a player by itself, which is called this.
+    Open { name: String, plan: LaunchPlan },
+    /// To open the file-explorer.
+    Explore(LaunchPlan),
+    /// To stop what is playing.
+    Stop,
+    /// To do something about the music that goes on.
+    Music(MusicAction),
+    /// To add this to it, after the current track or last. Where nothing plays, it is played,
+    /// beginning with `item`.
+    Add {
+        item: KeptItem,
+        next: bool,
+        listening: Listening,
+    },
+    /// To let the music-player know that these files are favorites.
+    Favorites(Vec<PathBuf>),
+}
+
+/// Does the handoffs, one at a time, and follows the music.
+pub struct Handoff {
+    supervisor: Rc<dyn Supervisor>,
+    session: Rc<Session>,
+    frontend: Rc<Frontend>,
+    storage: Rc<Storage>,
+    input: SharedInput,
+    combo: Rc<ShownCombo>,
+    /// Reads gamepads, and goes on with the music.
+    devices_timer: Rc<slint::Timer>,
+    playing: RefCell<Option<Playing>>,
+    /// What mpv shows, while that has the screen.
+    viewing: RefCell<Option<(Viewing, ItemId)>>,
+    /// Looks for reports.
+    timer: slint::Timer,
+    music: Music,
+    /// What the music began with, and what its player is stored with, once it runs.
+    listening: RefCell<(Option<KeptItem>, Option<String>)>,
+    music_timer: slint::Timer,
+    this: Weak<Self>,
+}
+
+/// The player that has the screen.
+pub struct Playing {
+    /// What it is called.
+    title: String,
+    /// What it plays, unless it was opened by itself.
+    item: Option<KeptItem>,
+    running: Box<dyn Running>,
+    reports: Receiver<Report>,
+    /// What it is stored with, once it runs.
+    ticket: Option<String>,
+    /// Whether it is an emulator that Hub ends when Select and Start are pressed twice
+    /// (ADR-0073). Not known of one that was found again.
+    left_by_buttons: Option<bool>,
+    /// Whether it may have changed what is in the library.
+    changes_files: bool,
+    /// The item it shows now, which may be one after that.
+    shown: Option<ItemId>,
+    /// Whether another Hub had started it.
+    was_found: bool,
+}
+
+/// Finds what was being played when Hub was last heard of, if it still is. To be asked
+/// before Hub takes any device.
+pub fn still_playing(storage: &Storage, supervisor: &dyn Supervisor) -> Option<Playing> {
+    let sessions = storage.store.running_sessions();
+    let sessions = sessions.unwrap_or_else(|error| {
+        tracing::error!(%error, "cannot read what was being played");
+        Vec::new()
+    });
+    let mut playing = None;
+    for session in sessions {
+        let (report, reports) = reporter();
+        // There is one screen, so there is one player.
+        let running = match playing {
+            None => supervisor.attach(&session.ticket, report),
+            Some(_) => None,
+        };
+        let title = &session.item.title;
+        match running {
+            Some(running) => {
+                tracing::info!(title, "still being played");
+                playing = Some(Playing {
+                    title: title.clone(),
+                    shown: Some(session.item.id),
+                    was_found: true,
+                    item: Some(session.item),
+                    running,
+                    reports,
+                    ticket: Some(session.ticket),
+                    left_by_buttons: None,
+                    changes_files: false,
+                });
+            }
+            None => {
+                tracing::info!(title, "ended while Credenza was not running");
+                storage.store.end_session(&session.ticket, None);
+            }
+        }
+    }
+    playing
+}
+
+fn reporter() -> (Reporter, Receiver<Report>) {
+    let (sender, reports) = channel();
+    let report = move |report| {
+        // Nobody is left to tell once Hub has ended.
+        let _ = sender.send(report);
+    };
+    (Box::new(report), reports)
+}
+
+impl Handoff {
+    /// Does what the user asks for in `session` from now on, with `supervisor`.
+    pub fn new(
+        supervisor: Rc<dyn Supervisor>,
+        (session, frontend, storage): (Rc<Session>, Rc<Frontend>, Rc<Storage>),
+        (input, combo, devices_timer): (SharedInput, Rc<ShownCombo>, Rc<slint::Timer>),
+    ) -> Rc<Self> {
+        let handoff = Rc::new_cyclic(|this: &Weak<Self>| Self {
+            music: Music::new(supervisor.clone()),
+            listening: RefCell::default(),
+            supervisor,
+            session,
+            frontend,
+            storage,
+            input,
+            combo,
+            devices_timer,
+            playing: RefCell::default(),
+            viewing: RefCell::default(),
+            timer: slint::Timer::default(),
+            music_timer: slint::Timer::default(),
+            this: this.clone(),
+        });
+        let this = handoff.this.clone();
+        handoff.session.on_player(move |request| {
+            let this = this.clone();
+            // Later, as this is running in the very timer or callback that has the input.
+            slint::Timer::single_shot(Duration::ZERO, move || {
+                if let Some(handoff) = this.upgrade() {
+                    handoff.handle(request);
+                }
+            });
+        });
+        let favorites = handoff.session.favorite_tracks();
+        handoff.music.set_favorites(favorites);
+        let this = handoff.this.clone();
+        let follow = move || {
+            if let Some(handoff) = this.upgrade() {
+                handoff.follow_music();
+            }
+        };
+        let every = FOLLOW_MUSIC_EVERY;
+        handoff
+            .music_timer
+            .start(slint::TimerMode::Repeated, every, follow);
+        handoff
+    }
+
+    fn handle(&self, request: PlayerRequest) {
+        let music = &self.music;
+        match request {
+            PlayerRequest::Favorites(paths) => music.set_favorites(paths),
+            PlayerRequest::Add {
+                next, listening, ..
+            } if music.add(&listening.opening.tracks, next) => {}
+            PlayerRequest::Start { .. }
+            | PlayerRequest::Open { .. }
+            | PlayerRequest::Listen { .. }
+            | PlayerRequest::Add { .. }
+                if self.playing.borrow().is_some() => {}
+            PlayerRequest::Listen { item, listening }
+            | PlayerRequest::Add {
+                item, listening, ..
+            } => {
+                self.release(&item.title, Some(item.id));
+                music.play(item.title.clone(), listening);
+                self.store_music(item);
+            }
+            PlayerRequest::Start { item, plan } => {
+                // Reading goes well with music.
+                if item.kind != ContentKind::Comic {
+                    music.interrupt();
+                }
+                self.start(item.title.clone(), Some(item), &plan);
+            }
+            PlayerRequest::Open { name, plan } => {
+                music.interrupt();
+                self.start(name, None, &plan);
+            }
+            // It makes no sound, so the music goes on.
+            PlayerRequest::Explore(plan) => {
+                let title = self.storage.texts().settings.files;
+                self.start(title.into(), None, &plan);
+                if let Some(playing) = &mut *self.playing.borrow_mut() {
+                    playing.changes_files = true;
+                }
+            }
+            PlayerRequest::Stop => {
+                if let Some(playing) = &*self.playing.borrow() {
+                    tracing::info!(title = playing.title, "stopping the player");
+                    playing.running.stop();
+                } else {
+                    tracing::info!("stopping the music");
+                    music.stop();
+                }
+            }
+            PlayerRequest::Music(action) => match action {
+                MusicAction::Previous => music.ask(&Ask::Previous),
+                MusicAction::Toggle => music.ask(&Ask::Toggle),
+                MusicAction::Next => music.ask(&Ask::Next),
+                MusicAction::Open => {
+                    let track = music.track().unwrap_or_default();
+                    self.release(&track.title, None);
+                    music.show();
+                }
+            },
+        }
+    }
+
+    /// Stores that the music began with `item`, by the player that there is or that comes. So
+    /// it can be found again if Hub does not end as it should.
+    fn store_music(&self, item: KeptItem) {
+        let mut listening = self.listening.borrow_mut();
+        if let Some(ticket) = &listening.1 {
+            let store = &self.storage.store;
+            store.end_session(ticket, Some(now()));
+            store.begin_session(item.clone(), now(), ticket);
+        }
+        listening.0 = Some(item);
+    }
+
+    /// Stores that the player of the music is gone.
+    fn end_music(&self) {
+        if let Some(ticket) = self.listening.borrow_mut().1.take() {
+            self.storage.store.end_session(&ticket, Some(now()));
+        }
+    }
+
+    /// Has the player of `plan` take the screen.
+    fn start(&self, title: String, item: Option<KeptItem>, plan: &LaunchPlan) {
+        self.release(&title, item.as_ref().map(|item| item.id));
+        let (report, reports) = reporter();
+        let running = self.supervisor.start(plan, report);
+        self.follow(Playing {
+            title,
+            shown: item.as_ref().map(|item| item.id),
+            was_found: false,
+            item,
+            running,
+            reports,
+            ticket: None,
+            left_by_buttons: Some(self.session.is_emulator(plan.program())),
+            changes_files: false,
+        });
+    }
+
+    /// Takes in what the music does, and lets its player have the screen while that is seen.
+    fn follow_music(&self) {
+        let over = self.take_music();
+        // What has the screen now keeps it.
+        let turn = self.playing.borrow().is_none().then(|| self.music.turn());
+        match turn.flatten() {
+            Some(Turn::Away) => {
+                let track = self.music.track().unwrap_or_default();
+                self.release(&track.title, None);
+            }
+            Some(Turn::Back) => self.restore(),
+            None => {}
+        }
+        if let Some(over) = over {
+            self.tell(&over.title, over.report);
+        }
+    }
+
+    /// Takes in what the music did since the last time. Returns how its player ended, if it did.
+    fn take_music(&self) -> Option<Over> {
+        let update = self.music.update();
+        if update.changed {
+            self.session.set_now_playing(self.music.track());
+        }
+        for (path, on) in update.marked {
+            self.session.mark_track(&path, on);
+        }
+        for path in update.heard {
+            self.session.add_heard(&path, now());
+        }
+        if let Some(ticket) = update.ticket {
+            let mut listening = self.listening.borrow_mut();
+            if let Some(item) = &listening.0 {
+                let store = &self.storage.store;
+                store.begin_session(item.clone(), now(), &ticket);
+            }
+            listening.1 = Some(ticket);
+        }
+        if update.over.is_some() {
+            self.end_music();
+        }
+        update.over
+    }
+
+    /// Takes in what the music did until now. To be called when Hub ends. The player ends then
+    /// as well, unless its window is there.
+    pub fn close(&self) {
+        self.music_timer.stop();
+        self.take_music();
+        if !self.music.is_shown() {
+            self.end_music();
+        }
+    }
+
+    /// Goes on with what is already `playing`.
+    pub fn resume(&self, playing: Playing) {
+        let item = playing.item.as_ref().map(|item| item.id);
+        self.release(&playing.title, item);
+        self.follow(playing);
+    }
+
+    /// Waits for what is reported of `playing`.
+    fn follow(&self, playing: Playing) {
+        if let Some(item) = &playing.item
+            && item.kind == ContentKind::Video
+        {
+            let viewing = self.session.players().video.follow();
+            self.viewing
+                .replace(viewing.map(|viewing| (viewing, item.id)));
+        }
+        self.playing.replace(Some(playing));
+        let this = self.this.clone();
+        let poll = move || {
+            if let Some(handoff) = this.upgrade() {
+                handoff.poll();
+            }
+        };
+        self.timer
+            .start(slint::TimerMode::Repeated, POLL_EVERY, poll);
+    }
+
+    /// Keeps how far videos were watched, and says which one is on the screen now.
+    fn follow_video(&self) {
+        let mut viewing = self.viewing.borrow_mut();
+        let Some((viewing, shown)) = &mut *viewing else {
+            return;
+        };
+        for watched in viewing.take() {
+            let item = self.keep(&watched);
+            if item.id != *shown {
+                *shown = item.id;
+                self.session.set_playing(&item.title, Some(item.id));
+            }
+        }
+    }
+
+    fn keep(&self, watched: &Watched) -> KeptItem {
+        self.session.set_watched(watched, now())
+    }
+
+    /// Ends an emulator if the user asks for it on a gamepad. The other players see to it
+    /// themselves.
+    fn follow_buttons(&self) {
+        if !self.input.take_left() {
+            return;
+        }
+        let playing = self.playing.borrow();
+        let Some(playing) = &*playing else { return };
+        let is_emulator = playing.left_by_buttons.unwrap_or_else(|| {
+            let item = playing.item.as_ref();
+            item.is_some_and(|item| self.session.is_by_emulator(item.id))
+        });
+        if is_emulator {
+            tracing::info!(
+                title = playing.title,
+                "stopping the emulator from a gamepad"
+            );
+            playing.running.stop();
+        }
+    }
+
+    /// Keeps how far comics were read, as these `lines` of the comic-reader say, and says which
+    /// one is on the screen now.
+    fn follow_comic(&self, playing: &mut Playing, lines: &[String]) {
+        for read in comic::read(lines.iter().map(|line| &**line)) {
+            tracing::debug!(?read, "comic read");
+            let item = self.session.set_read(&read);
+            if playing.shown != Some(item.id) {
+                playing.shown = Some(item.id);
+                self.session.set_playing(&item.title, Some(item.id));
+            }
+        }
+    }
+
+    fn poll(&self) {
+        self.follow_video();
+        self.follow_buttons();
+        let mut current = self.playing.borrow_mut();
+        let Some(playing) = &mut *current else { return };
+        let mut lines = Vec::new();
+        let report = loop {
+            match playing.reports.try_recv() {
+                Ok(Report::Said(line)) => lines.push(line),
+                report => break report,
+            }
+        };
+        // Only the comic-reader speaks yet.
+        self.follow_comic(playing, &lines);
+        let report = match report {
+            Err(TryRecvError::Empty) => return,
+            Ok(Report::Running { ticket }) => {
+                tracing::info!("the player has the screen");
+                if let (Some(item), None) = (&playing.item, &playing.ticket) {
+                    let store = &self.storage.store;
+                    store.begin_session(item.clone(), now(), &ticket);
+                    // The other players say themselves how far it came.
+                    if item.kind == ContentKind::Game {
+                        self.session.count(item.clone(), now());
+                    }
+                    playing.ticket = Some(ticket);
+                }
+                return;
+            }
+            Ok(report) => report,
+            Err(TryRecvError::Disconnected) => {
+                tracing::error!("nobody follows the player any more");
+                Report::Ended(Ended::Unknown)
+            }
+        };
+        self.timer.stop();
+        if let Some(ticket) = &playing.ticket {
+            self.storage.store.end_session(ticket, Some(now()));
+        }
+        let kind = playing.item.as_ref().map(|item| item.kind);
+        if kind == Some(ContentKind::Comic) && playing.was_found {
+            // It could not say what was read since another Hub had started it.
+            self.frontend.scans().catch_up();
+        }
+        if let Some((viewing, _)) = self.viewing.take() {
+            for watched in viewing.finish() {
+                self.keep(&watched);
+            }
+        }
+        let title = std::mem::take(&mut playing.title);
+        let changes_files = playing.changes_files;
+        *current = None;
+        drop(current);
+        self.restore();
+        self.music.resume();
+        if changes_files {
+            self.frontend.scan_anew();
+        }
+        self.tell(&title, report);
+    }
+
+    /// Says what went wrong with the player of the item called `title`, if anything did.
+    fn tell(&self, title: &str, report: Report) {
+        let failure = match report {
+            Report::Running { .. } | Report::Said(_) => None,
+            Report::Ended(ended) => {
+                tracing::info!(?ended, "the player is gone");
+                Failure::of(ended)
+            }
+            Report::Failed(error) => {
+                tracing::error!(%error, "nothing was started");
+                Some(Failure::NotStarted(error))
+            }
+        };
+        if let Some(failure) = failure {
+            let notice = failure.message(title, &self.storage.texts().messages);
+            self.session.fail(&notice);
+        }
+    }
+
+    /// Lets go of everything the player needs.
+    fn release(&self, title: &str, item: Option<ItemId>) {
+        self.session.set_playing(title, item);
+        self.devices_timer.stop();
+        // Showing an edited theme opens a window, which would be over that of the player.
+        self.frontend.appearance().watch_edits(false);
+        self.input.release(self.session.gamepads());
+        self.combo.set(self.input.active());
+        self.session.sounds().release();
+        tracing::info!(title, "input and sound released");
+    }
+
+    /// Takes it all back, and leaves the user where they were.
+    fn restore(&self) {
+        self.session.sounds().restore();
+        self.input.connect(self.session.gamepads());
+        self.combo.set(self.input.active());
+        self.frontend.appearance().watch_edits(true);
+        self.devices_timer.restart();
+        self.session.end_playing();
+        tracing::info!("input and sound taken back");
+    }
+}
+
+/// The time, in seconds since the Unix epoch.
+pub fn now() -> i64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.map_or(0, |now| now.as_secs().cast_signed())
+}
+
+/// What the user has to know about a player that is gone.
+enum Failure {
+    NotStarted(LaunchError),
+    EndedBadly,
+}
+
+impl Failure {
+    /// What is wrong with having `ended`, if anything is.
+    fn of(ended: Ended) -> Option<Self> {
+        match ended {
+            Ended::Exited(0) | Ended::Stopped | Ended::Unknown => None,
+            Ended::Exited(_) | Ended::Crashed(_) => Some(Self::EndedBadly),
+        }
+    }
+
+    /// The text for it, about the item called `title`.
+    fn message(&self, title: &str, texts: &MessageTexts) -> String {
+        match self {
+            Self::NotStarted(LaunchError::NotFound(player)) => (texts.no_player)(&player.display()),
+            Self::NotStarted(LaunchError::Spawn(error)) => (texts.not_started)(title, error),
+            Self::NotStarted(LaunchError::Script) => (texts.script_failed)(title),
+            Self::EndedBadly => (texts.ended_badly)(title),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hub_core::Language;
+
+    use super::*;
+
+    #[test]
+    fn only_what_went_wrong_is_told() {
+        let texts = &Language::English.texts().messages;
+        let told = |ended| Failure::of(ended).map(|failure| failure.message("Zelda", texts));
+        for fine in [Ended::Exited(0), Ended::Stopped, Ended::Unknown] {
+            assert_eq!(told(fine), None);
+        }
+        for bad in [Ended::Exited(1), Ended::Crashed(11)] {
+            assert!(told(bad).unwrap().contains("Zelda"));
+        }
+        let missing = Failure::NotStarted(LaunchError::NotFound("retroarch".into()));
+        assert!(missing.message("Zelda", texts).starts_with("retroarch"));
+    }
+}

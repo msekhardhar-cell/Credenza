@@ -1,0 +1,56 @@
+# Comic art of the 1960s: loud flat colors, thick ink, dots, and the title in a speech
+# bubble.
+name = "Pop Art"
+version = "1.0"
+contract_version = 7
+content = ["comics"]
+
+[fields]
+background = "#ffd21c"
+surface = "#ffffff"
+surface-focused = "#ff7fb6"
+text = "#14110f"
+text-dim = "#3f3426"
+accent = "#c4005f"
+border = "#6d5a2a"
+border-focused = "#14110f"
+radius = 0
+caption-height = 46
+motion = 200
+placeholder-saturation = 0.85
+placeholder-value = 0.72
+detail-placement = "right"
+detail-size = 330
+list-detail-placement = "right"
+list-detail-size = 420
+row-detail-placement = "top"
+row-detail-size = 226
+font-heading = 22
+
+[fields.gap]
+type = "number"
+value = 22
+configurable = true
+label = "Space between cards"
+min = 4
+max = 32
+step = 2
+
+[fields.focus-growth]
+type = "number"
+value = 6
+configurable = true
+label = "Growth of the focused card"
+min = 0
+max = 12
+step = 1
+
+[fields.collections-view]
+type = "choice"
+value = "carousel"
+configurable = true
+
+[fields.items-view]
+type = "choice"
+value = "carousel"
+configurable = true

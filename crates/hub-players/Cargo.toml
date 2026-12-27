@@ -1,0 +1,22 @@
+# hub-players — the players content is handed to, a module for each (ADR-0044).
+#
+# What to start for an item, and what the player says about it: over its output, mpv's socket or
+# D-Bus. Starting it is the job of hub-supervisor, behind the Supervisor port; Slint, SDL and
+# what is kept are up to the host.
+[package]
+name = "hub-players"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-core = { path = "../hub-core" }
+hub-pipe = { path = "../hub-pipe" }
+hub-traits = { path = "../hub-traits" }
+anyhow = { workspace = true }
+# What TLS is made with already.
+aws-lc-rs = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = { workspace = true }

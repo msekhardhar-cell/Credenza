@@ -1,0 +1,24 @@
+// As on a shelf.
+
+import { CardData } from "@credenza/contract.slint";
+import { ShelfRow } from "@theme/shelf-row.slint";
+
+export component Carousel inherits Rectangle {
+    in property <[CardData]> cards;
+    in property <int> count;
+    in property <int> focused-index;
+    in property <bool> active;
+    in property <bool> square-covers;
+
+    ShelfRow {
+        y: 0px;
+        width: 100%;
+        height: min(parent.height, 460px);
+        cards: root.cards;
+        count: root.count;
+        focused-index: root.focused-index;
+        square-covers: root.square-covers;
+        focused: true;
+        active: root.active;
+    }
+}

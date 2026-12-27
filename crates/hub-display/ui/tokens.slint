@@ -1,0 +1,51 @@
+// The design tokens, part of the contract. Each content type has a copy of its own, so
+// that several themes fit in one window; see src/ui.rs.
+
+// Design tokens. These defaults are the built-in theme, after ARTFLIX; a theme sets others
+// in the `[fields]` table of its `theme.toml`, by these names.
+export global Theme {
+    in-out property <color> background: #0b0b0d;
+    in-out property <color> surface: #1a1a1e;
+    in-out property <color> surface-focused: #c80813;
+    in-out property <color> text: #ffffff;
+    in-out property <color> text-dim: #a6a6ad;
+    in-out property <color> accent: #ff4a53;
+    in-out property <color> border: #34343a;
+    in-out property <color> border-focused: #ffffff;
+
+    in-out property <length> gap: 14px;
+    in-out property <length> radius: 4px;
+    // The text under a cover.
+    in-out property <length> caption-height: 46px;
+    // How much smaller than the focused cover the others are, on each side.
+    in-out property <length> focus-growth: 5px;
+    in-out property <duration> motion: 200ms;
+    in-out property <duration> fade: 450ms;
+    // How strongly the background color covers the backdrop, and how solid the
+    // panes over it are.
+    in-out property <float> scrim: 0.6;
+    in-out property <float> pane-opacity: 0.72;
+    // Cards without a cover are colored by hue, with these.
+    in-out property <float> placeholder-saturation: 0.45;
+    in-out property <float> placeholder-value: 0.42;
+    // Whether the picture behind the screen is blurred. A cover that stands in
+    // for a missing background always is.
+    in-out property <bool> backdrop-blur: false;
+    // Where the detail pane goes: "left", "right", "top", "bottom" or "none"; and
+    // its width or height there.
+    in-out property <string> detail-placement: "right";
+    in-out property <length> detail-size: 320px;
+    // The same for lists, and for rows of cards: shelves, carousels and the home
+    // tab. Empty and 0 for no difference.
+    in-out property <string> list-detail-placement: "left";
+    in-out property <length> list-detail-size: 600px;
+    in-out property <string> row-detail-placement: "top";
+    in-out property <length> row-detail-size: 250px;
+    // Empty for the system's font.
+    in-out property <string> font-family: "";
+    // What is being shown, above the cards.
+    in-out property <length> font-heading: 22px;
+    in-out property <length> font-title: 18px;
+    in-out property <length> font-body: 15px;
+    in-out property <length> font-badge: 13px;
+}

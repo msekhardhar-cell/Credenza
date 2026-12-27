@@ -1,0 +1,57 @@
+# Cargo workspace for Credenza.
+#
+# Crate boundaries follow DEVELOPMENT.md section 3: one crate per boundary that
+# changes for its own reason. Crates are introduced as milestones land (ADR-0013/0014).
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# The source of other projects.
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+# Error handling (AGENT.md): anyhow in the binary, thiserror in libraries.
+# Checksums, by what rustls uses already.
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
+anyhow = "1"
+thiserror = "2"
+# Structured, English-only logging via tracing.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# SDL3, built from the source in vendor/ and linked statically, so that there is nothing to
+# install. Needs cmake. Every crate takes it as it is here, or it would be built twice.
+sdl3 = { version = "0.23", features = ["build-from-source-static"] }
+# Only to leave out what Hub does not use; `sdl3` has no features for that. A version of this
+# takes one version of the source, so both change together: see vendor/update-sdl3.sh.
+sdl3-sys = { version = "=0.7.4", features = [
+    "no-sdl-camera",
+    "no-sdl-dialog",
+    "no-sdl-gpu",
+    "no-sdl-render",
+    "no-sdl-tray",
+    "no-sdl-video",
+    "sdl-unix-console-build",
+] }
+
+# NOTE: Slint is a direct dependency of what displays (hub-display), pinned there
+# with the STANDARD renderer (no wgpu). There is deliberately no workspace-wide
+# `slint`, `wgpu`, `serde` or `serde_json` entry: the wgpu-featured slint and the
+# devtools-snapshot serde were compositor-era (ADR-0012) and are gone;
+# hub-library depends on serde directly, for the file formats it reads.
+
+[patch.crates-io]
+# The source of SDL. Cargo only warns when this is not the version asked for, and downloads.
+sdl3-src = { path = "vendor/sdl3-src" }
+
+# Slint and what it draws with, and decoding images, are many times slower
+# unoptimized, enough to make a debug build stutter. Our own crates stay
+# unoptimized, so they build fast and can be debugged.
+[profile.dev.package."*"]
+opt-level = 3

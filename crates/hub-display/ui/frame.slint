@@ -1,0 +1,204 @@
+// What is on screen: hub-core's View, set by the adapter every frame, and read by
+// the shell and by the page of each content type.
+
+import { CardData, DetailData } from "shared.slint";
+
+// One row of the filter panel. An action rather than a setting has no value. Neither has a value
+// to choose, which can be the one that is set.
+export struct PanelRow {
+    label: string,
+    value: string,
+    chosen: bool,
+}
+
+// What a row of a table has in one column, and whether it can be used now.
+export struct CellData {
+    value: string,
+    enabled: bool,
+}
+
+export struct TabData {
+    title: string,
+    // A name in icons.slint.
+    icon: string,
+}
+
+// A button on the drawing of a gamepad, on a sheet of 760 by 420.
+export struct SpotData {
+    // Its edge, for a Path; empty for what is not on it.
+    outline: string,
+    // Its middle and size.
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    // Whether something is written on it or beside it, the middle and the color of that.
+    signed: bool,
+    sign-x: float,
+    sign-y: float,
+    ink: color,
+}
+
+// One row of the settings tab.
+export struct SettingsRow {
+    // A name in icons.slint, "blank" for only the place of one, or empty.
+    icon: string,
+    label: string,
+    value: string,
+    // What it is changed with: "switch", "level", "steps", "colors" or "chosen"; else empty.
+    control: string,
+    // How far that is from 0 to 1, or the place of the color among these.
+    share: float,
+    colors: [color],
+    // Whether it can be used now.
+    enabled: bool,
+    // How the button of a console looks that this is for, if that is not its label.
+    symbol: string,
+    // Where that button is, if the gamepad is drawn.
+    spot: SpotData,
+    // What is pressed for it on the keyboard and on a gamepad.
+    cells: [CellData],
+}
+
+// One shelf of the home tab; see ShelfRow.
+export struct ShelfData {
+    title: string,
+    cards: [CardData],
+    count: int,
+    square-covers: bool,
+}
+
+// A key of the keyboard on the screen: where it begins and how wide it is, in tenths of
+// a row.
+export struct KeyData {
+    start: int,
+    span: int,
+    label: string,
+    focused: bool,
+}
+
+export global Frame {
+    // Whose page is showing: "games", "video", "music" or "comics", each with its theme, or
+    // "shell" for one that is Hub's own.
+    in-out property <string> theme: "shell";
+
+    // Navigation state, set by the adapter's Renderer each frame.
+    in-out property <[TabData]> tabs;
+    in-out property <int> active-tab;
+    // "menu" for what is over the page then, "tabs", "music", "search" for the button, "grid", "panel", "dialog" or "typing" for what to search for.
+    in-out property <string> zone;
+
+    // The cards, for LibraryView; see there.
+    in-out property <string> heading;
+    in-out property <string> view-type: "grid";
+    in-out property <[[CardData]]> rows;
+    in-out property <int> columns: 1;
+    in-out property <int> list-revision;
+    in-out property <[CardData]> cards;
+    in-out property <int> count;
+    in-out property <bool> square-covers;
+    in-out property <int> focused-index;
+    // Whether the covers are as wide as a screen, as those of what was captured of it.
+    in-out property <bool> wide-covers;
+    // Whether one of these is on all of the window, and that picture once it is loaded.
+    in-out property <bool> viewing;
+    in-out property <image> picture;
+    // On the home tab, the shelves instead.
+    in-out property <[ShelfData]> shelves;
+    in-out property <[int]> shelf-positions;
+    in-out property <int> focused-shelf;
+    // Shown when there are no cards.
+    in-out property <string> empty-message;
+
+    in-out property <DetailData> detail;
+    in-out property <image> detail-cover;
+    in-out property <bool> has-detail-cover;
+
+    // The backdrop fades between two layers: the adapter loads the hidden one,
+    // then flips `backdrop-second`.
+    in-out property <image> backdrop-a;
+    in-out property <image> backdrop-b;
+    in-out property <bool> backdrop-second;
+    in-out property <bool> has-backdrop;
+    in-out property <bool> has-detail;
+
+    // On the settings tab, instead of cards: its sections, the current one and whether
+    // focus is on them; and beside them the rows of a page, with what
+    // tells it from others.
+    in-out property <bool> in-settings;
+    // Or whether there is the menu of an item or a collection over the page, with the same
+    // rows; what it is about, which page of it is open, and whether it is about the focused card.
+    in-out property <bool> in-menu;
+    in-out property <string> menu-title;
+    in-out property <string> menu-page;
+    in-out property <bool> menu-of-card;
+    in-out property <[SettingsRow]> settings-sections;
+    in-out property <int> settings-section;
+    in-out property <bool> in-settings-sections;
+    in-out property <string> settings-page;
+    in-out property <[SettingsRow]> settings-rows;
+    in-out property <int> settings-focused;
+    in-out property <string> settings-note;
+    // The cell with focus, if the row has any.
+    in-out property <int> settings-column;
+    // The gamepad whose buttons the rows are, if it is drawn.
+    in-out property <bool> settings-drawn;
+    in-out property <image> settings-drawing;
+    // Whether something is to be pressed for the button in focus.
+    in-out property <bool> settings-hearing;
+
+    in-out property <string> panel-title;
+    in-out property <[PanelRow]> panel-rows;
+    in-out property <int> panel-focused;
+
+    // Whether a gamepad is in use, rather than the keyboard and the mouse.
+    in-out property <bool> gamepad;
+    // Whether a text is being entered, for a search or a setting; whether to hide it; the
+    // text, with a number that changes when Hub changes it; and keys to write it with.
+    in-out property <bool> typing;
+    in-out property <bool> typing-secret;
+    // Whether that is for a search, and whether the page is one of text, over a dark backdrop.
+    out property <bool> searching: root.typing && !root.in-settings && !root.in-menu;
+    out property <bool> covered: root.in-settings || root.searching || root.zone == "panel";
+    in-out property <string> typed-text;
+    in-out property <int> typed-revision;
+    in-out property <[[KeyData]]> typing-keys;
+    // Typed on a real keyboard: the text so far, and when it is complete.
+    callback typing-edited(string);
+    callback typing-submit(string);
+
+    // The section of the list focus jumped to last, and how many jumps there were.
+    in-out property <string> jump-label;
+    in-out property <int> jump-count;
+
+    // A question over everything else, while `zone` is "dialog".
+    in-out property <string> dialog-title;
+    in-out property <[string]> dialog-options;
+    in-out property <int> dialog-focused;
+    // Whether that is about what an external player has on the screen. The detail cover and the
+    // backdrop are those of that then.
+    in-out property <bool> is-playing;
+
+    // The music that goes on while browsing, and which of its buttons has focus while `zone`
+    // is "music": opening its player, previous, pausing or going on, and next.
+    in-out property <bool> has-music;
+    in-out property <string> music-title;
+    in-out property <string> music-artist;
+    in-out property <bool> music-plays;
+    in-out property <bool> has-music-cover;
+    in-out property <image> music-cover;
+    // In seconds. The length is 0 while nobody knows it; the position goes on by itself.
+    in-out property <float> music-length;
+    in-out property <float> music-position;
+    in-out property <int> music-focused;
+
+    // Whether a video of the screen is being made.
+    in-out property <bool> recording;
+
+    // The time and the date, as the user wants them. Empty for none.
+    in-out property <string> status-time;
+    in-out property <string> status-date;
+    // Something the user should know, such as a theme that does not work. Empty
+    // for nothing.
+    in-out property <string> notice;
+}

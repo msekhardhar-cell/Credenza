@@ -1,0 +1,311 @@
+// The tabs, with the music and the time, on a flat strip of glass along the top of the window. They
+// are Hub's own and have the same shape everywhere, so that they do not change under the user's
+// hand; only the glass takes the hue of the theme (ADR-0037, ADR-0045).
+
+import { TabData } from "frame.slint";
+import { Icon } from "icons.slint";
+import { Pick, PickMusic, PickTab } from "mouse.slint";
+import { Palette } from "palette.slint";
+import { Glass, ShellGlass } from "shell-glass.slint";
+import { ShellText } from "shell-text.slint";
+
+// One of the buttons for the music, which lights up as the current tab does.
+component MusicButton inherits Rectangle {
+    in property <int> index;
+    in property <bool> focused;
+    out property <color> front: root.focused ? Glass.on-lit : Glass.ink;
+    animate front { duration: 200ms; }
+
+    Rectangle {
+        background: Glass.lit.with-alpha(root.focused ? 1 : 0);
+        animate background { duration: 200ms; }
+    }
+    @children
+    PickMusic { index: root.index; }
+}
+
+component MusicIcon inherits MusicButton {
+    in property <string> icon;
+
+    width: 44px;
+
+    Path {
+        width: 17px;
+        height: 17px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        fill: root.front;
+    }
+}
+
+// The track that plays, or is paused, and what can be done about it.
+component MusicBar inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> artist;
+    in property <bool> plays;
+    in property <bool> has-cover;
+    in property <image> cover;
+    in property <float> length;
+    in-out property <float> position;
+    // Which button has focus, or -1.
+    in property <int> focused;
+
+    horizontal-stretch: 0;
+    padding-right: 6px;
+
+    // Not smoothly: each step draws the window again.
+    Timer {
+        interval: 1s;
+        running: root.plays && root.length > 0;
+        triggered => { root.position += 1; }
+    }
+
+    // The first button.
+    track := MusicButton {
+        focused: root.focused == 0;
+        horizontal-stretch: 0;
+        min-width: 100px;
+        max-width: max(self.min-width, self.preferred-width);
+        preferred-width: min(480px, name.x + 16px + name.preferred-width + (root.artist == "" ? 0px : 10px + by.preferred-width));
+
+        if root.has-cover: Rectangle {
+            x: 12px;
+            width: 34px;
+            height: self.width;
+            border-radius: 4px;
+            clip: true;
+
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.cover;
+                image-fit: ImageFit.cover;
+            }
+        }
+        name := ShellText {
+            x: root.has-cover ? 58px : 16px;
+            width: min(self.preferred-width, parent.width - 16px - self.x);
+            height: 100%;
+            text: root.title;
+            color: track.front;
+            font-size: Palette.font-small;
+            font-weight: 700;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        by := ShellText {
+            x: name.x + name.width + 10px;
+            width: max(0px, min(self.preferred-width, parent.width - 16px - self.x));
+            height: 100%;
+            text: root.artist;
+            color: track.front.with-alpha(0.78);
+            font-size: Palette.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.length > 0: Rectangle {
+            x: name.x;
+            y: parent.height - 10px;
+            width: parent.width - 16px - self.x;
+            height: 2px;
+            background: track.front.with-alpha(0.25);
+
+            Rectangle {
+                x: 0;
+                width: parent.width * min(1, root.position / root.length);
+                background: track.front;
+            }
+        }
+    }
+    MusicIcon {
+        index: 1;
+        icon: "M5 4 H8 V20 H5 Z M20 4 V20 L9 12 Z";
+        focused: root.focused == self.index;
+    }
+    MusicIcon {
+        index: 2;
+        icon: root.plays ? "M5 3 H10 V21 H5 Z M14 3 H19 V21 H14 Z" : "M6 2 L21 12 L6 22 Z";
+        focused: root.focused == self.index;
+    }
+    MusicIcon {
+        index: 3;
+        icon: "M16 4 H19 V20 H16 Z M4 4 V20 L15 12 Z";
+        focused: root.focused == self.index;
+    }
+}
+
+// A tab: its picture, and beside that its name while it is the current one.
+component BarTab inherits Rectangle {
+    in property <TabData> data;
+    in property <int> index;
+    in property <bool> current;
+    in property <bool> active;
+
+    property <color> ink: !root.current ? Glass.ink.with-alpha(0.78) : root.active ? Glass.on-lit : Glass.ink;
+    animate ink { duration: 200ms; }
+
+    clip: true;
+
+    Icon {
+        x: 20px;
+        width: 24px;
+        height: 100%;
+        name: root.data.icon;
+        ink: root.ink;
+    }
+    ShellText {
+        x: 56px;
+        height: 100%;
+        text: root.data.title;
+        color: root.ink;
+        font-size: Palette.font-value;
+        font-weight: 700;
+        vertical-alignment: center;
+        opacity: root.current ? 1 : 0;
+        animate opacity { duration: 200ms; }
+    }
+    PickTab { index: root.index; }
+}
+
+export component TopBar inherits Rectangle {
+    // The last one is that of the settings, which is apart from the others.
+    in property <[TabData]> tabs;
+    in property <int> active-tab;
+    // Whether navigation is in the tabs.
+    in property <bool> active;
+    // The time of day, and the date. Empty for none.
+    in property <string> time;
+    in property <string> date;
+    // Whether a video of the screen is being made.
+    in property <bool> recording;
+    // The music that plays, or is paused, and which of its buttons has focus, or -1.
+    in property <bool> has-music;
+    in property <string> music-title;
+    in property <string> music-artist;
+    in property <bool> music-plays;
+    in property <bool> has-music-cover;
+    in property <image> music-cover;
+    // In seconds. The length is 0 if nobody knows it.
+    in property <float> music-length;
+    in-out property <float> music-position;
+    in property <int> music-focused: -1;
+    // Something the user should know. Empty for nothing.
+    in property <string> notice;
+
+    // Whether the button for the search has focus, and whether it is the search that is showing.
+    in property <bool> search-focused;
+    in property <bool> searching;
+
+    // The tabs with only their picture, and what the name of the current one adds to that. Places
+    // are worked out rather than laid out, so that the light under it and all others glide along.
+    property <length> slot: 64px;
+    property <length> named: title.preferred-width + 32px;
+    // The pictures begin where the pages of the shell do.
+    property <length> edge: Palette.side - 20px;
+    property <int> last: root.tabs.length - 1;
+    property <bool> on-settings: root.active-tab == root.last;
+    property <length> settings-x: root.width - Palette.side - clock.width - 20px - root.slot - (root.on-settings ? root.named : 0px);
+    animate settings-x { duration: 280ms; easing: ease-out-quart; }
+
+    title := ShellText {
+        visible: false;
+        text: root.tabs[root.active-tab].title;
+        font-size: Palette.font-value;
+        font-weight: 700;
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+
+        glass := ShellGlass {
+            height: Glass.bar-height;
+
+            Rectangle {
+                x: root.on-settings ? root.settings-x : root.edge + root.active-tab * root.slot;
+                width: root.slot + root.named;
+                background: root.active ? Glass.lit : Glass.ink.with-alpha(0.14);
+                animate x, width { duration: 280ms; easing: ease-out-quart; }
+                animate background { duration: 200ms; }
+            }
+            for tab[index] in root.tabs: BarTab {
+                property <bool> is-last: index == root.last;
+                property <length> among: root.edge + index * root.slot + (index > root.active-tab ? root.named : 0px);
+                animate among { duration: 280ms; easing: ease-out-quart; }
+
+                x: self.is-last ? root.settings-x : self.among;
+                width: self.current ? root.slot + root.named : root.slot;
+                animate width { duration: 280ms; easing: ease-out-quart; }
+                data: tab;
+                index: index;
+                current: index == root.active-tab;
+                active: root.active;
+            }
+            if root.has-music: MusicBar {
+                x: find.x - self.width;
+                width: min(self.preferred-width, find.x - root.edge - root.last * root.slot - root.named - 24px);
+                height: 100%;
+                title: root.music-title;
+                artist: root.music-artist;
+                plays: root.music-plays;
+                has-cover: root.has-music-cover;
+                cover: root.music-cover;
+                length: root.music-length;
+                position <=> root.music-position;
+                focused: root.music-focused;
+            }
+            find := Rectangle {
+                x: root.settings-x - self.width;
+                width: root.slot;
+                background: root.search-focused ? Glass.lit : Glass.ink.with-alpha(root.searching ? 0.14 : 0);
+                animate background { duration: 200ms; }
+
+                Icon {
+                    name: "search";
+                    ink: root.search-focused ? Glass.on-lit : root.searching ? Glass.ink : Glass.ink.with-alpha(0.78);
+                    animate ink { duration: 200ms; }
+                }
+                Pick { what: "search"; }
+            }
+            clock := HorizontalLayout {
+                x: root.width - Palette.side - self.width;
+                width: self.preferred-width;
+                height: 100%;
+                spacing: 14px;
+
+                if root.date != "": ShellText {
+                    text: root.date;
+                    color: Glass.ink.with-alpha(0.78);
+                    font-size: Palette.font-value;
+                    vertical-alignment: center;
+                }
+                if root.time != "": ShellText {
+                    text: root.time;
+                    color: Glass.ink;
+                    font-size: Palette.font-value;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+            // In the margin beside the time, so that nothing has to move for it.
+            if root.recording: Rectangle {
+                x: root.width - Palette.side + 14px;
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                background: Palette.danger;
+            }
+        }
+        if root.notice != "": HorizontalLayout {
+            padding-left: Palette.side;
+            padding-right: Palette.side;
+
+            ShellText {
+                text: "⚠  " + root.notice;
+                color: Palette.danger;
+                font-size: Palette.font-small;
+                overflow: elide;
+            }
+        }
+    }
+}
