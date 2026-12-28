@@ -112,12 +112,13 @@ impl Emulators {
         })
     }
 
-    /// The consoles that the one with this id plays and that nothing else here can.
-    pub fn only_for(id: &str) -> impl Iterator<Item = System> {
+    /// The consoles that the one with this id is to play once it is installed: those that nothing
+    /// else here can, and PlayStation 2, which it does far better than a core.
+    pub fn turned_on_for(id: &str) -> impl Iterator<Item = System> {
         let systems = find(id).map_or(&[][..], |known| known.systems).iter();
         systems
             .copied()
-            .filter(|system| system.default_core().is_none())
+            .filter(|system| system.default_core().is_none() || *system == System::PlayStation2)
     }
 
     /// The first configuration of the one with this id: a file and what is in it. It must not take
@@ -412,10 +413,11 @@ mod tests {
     }
 
     #[test]
-    fn only_consoles_without_a_core_are_turned_on_by_themselves() {
+    fn few_consoles_are_turned_on_by_themselves() {
         for known in known::all() {
-            let only: Vec<_> = Emulators::only_for(known.id).collect();
+            let only: Vec<_> = Emulators::turned_on_for(known.id).collect();
             let expected: &[System] = match known.id {
+                "pcsx2" => &[System::PlayStation2],
                 "rpcs3" => &[System::PlayStation3],
                 "xemu" => &[System::Xbox],
                 _ => &[],

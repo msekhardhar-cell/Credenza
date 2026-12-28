@@ -17,6 +17,7 @@ use crate::stored::{StoredLayout, StoredQuery, kind_key, service_key};
 use crate::{Store, StoreError};
 
 const ONLINE: &str = "online";
+const AWAITED_EMULATORS: &str = "emulators.awaited";
 const LANGUAGE: &str = "language";
 const FULLSCREEN: &str = "fullscreen";
 const SIZE: &str = "size";
@@ -118,6 +119,17 @@ impl Settings {
     /// Turns online lookups on or off.
     pub fn set_online(&mut self, online: bool) {
         self.put_json(ONLINE, Some(online));
+    }
+
+    /// The emulators that are still to be installed by themselves, by their ids, in this order.
+    /// `None` until Hub was used for the first time.
+    pub fn awaited_emulators(&self) -> Option<Vec<String>> {
+        self.json(AWAITED_EMULATORS)
+    }
+
+    /// Stores which are still to be installed by themselves.
+    pub fn set_awaited_emulators(&mut self, ids: &[String]) {
+        self.put_json(AWAITED_EMULATORS, Some(ids));
     }
 
     /// The user's key for `service`.
@@ -354,6 +366,8 @@ pub(crate) mod tests {
         settings
             .set_folders(FolderUse::Playlists, Some(&[]))
             .unwrap();
+        assert_eq!(settings.awaited_emulators(), None);
+        settings.set_awaited_emulators(&[]);
         settings.set_online(true);
         settings.set_key(Service::Rawg, Some("k"));
         settings.set_language(Language::English);
@@ -380,6 +394,7 @@ pub(crate) mod tests {
         assert_eq!(read.folders(games), Some(vec!["/ü b".into()]));
         assert_eq!(read.folders(FolderUse::Playlists), Some(vec![]));
         assert_eq!(read.online(), Some(true));
+        assert_eq!(read.awaited_emulators(), Some(vec![]));
         assert_eq!(read.key(Service::Rawg), Some("k"));
         assert_eq!(read.language(), Some(Language::English));
         assert_eq!((read.fullscreen(), read.size()), (Some(false), Some(90)));

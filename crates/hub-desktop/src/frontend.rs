@@ -28,9 +28,10 @@ use crate::appearance::Appearance;
 use crate::captures::Captures;
 use crate::config::{Config, ConfigCommand, Setting};
 use crate::dirs::Dirs;
+use crate::first_installs::FirstInstalls;
 use crate::folders;
 use crate::input::SharedInput;
-use crate::installs::{Installs, Outcome};
+use crate::installs::{End, Installs, Outcome};
 use crate::lookups::Lookups;
 use crate::outputs::Outputs;
 use crate::scans::Scans;
@@ -58,6 +59,7 @@ pub struct Frontend {
     lookups: Rc<Lookups>,
     outputs: Rc<Outputs>,
     installs: Rc<Installs>,
+    first_installs: FirstInstalls,
     captures: Rc<Captures>,
     /// What the BIOS files are for that emulators are getting, by their ids, and what is to be
     /// said if they are not found.
@@ -83,6 +85,7 @@ impl Frontend {
         let scans = Scans::new(session.clone(), lookups.clone(), supervisor.clone(), covers);
         let outputs = Outputs::new(session.clone(), supervisor);
         let installs = Installs::new(session.clone(), dirs.emulators.clone());
+        let first_installs = FirstInstalls::new(storage.clone());
         let captures = Captures::new(
             session.clone(),
             storage.clone(),
@@ -104,6 +107,7 @@ impl Frontend {
             lookups,
             outputs,
             installs,
+            first_installs,
             captures,
             getting: RefCell::default(),
             restarts: Cell::default(),
@@ -130,9 +134,9 @@ impl Frontend {
         frontend.appearance.on_reloaded(frontend.refresher());
         frontend.captures.on_change(frontend.refresher());
         let this = frontend.this.clone();
-        frontend.installs.on_change(move |id, outcome| {
+        frontend.installs.on_change(move |id, end| {
             if let Some(frontend) = this.upgrade() {
-                frontend.follow_install(id, outcome);
+                frontend.follow_install(id, end);
             }
         });
         frontend.refresh();
@@ -302,6 +306,9 @@ impl Frontend {
                 let folders = self.setup().roots.games;
                 let there = self.emulator(&id);
                 self.installs.update(&id, there.as_ref(), folders);
+                // From here on it is the user's.
+                self.first_installs.leave(&id, false);
+                self.install_next();
                 String::new()
             }
             SettingsRequest::BiosFolder(question, folder) => {
@@ -575,19 +582,45 @@ impl Frontend {
         let mut emulators = self.storage.emulators.borrow_mut();
         emulators.retain(|emulator| emulator.id != id);
         self.storage.players.borrow_mut().forget_emulator(id);
+        self.first_installs.leave(id, false);
+        self.install_next();
         String::new()
     }
 
-    /// Shows how far installing the emulator with this id is, or what came of it.
-    fn follow_install(&self, id: &str, outcome: Option<Outcome>) {
+    /// Installs what is to be there without being asked for, one after the other.
+    pub fn begin_installs(&self) {
+        let emulators = &self.session.players().emulators;
+        let offers = emulators.offers(|_| Upkeep::default()).into_iter();
+        self.first_installs.begin(offers.map(|offer| offer.id));
+        self.install_next();
+    }
+
+    fn install_next(&self) {
+        if let Some(id) = self.first_installs.current() {
+            let folders = self.setup().roots.games;
+            let there = self.emulator(&id);
+            self.installs.complete(&id, there.as_ref(), folders);
+            self.refresh();
+        }
+    }
+
+    /// Shows how far installing the emulator with this id is, or how it ended.
+    fn follow_install(&self, id: &str, end: Option<End>) {
         let players = self.session.players();
         let name = || {
             let mut offers = players.emulators.offers(|_| Upkeep::default()).into_iter();
             let offer = offers.find(|offer| offer.id == id);
             offer.map_or_else(|| "RetroArch".into(), |offer| offer.name)
         };
-        let is_over = outcome.is_some();
-        let message = match outcome {
+        let is_over = end.is_some();
+        // Nobody asked for it, so nobody is told.
+        let is_quiet = self.first_installs.current().as_deref() == Some(id);
+        if let Some(end) = &end
+            && is_quiet
+        {
+            self.first_installs.leave(id, end.broke_off);
+        }
+        let message = match end.map(|end| end.outcome) {
             None => String::new(),
             // What is asked next says more.
             Some(Outcome::Newest) if !self.lacking(id).is_empty() => String::new(),
@@ -604,11 +637,15 @@ impl Frontend {
             }
         };
         self.refresh();
-        if !message.is_empty() {
+        if !message.is_empty() && !is_quiet {
             self.session.set_settings_message(message);
         }
-        if is_over {
+        // A game can wait for what it got.
+        if is_over && (!is_quiet || self.getting.borrow().contains_key(id)) {
             self.follow_bios(id);
+        }
+        if is_over && is_quiet {
+            self.install_next();
         }
     }
 
@@ -687,9 +724,9 @@ impl Frontend {
         }
     }
 
-    /// Has the emulator with this id play the consoles that nothing else here can.
+    /// Has the emulator with this id play the consoles that it is there for.
     fn turn_on(&self, id: &str) {
-        for system in Emulators::only_for(id) {
+        for system in Emulators::turned_on_for(id) {
             let scope = Scope::all_of(system);
             let settings = self.storage.players.borrow().games(&scope);
             if settings.emulator.is_none() {

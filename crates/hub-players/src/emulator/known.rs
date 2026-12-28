@@ -98,11 +98,13 @@ pub(super) const KNOWN: &[Known] = &[
         },
         bios: &[bios::PLAYSTATION_2],
         configuration: Some((PCSX2, |bios| {
-            let bios = bios.join("pcsx2/bios").display().to_string();
+            let folder = |name| bios.join("pcsx2").join(name).display().to_string();
             let settings = ini(&[
                 ("UI", "SettingsVersion", "1".into()),
                 ("UI", "SetupWizardIncomplete", "false".into()),
-                ("Folders", "Bios", bios),
+                ("Folders", "Bios", folder("bios")),
+                // Those of the core, so that a game finds what it saved with either.
+                ("Folders", "MemoryCards", folder("memcards")),
                 ("AutoUpdater", "CheckAtStartup", "false".into()),
             ]);
             let shapes = ["FaceNorth", "FaceEast", "FaceSouth", "FaceWest"];

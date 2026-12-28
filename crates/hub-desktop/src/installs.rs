@@ -51,8 +51,15 @@ pub enum Outcome {
     Failed(String),
 }
 
-/// What is told about the one with this id: that it got on, or what came of it.
-type OnChange = Box<dyn Fn(&str, Option<Outcome>)>;
+/// How installing one ended.
+pub struct End {
+    pub outcome: Outcome,
+    /// Whether something could not be downloaded, which can be there another time.
+    pub broke_off: bool,
+}
+
+/// What is told about the one with this id: that it got on, or how it ended.
+type OnChange = Box<dyn Fn(&str, Option<End>)>;
 
 /// The installations that go on.
 pub struct Installs {
@@ -85,11 +92,20 @@ pub struct Progress {
     size: AtomicU64,
     downloaded: AtomicU64,
     is_cancelled: AtomicBool,
+    broke_off: AtomicBool,
 }
 
 impl Progress {
     pub fn is_cancelled(&self) -> bool {
         self.is_cancelled.load(Ordering::Relaxed)
+    }
+
+    /// Passes on what came of asking for a download, and remembers if there was none.
+    pub fn note<T>(&self, result: Result<T>) -> Result<T> {
+        if result.is_err() {
+            self.broke_off.store(true, Ordering::Relaxed);
+        }
+        result
     }
 
     fn percent(&self) -> u8 {
@@ -134,7 +150,7 @@ impl Installs {
     }
 
     /// Has `handler` told about every change. To be called once.
-    pub fn on_change(&self, handler: impl Fn(&str, Option<Outcome>) + 'static) {
+    pub fn on_change(&self, handler: impl Fn(&str, Option<End>) + 'static) {
         let _ = self.on_change.set(Box::new(handler));
     }
 
@@ -152,6 +168,17 @@ impl Installs {
         let build = (id != RETROARCH).then_some(version);
         let needs = self.session.players().emulators.needs(id);
         self.start(id, build, needs, folders);
+    }
+
+    /// Installs the one with this id unless it is `there`, and gets it the BIOS files it lacks,
+    /// which can be in `folders`.
+    pub fn complete(&self, id: &str, there: Option<&Emulator>, folders: Vec<PathBuf>) {
+        if there.is_some_and(|emulator| emulator.program.is_file()) {
+            let needs = self.session.players().emulators.needs(id);
+            self.start(id, None, needs, folders);
+        } else {
+            self.update(id, None, folders);
+        }
     }
 
     /// Only gets it the BIOS files it lacks for these `systems`.
@@ -191,7 +218,11 @@ impl Installs {
             .name("install".into())
             .spawn(thread);
         if let Err(error) = thread {
-            return self.tell(id, Some(Outcome::Failed(error.to_string())));
+            let end = End {
+                outcome: Outcome::Failed(error.to_string()),
+                broke_off: true,
+            };
+            return self.tell(id, Some(end));
         }
         tracing::info!(id, "updating an emulator");
         let install = Install {
@@ -236,9 +267,9 @@ impl Installs {
         self.folder.join(WORK).join(format!("{id}-{count}"))
     }
 
-    fn tell(&self, id: &str, outcome: Option<Outcome>) {
+    fn tell(&self, id: &str, end: Option<End>) {
         if let Some(handler) = self.on_change.get() {
-            handler(id, outcome);
+            handler(id, end);
         }
     }
 
@@ -273,18 +304,22 @@ impl Installs {
                 tracing::error!(id, "cannot install an emulator: {error:#}");
                 Outcome::Failed(format!("{error:#}"))
             });
-            changes.push((id.clone(), Some(outcome)));
+            let end = End {
+                outcome,
+                broke_off: install.progress.broke_off.load(Ordering::Relaxed),
+            };
+            changes.push((id.clone(), Some(end)));
             false
         });
         if self.running.borrow().is_empty() {
             self.timer.stop();
         }
-        for (id, outcome) in changes {
-            if let Some(Outcome::Installed(version)) = &outcome {
+        for (id, end) in changes {
+            if let Some(Outcome::Installed(version)) = end.as_ref().map(|end| &end.outcome) {
                 tracing::info!(id, version, "installed an emulator");
                 self.configure(&id);
             }
-            self.tell(&id, outcome);
+            self.tell(&id, end);
         }
     }
 
@@ -313,7 +348,7 @@ impl Task {
     /// Returns which it is. BIOS files are where they belong afterwards.
     fn prepare(&self, work: &Path, progress: &Progress) -> Result<Option<String>> {
         let http = DesktopHttp::new();
-        let build = self.new_build(&http);
+        let build = progress.note(self.new_build(&http));
         let needs = (self.emulators.clone(), self.needs.clone());
         let supplies = Supplies::look(&self.id, needs, &self.folders, &http, progress);
         let size = build.as_ref().ok().and_then(Option::as_ref);
@@ -371,7 +406,8 @@ pub fn download(
     let is_encrypted = wanted.url.starts_with("https://");
     let other = (!is_encrypted).then(DesktopHttp::for_known_files);
     let http = other.as_ref().unwrap_or(http);
-    save(http.open(&wanted.url, wanted.size)?, path, wanted, progress)
+    let body = http.open(&wanted.url, wanted.size).map_err(Into::into);
+    progress.note(body.and_then(|body| save(body, path, wanted, progress)))
 }
 
 /// Writes what is in `body` to `path`, and checks that it is all of `download` and nothing else.
@@ -532,6 +568,13 @@ mod tests {
 
         let damaged = save(&b"abd"[..], &path, &download(right, 3), &progress);
         assert!(damaged.unwrap_err().to_string().contains("checksum"));
+        assert!(progress.note(Ok(())).is_ok() && !progress.broke_off.load(Ordering::Relaxed));
+        assert!(
+            progress
+                .note(Err::<(), _>(anyhow::anyhow!("no network")))
+                .is_err()
+        );
+        assert!(progress.broke_off.load(Ordering::Relaxed));
         progress.is_cancelled.store(true, Ordering::Relaxed);
         assert!(save(&b"abc"[..], &path, &download(right, 3), &progress).is_err());
     }

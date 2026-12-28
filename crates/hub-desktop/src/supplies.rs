@@ -66,13 +66,15 @@ impl Supplies {
         let downloads = needs.downloads().into_iter();
         let downloads = downloads
             .filter(|(_, to)| !is_found(to))
-            .filter_map(|(source, to)| match look_up(source, &to, http) {
-                Ok(download) => Some((download?, source, to)),
-                Err(error) => {
-                    tracing::warn!(id, "cannot look for a BIOS file: {error:#}");
-                    None
-                }
-            });
+            .filter_map(
+                |(source, to)| match progress.note(look_up(source, &to, http)) {
+                    Ok(download) => Some((download?, source, to)),
+                    Err(error) => {
+                        tracing::warn!(id, "cannot look for a BIOS file: {error:#}");
+                        None
+                    }
+                },
+            );
         Self {
             id: id.into(),
             downloads: downloads.collect(),

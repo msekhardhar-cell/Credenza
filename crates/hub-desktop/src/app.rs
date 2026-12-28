@@ -255,6 +255,9 @@ impl App {
         if let (Some(handoff), Some(playing)) = (&handoff, playing) {
             handoff.resume(playing);
         }
+        if !is_sample && std::env::var_os("HUB_DESKTOP_NO_INSTALLS").is_none() {
+            frontend.begin_installs();
+        }
 
         if is_booting {
             frontend.scans().follow(scan, setup.lookups, || ());

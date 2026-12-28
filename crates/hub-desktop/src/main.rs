@@ -35,6 +35,7 @@ mod config;
 mod covers;
 mod dirs;
 mod enrichment;
+mod first_installs;
 mod folders;
 mod frontend;
 mod fs;
