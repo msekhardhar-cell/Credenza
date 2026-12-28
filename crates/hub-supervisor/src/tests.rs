@@ -114,6 +114,7 @@ with_both! {
     one_that_is_not_there_is_not_found
     arguments_arrive_as_they_are
     variables_are_those_of_hub_and_of_the_plan
+    it_starts_in_its_folder
     files_are_there_when_it_starts
     it_lasts_as_long_as_what_it_started
     stopping_ends_everything_it_started
@@ -247,6 +248,20 @@ fn variables_are_those_of_hub_and_of_the_plan(backend: Backend) {
     let player = Player::start(backend, &plan.env("PADS", pads).env("HOME", "/own"));
     assert!(matches!(player.next(), Report::Running { .. }));
     assert_eq!(player.end(), Ended::Exited(0));
+}
+
+fn it_starts_in_its_folder(backend: Backend) {
+    let folder = Folder::new(backend, "working folder");
+    let script = "pwd > program";
+    let plan = LaunchPlan::new("sh").args(["-c", script]);
+    let plan = plan.scripts(scripts("pwd > before", "true", "true"));
+    let player = Player::start(backend, &plan.in_folder(&folder.0));
+    assert!(matches!(player.next(), Report::Running { .. }));
+    assert_eq!(player.end(), Ended::Exited(0));
+    let here = format!("{}\n", folder.0.display());
+    for name in ["before", "program"] {
+        assert_eq!(std::fs::read_to_string(folder.file(name)).unwrap(), here);
+    }
 }
 
 fn files_are_there_when_it_starts(backend: Backend) {

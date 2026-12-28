@@ -18,6 +18,9 @@ fn command(plan: &LaunchPlan, script: &str) -> Command {
         .args([option, script])
         .envs(plan.env_slice().iter().cloned())
         .stdin(Stdio::null());
+    if let Some(folder) = plan.working_folder() {
+        command.current_dir(folder);
+    }
     command
 }
 

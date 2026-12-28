@@ -37,6 +37,9 @@ pub(crate) fn run(
         .args(plan.args_slice())
         .envs(plan.env_slice().iter().cloned())
         .stdin(Stdio::null());
+    if let Some(folder) = plan.working_folder() {
+        command.current_dir(folder);
+    }
     let spawned = pipe::open(plan, sender).and_then(|(talk, ends)| {
         if let Some(ends) = ends {
             command.stdin(ends.input).stdout(ends.output);

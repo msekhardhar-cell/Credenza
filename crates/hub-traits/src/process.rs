@@ -20,8 +20,8 @@ use thiserror::Error;
 ///
 /// Both the program path and the arguments are `OsString`, because content
 /// paths (ROMs, videos) are not guaranteed to be valid UTF-8 on every target.
-/// The plan carries no working directory — players are driven through flags, files
-/// those name, and variables — and gains one only if a real invocation needs it (YAGNI).
+/// Players are driven through flags, files those name, and variables. Only a program that
+/// looks for its own files where it is started needs a [folder](Self::working_folder) for that.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct LaunchPlan {
     program: PathBuf,
@@ -32,6 +32,7 @@ pub struct LaunchPlan {
     scripts: Scripts,
     of_system: bool,
     pipe: Option<String>,
+    working_folder: Option<PathBuf>,
 }
 
 /// What else a [`LaunchPlan`] runs, each a command for the shell with the same environment.
@@ -58,6 +59,7 @@ impl LaunchPlan {
             scripts: Scripts::default(),
             of_system: false,
             pipe: None,
+            working_folder: None,
         }
     }
 
@@ -86,6 +88,19 @@ impl LaunchPlan {
     /// The line that asks the program to end, if it is one that [listens](Self::piped).
     pub fn pipe(&self) -> Option<&str> {
         self.pipe.as_deref()
+    }
+
+    /// Starts the program, and the scripts around it, in the folder at `path` rather than in that
+    /// of Hub.
+    #[must_use]
+    pub fn in_folder(mut self, path: impl Into<PathBuf>) -> Self {
+        self.working_folder = Some(path.into());
+        self
+    }
+
+    /// The folder to start in, if it is not that of Hub.
+    pub fn working_folder(&self) -> Option<&Path> {
+        self.working_folder.as_deref()
     }
 
     /// Appends one argument, returning the plan for chaining.

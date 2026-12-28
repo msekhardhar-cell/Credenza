@@ -425,7 +425,8 @@ fn properties(
             properties.push((property, Value::from(run)));
         }
     }
-    let folder = std::env::current_dir().ok().filter(|_| is_with_hub);
+    let of_hub = || std::env::current_dir().ok().filter(|_| is_with_hub);
+    let folder = plan.working_folder().map(Path::to_path_buf).or_else(of_hub);
     if let Some(folder) = folder.and_then(|folder| folder.into_os_string().into_string().ok()) {
         properties.push(("WorkingDirectory", Value::from(folder)));
     }
