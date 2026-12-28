@@ -1,5 +1,6 @@
 //! Fetching over the network.
 
+use std::io::Read;
 use std::time::Duration;
 
 use thiserror::Error;
@@ -33,4 +34,15 @@ pub trait HttpClient: Send + Sync {
     /// Gets `url`, following redirects, accepting at most `max_bytes` of body.
     /// An error status is a response, not an `Err`.
     fn get(&self, url: &str, max_bytes: u64) -> Result<HttpResponse, HttpError>;
+}
+
+/// Downloads large files that whoever asks can check. Reading blocks, so it belongs on a
+/// background thread.
+pub trait Downloads: Send + Sync {
+    /// Opens the file at `url` to be read, of which there are at most `max_bytes`. It may take as
+    /// long as it does, but not stand still. An error status is an `Err` here.
+    ///
+    /// Unlike [`HttpClient`], this may go without encryption where `url` does: whoever asks has to
+    /// know the checksum of the file.
+    fn open(&self, url: &str, max_bytes: u64) -> Result<Box<dyn Read>, HttpError>;
 }

@@ -115,6 +115,7 @@ These are project laws. Do not violate them without explicit human approval.
 | UI engine      | Slint (`~1.19`) + `slint_interpreter` for runtime skins; Slint's standard renderer presents the window |
 | Backdrops      | `hub-shader`: GLSL on `glow`, drawings by `resvg`, below the Slint scene; the theme's `backdrop.slint` where that is not possible (ADR-0032) |
 | Games          | **External RetroArch** (child process), built from `vendor/retroarch` with cores and shaders in fixed versions, SDL2 for gamepads; and emulators that Hub installs or the user adds (ADR-0041); programs of the user in gamescope (ADR-0079) |
+| Installing emulators | `hub-installer`: fixed versions, checked by SHA-256, on threads of its own; files come through the `Downloads` port, which the host has on `ureq` (ADR-0081, ADR-0082) |
 | Video          | **External mpv** (child process), with a Lua script for the controls (ADR-0039, ADR-0040) |
 | Comics         | **First-party external app** `comic-reader`: `zip`, `image` (JPEG, PNG, WebP), `fast_image_resize`; its interface is compiled in with `slint-build`; launched & supervised like a player (ADR-0014, ADR-0036) |
 | Music          | **First-party external app** `music-player`: GStreamer (`gstreamer`, `playbin3`), `realfft` and `hub-shader` for what moves with the music, `lofty` for tags, `zbus` for MPRIS, which is for the desktop and not for Hub (ADR-0076); goes on in the background; launched & supervised like a player (ADR-0014, ADR-0038) |

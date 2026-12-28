@@ -17,6 +17,7 @@ hub-audio = { path = "../hub-audio" }
 hub-core = { path = "../hub-core" }
 hub-display = { path = "../hub-display" }
 hub-input = { path = "../hub-input" }
+hub-installer = { path = "../hub-installer" }
 hub-library = { path = "../hub-library" }
 hub-metadata = { path = "../hub-metadata" }
 hub-players = { path = "../hub-players" }
@@ -43,10 +44,6 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 # Online metadata (ADR-0018), behind the HttpClient port. Blocking, which suits
 # the few paced requests made from background threads, with TLS by rustls.
 ureq = { version = "3.3", default-features = false, features = ["rustls", "gzip"] }
-# Checksums of what is downloaded, by what rustls uses already.
-aws-lc-rs = { workspace = true }
-# Archives with a BIOS file.
-zip = { version = "9", default-features = false, features = ["deflate"] }
 
 # What is asked of a running Hub, and settings in a file (ADR-0069).
 serde = { version = "1", features = ["derive"] }

@@ -13,10 +13,10 @@ use std::time::Duration;
 use anyhow::{Context, Result, ensure};
 use hub_players::bios::{Destination, Given, Needs, STAND_IN, Source};
 use hub_players::emulator::Emulators;
+use hub_traits::Downloads;
 use zip::ZipArchive;
 
-use crate::http::DesktopHttp;
-use crate::installs::{Progress, download, wait};
+use crate::work::{Progress, download, wait};
 
 /// The largest file there can be in an archive.
 const MAX_SIZE: u64 = 64 << 20;
@@ -81,7 +81,7 @@ impl Supplies {
 
     /// Downloads the rest in the folder `work`, and gives the emulator what it has to be given.
     /// `program` is what starts it.
-    pub fn get(self, program: &Path, work: &Path, http: &DesktopHttp, progress: &Progress) {
+    pub fn get(self, program: &Path, work: &Path, downloads: &dyn Downloads, progress: &Progress) {
         for (file, given) in &self.found {
             self.report(self.give(program, *given, file, progress));
         }
@@ -90,7 +90,7 @@ impl Supplies {
                 return;
             }
             let get = || {
-                let file = fetch(*source, work, index, http, progress)?;
+                let file = fetch(*source, work, index, downloads, progress)?;
                 match to {
                     // Another version of what Hub downloaded is of no use.
                     Destination::Path(to) => put(&file, to, !to.ends_with(STAND_IN)),
@@ -141,12 +141,12 @@ fn fetch(
     source: Source,
     work: &Path,
     index: usize,
-    http: &DesktopHttp,
+    downloads: &dyn Downloads,
     progress: &Progress,
 ) -> Result<PathBuf> {
     fs::create_dir_all(work)?;
     let file = work.join(format!("bios-{index}"));
-    download(http, &source.file, &file, progress)?;
+    download(downloads, &source.file, &file, progress)?;
     let Some(name) = source.inside else {
         return Ok(file);
     };

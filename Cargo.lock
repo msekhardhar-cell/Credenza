@@ -1977,7 +1977,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-channel",
- "aws-lc-rs",
  "chrono",
  "chrono-tz",
  "directories",
@@ -1985,6 +1984,7 @@ dependencies = [
  "hub-core",
  "hub-display",
  "hub-input",
+ "hub-installer",
  "hub-library",
  "hub-metadata",
  "hub-players",
@@ -2001,7 +2001,6 @@ dependencies = [
  "tracing-subscriber",
  "ureq",
  "zbus",
- "zip",
 ]
 
 [[package]]
@@ -2033,6 +2032,19 @@ dependencies = [
  "sdl3-sys",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "hub-installer"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "hub-core",
+ "hub-players",
+ "hub-traits",
+ "tracing",
+ "zip",
 ]
 
 [[package]]

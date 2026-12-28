@@ -6,7 +6,8 @@
 //!
 //! - [`clock::DesktopClock`] — [`Clock`](hub_traits::Clock) over `std::time`.
 //! - [`fs::DesktopFs`] — [`FileSystem`](hub_traits::FileSystem) over `std::fs`.
-//! - [`http::DesktopHttp`] — [`HttpClient`](hub_traits::HttpClient) over `ureq`.
+//! - [`http::DesktopHttp`] — [`HttpClient`](hub_traits::HttpClient) and
+//!   [`Downloads`](hub_traits::Downloads) over `ureq`.
 //! - [`PlayerSupervisor`](hub_supervisor::PlayerSupervisor) —
 //!   [`Supervisor`](hub_traits::Supervisor), from `hub-supervisor`.
 //! - [`input::SharedInput`] — [`InputSource`](hub_traits::InputSource) over
@@ -43,7 +44,6 @@ mod gallery;
 mod handoff;
 mod http;
 mod input;
-mod installs;
 mod lookups;
 mod outputs;
 mod players;
@@ -57,7 +57,6 @@ mod session;
 mod setup;
 mod sounds;
 mod storage;
-mod supplies;
 mod trial;
 mod when;
 
@@ -268,6 +267,7 @@ fn run(started: Instant, start: Start, data: Option<PathBuf>) -> Result<After> {
         handoff.close();
     }
     app.frontend.captures().close();
+    app.frontend.installer().close();
     app.storage.store.close();
     match failure {
         Some(failure) => bail!(failure),

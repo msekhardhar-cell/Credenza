@@ -1,0 +1,21 @@
+# hub-installer — installs emulators and gets them BIOS files, in the background (ADR-0082).
+#
+# What there is to install is known by hub-players; what is stored about it, and what the user is
+# told, is up to the host. Files come through the Downloads port.
+[package]
+name = "hub-installer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-core = { path = "../hub-core" }
+hub-players = { path = "../hub-players" }
+hub-traits = { path = "../hub-traits" }
+anyhow = { workspace = true }
+# Checksums of what is downloaded, by what rustls uses already.
+aws-lc-rs = { workspace = true }
+tracing = { workspace = true }
+# Archives with a BIOS file.
+zip = { version = "9", default-features = false, features = ["deflate"] }

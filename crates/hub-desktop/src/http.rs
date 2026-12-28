@@ -1,9 +1,9 @@
-//! The [`HttpClient`] port over `ureq`.
+//! The [`HttpClient`] and [`Downloads`] ports over `ureq`.
 
 use std::io::Read;
 use std::time::Duration;
 
-use hub_traits::{HttpClient, HttpError, HttpResponse};
+use hub_traits::{Downloads, HttpClient, HttpError, HttpResponse};
 use ureq::{Agent, Error};
 
 /// Names the program and nothing about whoever runs it.
@@ -22,12 +22,6 @@ impl DesktopHttp {
         Self::with(true)
     }
 
-    /// Builds one that also makes requests without encryption: only for what has a checksum that
-    /// is known already.
-    pub fn for_known_files() -> Self {
-        Self::with(false)
-    }
-
     fn with(https_only: bool) -> Self {
         let config = Agent::config_builder()
             .user_agent(USER_AGENT)
@@ -39,11 +33,14 @@ impl DesktopHttp {
             .build();
         Self(config.into())
     }
+}
 
-    /// Opens the file at `url` to be read, of which there are at most `max_bytes`. It may take
-    /// as long as it does, but not stand still.
-    pub fn open(&self, url: &str, max_bytes: u64) -> Result<impl Read + use<>, HttpError> {
-        let request = self.0.get(url).config();
+impl Downloads for DesktopHttp {
+    fn open(&self, url: &str, max_bytes: u64) -> Result<Box<dyn Read>, HttpError> {
+        let is_encrypted = url.starts_with("https://");
+        let other = (!is_encrypted).then(|| Self::with(false));
+        let agent = &other.as_ref().unwrap_or(self).0;
+        let request = agent.get(url).config();
         let request = request.timeout_global(None).timeout_per_read(Some(STALLED));
         let response = request.build().call().map_err(describe)?;
         let status = response.status();
@@ -51,7 +48,7 @@ impl DesktopHttp {
             return Err(HttpError::Network(format!("the server said {status}")));
         }
         let body = response.into_body().into_with_config();
-        Ok(body.limit(max_bytes).reader())
+        Ok(Box::new(body.limit(max_bytes).reader()))
     }
 }
 

@@ -42,7 +42,7 @@ pub use answers::{Answers, KeptAnswer};
 pub use clock::{Clock, Timestamp};
 pub use cue::Cue;
 pub use fs::{DirEntry, FileSystem, ReadSeek, StorageError};
-pub use http::{HttpClient, HttpError, HttpResponse};
+pub use http::{Downloads, HttpClient, HttpError, HttpResponse};
 pub use input::{Control, Device, Gamepad, InputSource, Key, NavInput, Pressed, Target, Way};
 pub use process::{Ended, LaunchError, LaunchPlan, Report, Reporter, Running, Scripts, Supervisor};
 pub use render::Renderer;

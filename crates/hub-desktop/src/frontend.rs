@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use hub_core::language::MessageTexts;
@@ -18,11 +19,13 @@ use hub_core::{
 use hub_display::images::own::OwnImages;
 use hub_display::theme::look::default_theme;
 use hub_input::Assigned;
+use hub_installer::{Change, End, Installer, Outcome};
 use hub_players::emulator::Emulators;
 use hub_store::Settings;
 use hub_traits::Supervisor;
 use slint_interpreter::ComponentHandle;
 
+use crate::LOOK_EVERY;
 use crate::app::show_time;
 use crate::appearance::Appearance;
 use crate::captures::Captures;
@@ -30,8 +33,8 @@ use crate::config::{Config, ConfigCommand, Setting};
 use crate::dirs::Dirs;
 use crate::first_installs::FirstInstalls;
 use crate::folders;
+use crate::http::DesktopHttp;
 use crate::input::SharedInput;
-use crate::installs::{End, Installs, Outcome};
 use crate::lookups::Lookups;
 use crate::outputs::Outputs;
 use crate::scans::Scans;
@@ -58,7 +61,9 @@ pub struct Frontend {
     scans: Rc<Scans>,
     lookups: Rc<Lookups>,
     outputs: Rc<Outputs>,
-    installs: Rc<Installs>,
+    installer: Installer,
+    /// Looks what the installer did, while it does something.
+    installs_timer: slint::Timer,
     first_installs: FirstInstalls,
     captures: Rc<Captures>,
     /// What the BIOS files are for that emulators are getting, by their ids, and what is to be
@@ -84,7 +89,9 @@ impl Frontend {
         let covers = dirs.comic_covers.clone();
         let scans = Scans::new(session.clone(), lookups.clone(), supervisor.clone(), covers);
         let outputs = Outputs::new(session.clone(), supervisor);
-        let installs = Installs::new(session.clone(), dirs.emulators.clone());
+        let emulators = session.players().emulators.clone();
+        let http = Arc::new(DesktopHttp::new());
+        let installer = Installer::new(dirs.emulators.clone(), emulators, http);
         let first_installs = FirstInstalls::new(storage.clone());
         let captures = Captures::new(
             session.clone(),
@@ -106,7 +113,8 @@ impl Frontend {
             scans,
             lookups,
             outputs,
-            installs,
+            installer,
+            installs_timer: slint::Timer::default(),
             first_installs,
             captures,
             getting: RefCell::default(),
@@ -133,12 +141,6 @@ impl Frontend {
         });
         frontend.appearance.on_reloaded(frontend.refresher());
         frontend.captures.on_change(frontend.refresher());
-        let this = frontend.this.clone();
-        frontend.installs.on_change(move |id, end| {
-            if let Some(frontend) = this.upgrade() {
-                frontend.follow_install(id, end);
-            }
-        });
         frontend.refresh();
         let output = frontend.storage.settings.borrow().output();
         if output.is_some_and(|output| output.node.is_none()) {
@@ -318,7 +320,8 @@ impl Frontend {
             SettingsRequest::UpdateEmulator(id) => {
                 let folders = self.setup().roots.games;
                 let there = self.emulator(&id);
-                self.installs.update(&id, there.as_ref(), folders);
+                self.installer.update(&id, there.as_ref(), folders);
+                self.watch_installs();
                 // From here on it is the user's.
                 self.first_installs.leave(&id, false);
                 self.install_next();
@@ -587,7 +590,7 @@ impl Frontend {
     fn remove_emulator(&self, id: &str, with_saves: bool) -> String {
         let is_own = |emulator: Emulator| emulator.version.is_some();
         if self.emulator(id).is_some_and(is_own)
-            && let Err(error) = self.installs.remove(id, with_saves)
+            && let Err(error) = self.installer.remove(id, with_saves)
         {
             return (self.texts().nothing_changed)(&error);
         }
@@ -628,8 +631,40 @@ impl Frontend {
         if let Some(id) = self.first_installs.current() {
             let folders = self.setup().roots.games;
             let there = self.emulator(&id);
-            self.installs.complete(&id, there.as_ref(), folders);
+            self.installer.complete(&id, there.as_ref(), folders);
+            self.watch_installs();
             self.refresh();
+        }
+    }
+
+    /// What installs emulators.
+    pub fn installer(&self) -> &Installer {
+        &self.installer
+    }
+
+    /// Looks what the installer does, for as long as that is something.
+    fn watch_installs(&self) {
+        let this = self.this.clone();
+        let look = move || {
+            if let Some(frontend) = this.upgrade() {
+                frontend.follow_installs();
+            }
+        };
+        let repeated = slint::TimerMode::Repeated;
+        self.installs_timer.start(repeated, LOOK_EVERY, look);
+    }
+
+    fn follow_installs(&self) {
+        // What comes of it can be a message, or the start of a game that waited.
+        if self.session.is_playing() {
+            return;
+        }
+        let changes = self.installer.changes();
+        if !self.installer.is_busy() {
+            self.installs_timer.stop();
+        }
+        for Change { id, end } in changes {
+            self.follow_install(&id, end);
         }
     }
 
@@ -693,7 +728,8 @@ impl Frontend {
             ..question
         };
         let systems: Vec<_> = question.lacks.iter().map(|lack| lack.system).collect();
-        self.installs.supply(&id, &systems, folders);
+        self.installer.supply(&id, &systems, folders);
+        self.watch_installs();
         self.getting.borrow_mut().insert(id, question);
     }
 
@@ -749,7 +785,7 @@ impl Frontend {
     fn upkeep(&self, id: &str) -> Upkeep {
         Upkeep {
             lacks_bios: !self.lacking(id).is_empty(),
-            progress: self.installs.progress(id),
+            progress: self.installer.progress(id),
         }
     }
 

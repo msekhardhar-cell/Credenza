@@ -119,6 +119,7 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
 | `hub-recorder` | Pictures and videos of the screen (portal, GStreamer) |
 | `hub-shader` | GLSL and OpenGL: backdrops, and the visuals of the `music-player` |
 | `hub-players` | A module for each player: launch plan, reports, control, BIOS files |
+| `hub-installer` | Installs emulators and gets them BIOS files, on threads of its own |
 | `hub-display` | Windows, themes, images, and the `.slint` files in `ui/` |
 | `hub-desktop` | The binary and host: opens the parts, passes events, decides who has the devices |
 | `music-player`, `comic-reader`, `file-explorer` | Programs of their own, which know nothing of `hub-core` |
@@ -128,8 +129,8 @@ several, or the compiler has to enforce the direction of a dependency. Otherwise
 
 **Dependencies point toward `hub-core`** (ADR-0013), which depends only on `hub-traits`. `hub-library`, `hub-metadata`,
 `hub-store`, `hub-players` and `hub-display` may use both, and not each other. `hub-input`, `hub-audio` and `hub-supervisor`
-need only `hub-traits`; `hub-shader`, `hub-recorder` and `hub-pipe` nothing of Hub. `hub-display` uses `hub-shader`, and
-`hub-players` uses `hub-pipe`. Only `hub-desktop` knows every crate.
+need only `hub-traits`; `hub-shader`, `hub-recorder` and `hub-pipe` nothing of Hub. `hub-display` uses `hub-shader`,
+`hub-players` uses `hub-pipe`, and `hub-installer` uses `hub-players`. Only `hub-desktop` knows every crate.
 
 ## 4. Architecture
 
@@ -309,6 +310,11 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   the emulators and starts them with arguments, which a release could break for everybody at once; and a build that is replaced on
   GitHub is refused now. *Cost:* new versions come with a new Hub. There is no DuckStation any more: it is only released under tags that move on. PlayStation
   is for RetroArch, and one that is installed stays, with its saves, until the user removes it.
+- **0082 — `hub-installer` does the installing, and the host only asks and hears.** Downloading, checking, unpacking, replacing a program and
+  its first configuration are done by a thread for each emulator, which knows neither Slint nor the database. Files come through the
+  port `Downloads`. A program is only replaced behind a gate that is closed while something is played; starting a player, removing an
+  emulator and ending Hub wait for a replacement that has begun, so there is never half a one. Threads and no process of its own: installing
+  ends with Hub, and what was awaited is done at the next start. *Why a crate:* it keeps `zip` and checksums out of the host (ADR-0044).
 - **0051, 0065 — Buttons and keys for each console**, assigned on a drawing of its gamepad. There are 24 places, each used once. Escape
   and F1 to F12 are Hub's. Other emulators get the gamepad through SDL's mapping, and Hub writes the keys into the files of the
   five it installs.
