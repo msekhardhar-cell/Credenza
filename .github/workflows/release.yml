@@ -1,0 +1,52 @@
+# A tag such as v1.2.3: tests, builds the Flatpak and releases it on GitHub.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the version in the source
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          cargo=$(sed -nE '/^\[workspace.package\]/,/^\[/s/^version = "(.*)"$/\1/p' Cargo.toml)
+          if [ "$cargo" != "$version" ]; then
+              echo "::error file=Cargo.toml::the tag is $GITHUB_REF_NAME, and the version here $cargo"
+              exit 1
+          fi
+          metainfo=packaging/flatpak/io.github.magiskboy.Credenza.metainfo.xml
+          if ! grep -qF "<release version=\"$version\"" "$metainfo"; then
+              echo "::error file=$metainfo::there is no release $version here"
+              exit 1
+          fi
+
+  check:
+    needs: version
+    uses: ./.github/workflows/check.yml
+    with:
+      artifact: credenza-${{ github.ref_name }}
+
+  release:
+    name: Release
+    needs: check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: credenza-${{ github.ref_name }}
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Credenza $GITHUB_REF_NAME" --generate-notes ./*.flatpak
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

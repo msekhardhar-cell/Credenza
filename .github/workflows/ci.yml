@@ -1,0 +1,21 @@
+# Every pull request and commit on main: tests, and a Flatpak to try, among the artifacts of the run.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # On main, each commit keeps its result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+    with:
+      artifact: credenza-dev-${{ github.event.pull_request.head.sha || github.sha }}

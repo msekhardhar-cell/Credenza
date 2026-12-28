@@ -1,0 +1,75 @@
+# Tests Credenza and builds its Flatpak, for ci.yml and release.yml.
+name: Check
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: What to call the artifact with the Flatpak in it
+        type: string
+        required: true
+      retention-days:
+        type: number
+        default: 14
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # Takes a lot of the disk, and nobody debugs what is built here.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  # To build with.
+  PACKAGES: >-
+    cmake libasound2-dev libfontconfig-dev libgstreamer1.0-dev
+    libgstreamer-plugins-base1.0-dev libudev-dev pkg-config
+
+jobs:
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --all --check
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $PACKAGES
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+  test:
+    name: Test
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      # The tests of the music-player play music.
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends $PACKAGES
+          gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --locked --no-fail-fast
+
+  flatpak:
+    name: Build the Flatpak
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          flatpak flatpak-builder binutils elfutils git patch xz-utils zstd
+      # mpv, RetroArch and what they need, which seldom change. Credenza is always built again.
+      - uses: actions/cache@v6
+        with:
+          path: target/flatpak/state
+          key: flatpak-${{ hashFiles('packaging/flatpak/*.yaml', 'vendor/retroarch/**', 'crates/hub-core/src/system.rs') }}
+          restore-keys: flatpak-
+      - run: packaging/flatpak/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.artifact }}
+          path: target/flatpak/*.flatpak
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+          compression-level: 0

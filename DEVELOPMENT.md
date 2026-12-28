@@ -173,6 +173,16 @@ item → settings that count → LaunchPlan (pure) → supervisor starts it → 
 Unit tests are next to the code; queries, launch plans and other deterministic logic must have them. Real media and
 external programs stay out of git. Nothing in `cargo test` runs the Lua scripts for mpv: try those in mpv itself.
 
+GitHub Actions (`.github/workflows/`) formats, lints, tests and builds the Flatpak for every pull request and commit on
+`main`; the Flatpak is among the artifacts of the run for 14 days.
+
+### Releasing
+
+1. Set the version in `Cargo.toml` (`workspace.package`), have `cargo build` write it to `Cargo.lock`, and add a
+   `<release>` to `packaging/flatpak/io.github.magiskboy.Credenza.metainfo.xml`. Commit that to `main`.
+2. `git tag v1.2.3 && git push origin v1.2.3`. The same checks run again, and then the release is on GitHub with the
+   Flatpak. A tag that is not the version in the source is refused.
+
 ## 7. Architecture Decision Records (ADRs)
 
 What holds today, with later amendments worked in. When a decision changes, change its entry here, name the ADR that
