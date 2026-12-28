@@ -17,3 +17,7 @@ sdl3 = { workspace = true }
 sdl3-sys = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# A key that the desktop hears (ADR-0084). Slint has it in the build already.
+zbus = "5"

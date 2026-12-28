@@ -18,13 +18,17 @@ use hub_core::language::MessageTexts;
 use hub_core::{ContentKind, ItemId, KeptItem, MusicAction};
 use hub_players::comic;
 use hub_players::mpv::{Viewing, Watched};
-use hub_players::music::{Ask, Listening, Music, Over, Turn};
+use hub_players::music::{self, Ask, Listening, Music, Turn};
 use hub_traits::{Ended, LaunchError, LaunchPlan, Report, Reporter, Running, Supervisor};
 
 use crate::frontend::Frontend;
 use crate::input::{SharedInput, ShownCombo};
 use crate::session::Session;
 use crate::storage::Storage;
+
+mod overlay;
+
+use overlay::Over;
 
 /// How often to look for what is reported of a player.
 const POLL_EVERY: Duration = Duration::from_millis(50);
@@ -44,6 +48,8 @@ pub enum PlayerRequest {
     Open { name: String, plan: LaunchPlan },
     /// To open the file-explorer.
     Explore(LaunchPlan),
+    /// To open the overlay over what has the screen, or to close it.
+    Overlay,
     /// To stop what is playing.
     Stop,
     /// To do something about the music that goes on.
@@ -78,6 +84,7 @@ pub struct Handoff {
     /// What the music began with, and what its player is stored with, once it runs.
     listening: RefCell<(Option<KeptItem>, Option<String>)>,
     music_timer: slint::Timer,
+    over: Over,
     this: Weak<Self>,
 }
 
@@ -169,6 +176,7 @@ impl Handoff {
             viewing: RefCell::default(),
             timer: slint::Timer::default(),
             music_timer: slint::Timer::default(),
+            over: Over::default(),
             this: this.clone(),
         });
         let this = handoff.this.clone();
@@ -235,6 +243,7 @@ impl Handoff {
                     playing.changes_files = true;
                 }
             }
+            PlayerRequest::Overlay => self.toggle_overlay(),
             PlayerRequest::Stop => {
                 if let Some(playing) = &*self.playing.borrow() {
                     tracing::info!(title = playing.title, "stopping the player");
@@ -298,6 +307,7 @@ impl Handoff {
         if self.playing.borrow().is_none() {
             // Else that is looked for with the other player.
             self.follow_buttons();
+            self.follow_overlay();
         }
         let over = self.take_music();
         // What has the screen now keeps it.
@@ -307,7 +317,10 @@ impl Handoff {
                 let track = self.music.track().unwrap_or_default();
                 self.release(&track.title, None);
             }
-            Some(Turn::Back) => self.restore(),
+            Some(Turn::Back) => {
+                self.drop_overlay();
+                self.restore();
+            }
             None => {}
         }
         if let Some(over) = over {
@@ -316,7 +329,7 @@ impl Handoff {
     }
 
     /// Takes in what the music did since the last time. Returns how its player ended, if it did.
-    fn take_music(&self) -> Option<Over> {
+    fn take_music(&self) -> Option<music::Over> {
         let update = self.music.update();
         if update.changed {
             self.session.set_now_playing(self.music.track());
@@ -344,6 +357,12 @@ impl Handoff {
     /// Takes in what the music did until now. To be called when Hub ends. The player ends then
     /// as well, unless its window is there.
     pub fn close(&self) {
+        if self.has_overlay() {
+            self.drop_overlay();
+            self.set_aside(false);
+            // Those who follow the programs hear it on threads of their own, which end with Hub.
+            std::thread::sleep(overlay::LET_GO_WITHIN);
+        }
         self.music_timer.stop();
         self.take_music();
         if !self.music.is_shown() {
@@ -356,6 +375,8 @@ impl Handoff {
         let item = playing.item.as_ref().map(|item| item.id);
         self.release(&playing.title, item);
         self.follow(playing);
+        // The Hub before may have ended with the overlay open.
+        self.set_aside(false);
     }
 
     /// Waits for what is reported of `playing`.
@@ -433,6 +454,7 @@ impl Handoff {
     fn poll(&self) {
         self.follow_video();
         self.follow_buttons();
+        self.follow_overlay();
         let mut current = self.playing.borrow_mut();
         let Some(playing) = &mut *current else { return };
         let mut lines = Vec::new();
@@ -479,6 +501,7 @@ impl Handoff {
                 self.keep(&watched);
             }
         }
+        self.drop_overlay();
         let title = std::mem::take(&mut playing.title);
         let changes_files = playing.changes_files;
         *current = None;
@@ -525,6 +548,7 @@ impl Handoff {
 
     /// Takes it all back, and leaves the user where they were.
     fn restore(&self) {
+        self.over.key.take();
         self.session.sounds().restore();
         self.input.connect(self.session.gamepads());
         self.combo.set(self.input.active());

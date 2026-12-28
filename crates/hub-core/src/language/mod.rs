@@ -160,6 +160,7 @@ pub struct Texts {
     /// The settings tab.
     pub settings: SettingsTexts,
     /// The settings of players.
+    pub overlay: OverlayTexts,
     pub player: PlayerTexts,
     /// Setting up mpv, and the menu that a gamepad opens in it.
     pub watching: WatchingTexts,
@@ -281,6 +282,8 @@ pub struct SettingsTexts {
     pub fullscreen: &'static str,
     /// Pictures and videos of the screen.
     pub captures: &'static str,
+    /// Opening the overlay over a player with that key.
+    pub overlay_key: &'static str,
     /// How large the interface is.
     pub size: &'static str,
     /// The color of what is on or chosen.
@@ -360,6 +363,17 @@ pub struct SettingsTexts {
     pub key_set: &'static str,
     /// Something without a value.
     pub not_set: &'static str,
+}
+
+/// What there is to do while something that is played waits.
+#[derive(Clone, Copy, Debug)]
+#[allow(missing_docs)]
+pub struct OverlayTexts {
+    /// What the key is for, as the desktop shows it.
+    pub key_purpose: &'static str,
+    pub go_on: &'static str,
+    pub browser: &'static str,
+    pub leave: &'static str,
 }
 
 /// How players are set up.
@@ -709,6 +723,8 @@ pub struct MessageTexts {
     pub not_captured: fn(&dyn Display) -> String,
     /// The same, if it is that the user has not allowed it yet.
     pub captures_off: &'static str,
+    /// The desktop does not let Hub hear the key for the overlay.
+    pub no_overlay_key: &'static str,
     /// The environment variable that sets the theme.
     pub theme_locked: fn(&str) -> String,
 }

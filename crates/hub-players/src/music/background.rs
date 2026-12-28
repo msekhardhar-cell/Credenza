@@ -143,6 +143,11 @@ impl Music {
         }
     }
 
+    /// Tells the player that something of Hub is over its window, or not any more.
+    pub fn set_aside(&self, on: bool) {
+        self.ask(&Ask::Aside { on });
+    }
+
     /// Has the player show which `files` are favorites, also one that comes later.
     pub fn set_favorites(&self, files: Vec<PathBuf>) {
         let files = files.into_iter().filter(|path| can_be_said(path));
@@ -337,6 +342,8 @@ mod tests {
     struct FakeRunning(Rc<RefCell<Vec<String>>>);
 
     impl Running for FakeRunning {
+        fn hold(&self, _: bool) {}
+
         fn stop(&self) {
             self.say(hub_pipe::quit());
         }

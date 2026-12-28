@@ -1125,6 +1125,32 @@ end
 
 local function toggle_pause() mp.commandv("no-osd", "cycle", "pause") end
 
+-- While something of Hub is over the video (ADR-0084), that waits. Gamepads are heard here all the
+-- same, but are not meant.
+local aside = nil
+local deaf_until = 0
+
+local function set_aside(on)
+    if on and not aside then
+        let_go()
+        aside = {was_paused = mp.get_property_bool("pause", false)}
+        mp.set_property_bool("pause", true)
+    elseif aside and not on then
+        mp.set_property_bool("pause", aside.was_paused)
+        aside = nil
+        -- What brought the user back is not meant for the video either.
+        deaf_until = mp.get_time() + 0.3
+    end
+end
+
+mp.register_script_message("hub-aside", function(on) set_aside(on == "yes") end)
+-- Whoever is back at the video goes on with it, whatever became of Hub.
+mp.observe_property("focused", "bool", function(_, focused)
+    if focused then
+        set_aside(false)
+    end
+end)
+
 local moved_at = 0
 
 -- One step within what is open; a button that is held goes on at a pace one can follow.
@@ -1300,6 +1326,12 @@ local function each_key(run)
             if binding.held then
                 act = function(happened) binding.act(happened.event, happened.canceled) end
             end
+            local meant = act
+            act = function(...)
+                if not aside and mp.get_time() >= deaf_until then
+                    meant(...)
+                end
+            end
             run(key, act, {complex = binding.held or false}, binding.open_only)
         end
     end
@@ -1360,7 +1392,7 @@ mp.observe_property("mouse-pos", "native", function(_, mouse)
 end)
 
 mp.observe_property("pause", "bool", function(_, paused)
-    if hold or mp.get_time() - loaded_at < 0.3 then
+    if hold or aside or mp.get_time() - loaded_at < 0.3 then
         return
     end
     if paused and (view == nil or view == "seek") then

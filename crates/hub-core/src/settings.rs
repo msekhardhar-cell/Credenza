@@ -119,6 +119,8 @@ pub struct Preferences {
     pub fullscreen: bool,
     /// Whether pictures and videos of the screen can be made.
     pub captures: bool,
+    /// Whether Shift+Tab opens the overlay.
+    pub overlay_key: bool,
     /// How large the interface is, as one of [`SIZES`].
     pub size: u32,
     /// The color of what is on or chosen, as one of [`ACCENTS`].
@@ -327,6 +329,8 @@ pub enum SettingsRequest {
     Restart,
     /// Ask the system to allow pictures and videos of the screen, or do without.
     Captures(bool),
+    /// Ask the desktop to hear Shift+Tab for the overlay, or do without.
+    OverlayKey(bool),
     /// Delete this picture or video of the screen.
     DeleteCapture(PathBuf),
     /// Make the interface this large, as one of [`SIZES`].

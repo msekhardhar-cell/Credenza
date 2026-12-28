@@ -89,6 +89,15 @@ fn the_sections_stay_beside_the_page() {
     assert_eq!(press(&mut pages, &[Down, Down, Down, Left]), None);
     assert!(pages.view().in_sections);
 
+    // What the desktop has to allow is only asked for: the switch follows once it has.
+    let labels = pages.view().rows;
+    let key = labels
+        .iter()
+        .position(|row| row.label == "Overlay with Shift+Tab");
+    open(&mut pages, &["Interface"]);
+    let asked = press(&mut pages, &vec![Down; key.unwrap()]).or(press(&mut pages, &[Confirm]));
+    assert_eq!(asked, Some(SettingsRequest::OverlayKey(true)));
+
     // Further in, only back leaves a page.
     open(&mut pages, &["Games", "Theme"]);
     press(&mut pages, &[Left]);

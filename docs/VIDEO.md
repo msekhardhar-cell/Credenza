@@ -40,6 +40,11 @@ has for a button or key wins over the script, except in what is open. All other 
 always do in mpv; M, which mutes there, is the menu here, as in all of Credenza (ADR-0077). Another interface for mpv, such as uosc, would be shown as well: leave it out of the
 `scripts` folder.
 
+### The overlay
+
+Guide, or Shift+Tab once it is on in *Settings › Interface*, opens Credenza's overlay (ADR-0084). The video pauses until
+it is closed, unless it was paused before.
+
 ### Settings while watching
 
 They are for the video that plays, and only for this time: the next episode, and the same one opened

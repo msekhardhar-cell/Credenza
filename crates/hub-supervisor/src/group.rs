@@ -239,11 +239,16 @@ fn follow(
             Ok(Event::Said(line)) => report(Report::Said(line)),
             Ok(Event::Say(line)) => talk.say(line),
             Ok(Event::Silent) => talk.silent(),
+            Ok(Event::Hold(held)) => {
+                signal(group, if held { Signal::STOP } else { Signal::CONT });
+            }
             Ok(Event::Stop) if asked.or(stopped).is_some() => {}
             Ok(Event::Stop) if talk.quit() => asked = Some(Instant::now()),
             Ok(Event::Stop) => {
                 stopped = Some(Instant::now());
                 signal(group, Signal::TERM);
+                // One that is held would not hear it.
+                signal(group, Signal::CONT);
             }
             #[cfg(target_os = "linux")]
             Ok(Event::Changed) => {}

@@ -4,9 +4,9 @@ use hub_traits::{Control, Key};
 
 use super::{
     BiosTexts, BootTexts, CaptureTexts, CollectionTexts, DateTexts, DetailTexts, FilterTexts,
-    KeyTexts, ListeningTexts, MatchingTexts, MessageTexts, PlayerTexts, PlayingTexts, ReaderTexts,
-    SettingsTexts, StartTexts, Texts, TroubleTexts, UiTexts, WatchedTexts, WatchingTexts,
-    thousands,
+    KeyTexts, ListeningTexts, MatchingTexts, MessageTexts, OverlayTexts, PlayerTexts, PlayingTexts,
+    ReaderTexts, SettingsTexts, StartTexts, Texts, TroubleTexts, UiTexts, WatchedTexts,
+    WatchingTexts, thousands,
 };
 
 /// `names` as a text lists them.
@@ -241,6 +241,7 @@ pub(super) const TEXTS: Texts = Texts {
 
         fullscreen: "Full screen",
         captures: "Screen capture",
+        overlay_key: "Overlay with Shift+Tab",
         size: "Interface size",
         accent: "Accent color",
         date_time: "Date & time",
@@ -352,6 +353,12 @@ pub(super) const TEXTS: Texts = Texts {
 
         key_set: "Set",
         not_set: "Not set",
+    },
+    overlay: OverlayTexts {
+        key_purpose: "Open the overlay over what plays",
+        go_on: "Continue",
+        browser: "Browser",
+        leave: "Quit",
     },
     player: PlayerTexts {
         player: "Player",
@@ -602,6 +609,7 @@ pub(super) const TEXTS: Texts = Texts {
         ended_badly: |title| format!("{title} ended with an error. The log says more."),
         not_captured: |error| format!("Nothing was captured: {error}"),
         captures_off: "Nothing was captured. Turn on Screen capture under Settings › Interface.",
+        no_overlay_key: "The desktop did not allow Shift+Tab.",
         theme_locked: |variable| format!("{variable} sets the theme for this run."),
     },
 };

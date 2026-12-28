@@ -46,6 +46,7 @@ mod http;
 mod input;
 mod lookups;
 mod outputs;
+mod overlay_key;
 mod players;
 mod programs;
 mod recovery;

@@ -67,8 +67,10 @@ These are project laws. Do not violate them without explicit human approval.
    The **sole exception (ADR-0014)** is
    the `music-player`, which may run in the **background** concurrently with the
    Hub frontend (mini-player, controlled over `hub-pipe`, ADR-0038, ADR-0076); a game/video handoff still claims
-   the audio device and pauses it. There is no visual overlay over a running
-   game/video. (ADR-0012, ADR-0014)
+   the audio device and pauses it.
+   **The overlay (ADR-0084)** is a window of Hub's own above the player, which is set aside
+   meanwhile: a game is held, a video pauses, and our programs leave the gamepad alone. Nothing is
+   injected into a player, and no button is kept from one that runs. (ADR-0012, ADR-0014)
 3. **No in-app content engines.** Hub decodes and renders no content: comics and
    music run in the **first-party standalone apps** (`comic-reader`,
    `music-player`), launched and supervised like any external player. Hub keeps

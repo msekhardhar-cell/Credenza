@@ -1,0 +1,173 @@
+// What can be done while a game or a video waits behind it; see src/window/overlay.rs. A window
+// of its own, and see-through where nothing is.
+
+import { Icon } from "icons.slint";
+import { Palette } from "palette.slint";
+import { ShellText } from "shell-text.slint";
+
+component Choice inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> focused;
+    callback picked();
+    property <color> ink: root.focused ? Palette.page : Palette.text;
+    animate ink { duration: 150ms; }
+
+    background: root.focused ? Palette.text : Palette.high.with-alpha(0.75);
+    animate background { duration: 150ms; }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                width: self.size;
+                height: self.size;
+                name: root.icon;
+                ink: root.ink;
+                size: root.label == "" ? 24px : 38px;
+            }
+        }
+        if root.label != "": ShellText {
+            text: root.label;
+            color: root.ink;
+            font-size: Palette.font-row;
+            font-weight: 700;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    TouchArea {
+        clicked => { root.picked(); }
+    }
+}
+
+export component OverlayWindow inherits Window {
+    // How large the screen is. The window covers it, so that the pointer never gets to the player:
+    // to one that is held, GNOME finds then that it does not respond, and offers to end it.
+    // It is not to fill the screen the usual way, as nothing would be seen behind it.
+    in property <length> screen-width: 1280px;
+    in property <length> screen-height: 720px;
+    // What waits, and the time.
+    in property <string> waits;
+    in property <string> clock;
+    // What there is to do with it: icons and names.
+    in property <[{ icon: string, label: string }]> choices;
+    // The music, if there is any.
+    in property <bool> has-music;
+    in property <string> track;
+    in property <string> artist;
+    in property <image> cover;
+    in property <bool> plays;
+    // Which has focus: of the choices, or of the buttons of the music.
+    in property <bool> in-music;
+    in property <int> focused;
+
+    // As in shell.slint.
+    callback key(string, bool);
+    // One was clicked: whether it is of the music, and its place.
+    callback picked(bool, int);
+    // It was clicked where there is nothing.
+    callback beside();
+
+    title: "Credenza";
+    icon: @image-url("icon.svg");
+    no-frame: true;
+    width: root.screen-width;
+    height: root.screen-height;
+    background: #00000080;
+    forward-focus: scope;
+
+    scope := FocusScope {
+        key-pressed(event) => {
+            root.key(event.text, event.repeat);
+            accept
+        }
+    }
+
+    TouchArea {
+        clicked => { root.beside(); }
+    }
+
+    Rectangle {
+        width: 860px;
+        height: root.has-music ? 420px : 312px;
+        background: Palette.page.with-alpha(0.94);
+
+        // What is between the buttons is not beside.
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 32px;
+            spacing: 24px;
+
+            HorizontalLayout {
+                height: 36px;
+                ShellText {
+                    text: root.waits;
+                    color: Palette.text;
+                    font-size: Palette.font-heading;
+                    font-weight: 800;
+                    overflow: elide;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                ShellText {
+                    text: root.clock;
+                    color: Palette.dim;
+                    font-size: Palette.font-row;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+            HorizontalLayout {
+                height: 188px;
+                spacing: 14px;
+                for choice[index] in root.choices: Choice {
+                    icon: choice.icon;
+                    label: choice.label;
+                    focused: !root.in-music && index == root.focused;
+                    // All are as wide as each other, whatever they are called.
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    picked => { root.picked(false, index); }
+                }
+            }
+            if root.has-music: HorizontalLayout {
+                height: 84px;
+                spacing: 14px;
+                Image {
+                    width: 84px;
+                    source: root.cover;
+                    image-fit: ImageFit.cover;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    horizontal-stretch: 1;
+                    ShellText {
+                        text: root.track;
+                        color: Palette.text;
+                        font-size: Palette.font-row;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                    ShellText {
+                        text: root.artist;
+                        color: Palette.dim;
+                        font-size: Palette.font-small;
+                        overflow: elide;
+                    }
+                }
+                for icon[index] in ["previous", root.plays ? "pause" : "play", "next"]: Choice {
+                    width: 84px;
+                    icon: icon;
+                    focused: root.in-music && index == root.focused;
+                    picked => { root.picked(true, index); }
+                }
+            }
+        }
+    }
+}

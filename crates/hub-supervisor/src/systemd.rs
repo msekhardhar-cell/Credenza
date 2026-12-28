@@ -210,9 +210,19 @@ impl Unit {
 
     /// Has systemd stop it. Returns when that was.
     fn stop(&self) -> zbus::Result<Instant> {
+        // One that is held would not hear it. To stop it is worth trying all the same.
+        if let Err(error) = self.hold(false) {
+            tracing::debug!(%error, "cannot let the player go on before it is stopped");
+        }
         let stop = (&self.name, "replace");
         let _: OwnedObjectPath = self.manager.call("StopUnit", &stop)?;
         Ok(Instant::now())
+    }
+
+    /// Has systemd hold it where it is, or let it go on.
+    fn hold(&self, held: bool) -> zbus::Result<()> {
+        let method = if held { "FreezeUnit" } else { "ThawUnit" };
+        self.manager.call(method, &self.name)
     }
 
     /// Waits until it is over, and stops it when `events` say so. Returns what to report
@@ -299,12 +309,23 @@ impl Unit {
                     Ok(Event::Said(line)) => report(Report::Said(line)),
                     Ok(Event::Say(line)) => talk.say(line),
                     Ok(Event::Silent) => talk.silent(),
+                    Ok(Event::Hold(held)) => {
+                        if let Err(error) = self.hold(held) {
+                            tracing::warn!(%error, held, "cannot hold the player or let it go on");
+                        }
+                    }
                     event => break event,
                 }
             };
             match event {
                 // Taken out above.
-                Ok(Event::Changed | Event::Say(_) | Event::Said(_) | Event::Silent) => {}
+                Ok(
+                    Event::Changed
+                    | Event::Say(_)
+                    | Event::Said(_)
+                    | Event::Silent
+                    | Event::Hold(_),
+                ) => {}
                 Ok(Event::Stop) if asked.or(stopped).is_some() => {}
                 Ok(Event::Stop) if talk.quit() => asked = Some(Instant::now()),
                 Ok(Event::Stop) => stopped = Some(self.stop()?),

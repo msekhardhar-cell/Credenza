@@ -4,6 +4,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -70,6 +71,8 @@ pub struct App {
     /// Nothing if there was one that could not be opened.
     open: RefCell<Option<Open>>,
     pub input: RefCell<Input>,
+    /// Whether something of Hub is over the window, for which gamepads are.
+    aside: Arc<AtomicBool>,
     pictures: Rc<VecModel<Picture>>,
     places: Rc<VecModel<Place>>,
     /// What is in each slot, and the number of its picture.
@@ -92,14 +95,16 @@ pub fn run(options: Options) -> Result<()> {
     let pipe = options.stdio.then(Pipe::open);
     let mut pipe = pipe.transpose().context("speaking to Hub")?;
     let window = ReaderWindow::new().context("opening a window")?;
+    let aside = Arc::new(AtomicBool::new(false));
     if let Some(pipe) = &mut pipe {
-        let hear = |heard: Heard<Asked>| match heard {
+        let told = aside.clone();
+        let hear = move |heard: Heard<Asked>| match heard {
             Heard::Quit => {
                 let _ = slint::quit_event_loop();
             }
             // Whoever reads goes on without Hub.
-            Heard::Gone => {}
-            Heard::Asked(asked) => match asked {},
+            Heard::Gone => told.store(false, Ordering::Relaxed),
+            Heard::Asked(Asked::Aside { on }) => told.store(on, Ordering::Relaxed),
         };
         pipe.listen(hear).context("listening to Hub")?;
     }
@@ -126,6 +131,7 @@ pub fn run(options: Options) -> Result<()> {
         open: RefCell::default(),
         // Gamepads can take a while to open. The pages do not wait for that.
         input: RefCell::new(Input::scripted(None)),
+        aside,
         pictures,
         places,
         shown: RefCell::new([(None, 0); SLOTS]),
@@ -253,7 +259,11 @@ impl App {
             app.input.replace(Input::open(None, assigned));
             app.devices.start(TimerMode::Repeated, FRAME, move || {
                 if let Some(app) = this.upgrade() {
-                    let any = app.input.borrow_mut().update(Instant::now());
+                    let any = {
+                        let mut input = app.input.borrow_mut();
+                        input.set_away(app.aside.load(Ordering::Relaxed));
+                        input.update(Instant::now())
+                    };
                     let gamepad = app.input.borrow().active() == Combo::Gamepad;
                     app.window.set_gamepad(gamepad);
                     if any {

@@ -27,6 +27,7 @@ Without a command, Credenza is started, or shown if it runs already.
   play <file> [--wait]             play something from the library, and wait until that is over
   scan                             look for new content, and wait until that is done
   status [--json]                  say whether Credenza runs, and what plays
+  overlay                          open the overlay over what is played, or close it
   quit                             end Credenza
 
   config list [--json]             say what everything is set to
@@ -63,6 +64,8 @@ pub enum Command {
         wait: bool,
     },
     Scan,
+    /// Open or close the overlay over what is played.
+    Overlay,
     Status {
         json: bool,
     },
@@ -193,6 +196,7 @@ fn action(command: &str, rest: &[String], token: Option<String>) -> Result<Actio
         ("play", [file]) => first(play(file, false)?),
         ("play", [file, "--wait"] | ["--wait", file]) => first(play(file, true)?),
         ("scan", []) => Action::Do(Command::Scan),
+        ("overlay", []) => Action::Do(Command::Overlay),
         ("status", []) => Action::Do(Command::Status { json: false }),
         ("status", ["--json"]) => Action::Do(Command::Status { json: true }),
         ("quit", []) => Action::Do(Command::Quit),
@@ -330,7 +334,7 @@ fn ask_or_do(command: &Command, dirs: &Dirs) -> Result<String> {
         Command::Status { json: false } => Ok("Credenza is not running\n".into()),
         // As it is to be, or will be when it starts.
         Command::Quit | Command::Scan => Ok(String::new()),
-        Command::Show { .. } | Command::Open { .. } | Command::Play { .. } => {
+        Command::Overlay | Command::Show { .. } | Command::Open { .. } | Command::Play { .. } => {
             bail!("Credenza is not running")
         }
     }

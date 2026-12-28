@@ -23,7 +23,7 @@ use hub_input::Assigned;
 use hub_installer::{Change, End, Installer, Outcome};
 use hub_players::emulator::Emulators;
 use hub_store::Settings;
-use hub_traits::Supervisor;
+use hub_traits::{LaunchPlan, Supervisor};
 use slint_interpreter::ComponentHandle;
 
 use crate::LOOK_EVERY;
@@ -39,6 +39,7 @@ use crate::http::DesktopHttp;
 use crate::input::SharedInput;
 use crate::lookups::Lookups;
 use crate::outputs::Outputs;
+use crate::overlay_key::OverlayKey;
 use crate::scans::Scans;
 use crate::session::{Scan, Session};
 use crate::setup::Setup;
@@ -70,6 +71,9 @@ pub struct Frontend {
     /// The one that comes with Hub, if there is one for this machine.
     browser: Option<Browser>,
     captures: Rc<Captures>,
+    /// While the desktop asks the user whether Shift+Tab may be heard.
+    overlay_key: RefCell<Option<OverlayKey>>,
+    overlay_key_timer: slint::Timer,
     /// What the BIOS files are for that emulators are getting, by their ids, and what is to be
     /// said if they are not found.
     getting: RefCell<BTreeMap<String, BiosQuestion>>,
@@ -123,6 +127,8 @@ impl Frontend {
             first_installs,
             browser,
             captures,
+            overlay_key: RefCell::default(),
+            overlay_key_timer: slint::Timer::default(),
             getting: RefCell::default(),
             restarts: Cell::default(),
             this: this.clone(),
@@ -193,6 +199,36 @@ impl Frontend {
                 frontend.refresh();
             }
         }
+    }
+
+    /// Has the desktop ask the user whether Shift+Tab may open the overlay, and keeps the answer.
+    fn ask_for_overlay_key(&self) {
+        let key = OverlayKey::ask(self.storage.texts());
+        self.overlay_key.replace(Some(key));
+        let this = self.this.clone();
+        let look = move || {
+            if let Some(frontend) = this.upgrade() {
+                frontend.follow_overlay_key();
+            }
+        };
+        let repeated = slint::TimerMode::Repeated;
+        self.overlay_key_timer.start(repeated, LOOK_EVERY, look);
+    }
+
+    fn follow_overlay_key(&self) {
+        let answer = self.overlay_key.borrow().as_ref().map(OverlayKey::answer);
+        let Some(Some(allowed)) = answer else {
+            return;
+        };
+        // It is heard only while something plays.
+        self.overlay_key.take();
+        self.overlay_key_timer.stop();
+        self.storage.settings.borrow_mut().set_overlay_key(allowed);
+        if !allowed {
+            let notice = self.storage.texts().messages.no_overlay_key;
+            self.session.set_notice(notice);
+        }
+        self.refresh();
     }
 
     fn handle(&self, request: SettingsRequest) {
@@ -329,6 +365,14 @@ impl Frontend {
             }
             SettingsRequest::Captures(allowed) => {
                 self.captures.allow(allowed);
+                String::new()
+            }
+            SettingsRequest::OverlayKey(on) => {
+                if on {
+                    self.ask_for_overlay_key();
+                } else {
+                    settings().set_overlay_key(false);
+                }
                 String::new()
             }
             SettingsRequest::DeleteCapture(path) => match self.captures.delete(&path) {
@@ -667,6 +711,11 @@ impl Frontend {
             self.watch_installs();
             self.refresh();
         }
+    }
+
+    /// How to open the browser over something that waits, if it is there.
+    pub fn small_browser_plan(&self) -> Option<LaunchPlan> {
+        self.browser.as_ref().and_then(Browser::small_launch_plan)
     }
 
     /// Leaves the programs that Hub installed as they are until [`resume`](Self::resume_installs),
@@ -1028,6 +1077,7 @@ impl Frontend {
             // Not what is set: the command line and the system have a say too.
             fullscreen: self.fullscreen.get(),
             captures: self.captures.allowed(),
+            overlay_key: self.storage.settings.borrow().overlay_key(),
             size: self.appearance.size(),
             accent: setup.accent,
             time: setup.time,

@@ -260,6 +260,10 @@ pub trait Running {
     /// Returns at once; the [`Report`] of its end follows.
     fn stop(&self);
 
+    /// Holds it where it is, with everything it has started, or lets it go on. Held, it neither
+    /// draws nor plays nor takes input. Returns at once.
+    fn hold(&self, held: bool);
+
     /// Says this `line` to it, if its plan is a [piped](LaunchPlan::piped) one: once it runs, and
     /// after what was said before. Returns at once.
     fn say(&self, line: String);

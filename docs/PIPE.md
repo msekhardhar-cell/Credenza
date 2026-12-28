@@ -31,6 +31,7 @@ what changed. Names in `params` that are not known are ignored, and so are lines
 
 | From | Method | Params | |
 |---|---|---|---|
+| Hub | `aside` | `on` | The overlay is over the window, or not any more. The program ignores gamepads meanwhile (ADR-0084) |
 | Program | `progress` | `path`, `page`, `pages`, `finished`, `time` | Another page shows. At most every half second |
 
 `path` is absolute, and another one after going on to the next comic. `page` counts from 1, `finished` says
@@ -45,6 +46,7 @@ whether the last page was seen, and `time` is in seconds since the Unix epoch.
 | Hub | `favorites` | `paths` | To show which files are favorites. All of them, each time |
 | Hub | `play`, `pause`, `toggle`, `previous`, `next` | | |
 | Hub | `show` | | To show the window |
+| Hub | `aside` | `on` | As for the comic-reader |
 | Program | `status` | `shown`, `track` | Something is other than before, or the track went on from another place |
 | Program | `marked` | `path`, `on` | The user made a file a favorite in the player, or it is none any more |
 | Program | `heard` | `path` | A file was heard: half of it, or four minutes, without what was skipped |

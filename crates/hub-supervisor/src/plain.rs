@@ -101,6 +101,8 @@ fn follow(
                 talk.silent();
                 false
             }
+            // Not possible here.
+            Ok(Event::Hold(_)) => false,
             Ok(Event::Stop) if asked.is_some() => false,
             Ok(Event::Stop) if talk.quit() => {
                 asked = Some(Instant::now());

@@ -25,6 +25,11 @@ pub enum Asked {
     Next,
     /// To show the window.
     Show,
+    /// Something of Hub is over the window, or not any more. Gamepads are not for the player until
+    /// then, which hears them all the same.
+    Aside {
+        on: bool,
+    },
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
@@ -191,6 +196,10 @@ mod tests {
                 r#"{"jsonrpc":"2.0","method":"favorites","params":{"paths":["/m/2.mp3"]}}"#,
             ),
             (Asked::Toggle, r#"{"jsonrpc":"2.0","method":"toggle"}"#),
+            (
+                Asked::Aside { on: true },
+                r#"{"jsonrpc":"2.0","method":"aside","params":{"on":true}}"#,
+            ),
         ] {
             assert_eq!(line(&asked).unwrap(), text);
             assert_eq!(read(text), Some(asked));

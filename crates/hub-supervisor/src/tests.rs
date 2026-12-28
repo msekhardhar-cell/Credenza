@@ -129,6 +129,51 @@ with_both! {
     one_that_does_not_listen_is_stopped_all_the_same
     what_is_said_to_it_arrives_in_order
     one_that_does_not_read_much_is_stopped_all_the_same
+    it_waits_while_it_is_held
+    one_that_is_held_can_be_stopped
+}
+
+/// Something that makes a file longer all the time, once that has begun.
+fn counting(backend: Backend, out: &Path) -> Player {
+    // It ends by itself with the folder, should the test fail.
+    let out_path = out.display();
+    let count = format!("echo 1 > {out_path}; while echo 1 >> {out_path}; do sleep 0.02; done");
+    let player = Player::shell(backend, &count);
+    written(out);
+    player
+}
+
+fn it_waits_while_it_is_held(backend: Backend) {
+    let folder = Folder::new(backend, "held");
+    let out = folder.file("out");
+    let player = counting(backend, &out);
+    let length = || std::fs::metadata(&out).unwrap().len();
+    player.running.hold(true);
+    std::thread::sleep(Duration::from_millis(300));
+    let held = length();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(length(), held);
+    player.running.hold(false);
+    let since = Instant::now();
+    while length() == held {
+        assert!(
+            since.elapsed() < Duration::from_secs(5),
+            "it does not go on"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    player.running.stop();
+    assert_eq!(player.end(), Ended::Stopped);
+}
+
+fn one_that_is_held_can_be_stopped(backend: Backend) {
+    let folder = Folder::new(backend, "held-stopped");
+    let player = counting(backend, &folder.file("out"));
+    player.running.hold(true);
+    let asked = Instant::now();
+    player.running.stop();
+    assert_eq!(player.end(), Ended::Stopped);
+    assert!(asked.elapsed() < GRACE, "it did not hear it");
 }
 
 fn scripts(before: &str, started: &str, ended: &str) -> Scripts {

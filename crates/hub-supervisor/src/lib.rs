@@ -110,6 +110,8 @@ impl PlayerSupervisor {
 enum Event {
     /// To stop it.
     Stop,
+    /// To hold it where it is, or to let it go on.
+    Hold(bool),
     /// To say this line to it.
     Say(String),
     /// That it wrote this line.
@@ -128,6 +130,10 @@ impl Running for Handle {
     fn stop(&self) {
         // Nobody listens once the player is gone, and that is what is wanted.
         let _ = self.0.send(Event::Stop);
+    }
+
+    fn hold(&self, held: bool) {
+        let _ = self.0.send(Event::Hold(held));
     }
 
     fn say(&self, line: String) {

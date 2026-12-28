@@ -1,12 +1,17 @@
-//! What the `comic-reader` says.
+//! What Hub asks the `comic-reader` for, and what that says.
 
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// What Hub asks the reader for: nothing yet but to end.
-#[derive(Deserialize, Debug)]
-pub enum Asked {}
+/// What Hub asks the reader for.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+#[serde(tag = "method", content = "params", rename_all = "kebab-case")]
+pub enum Asked {
+    /// Something of Hub is over the window, or not any more. Gamepads are not for the reader until
+    /// then, which hears them all the same.
+    Aside { on: bool },
+}
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
 #[serde(tag = "method", content = "params", rename_all = "kebab-case")]

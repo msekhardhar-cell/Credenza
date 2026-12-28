@@ -534,6 +534,7 @@ impl App {
     /// Hub is gone. Music that nobody can see goes with it, as nobody could end it.
     pub fn go_on_alone(&self) {
         self.hub.take();
+        self.input.borrow_mut().set_away(false);
         if self.window.borrow().is_none() {
             return self.quit();
         }

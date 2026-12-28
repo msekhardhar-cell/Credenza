@@ -53,6 +53,8 @@ Credenza has two parts:
   a gamepad. See [`docs/FILE_EXPLORER.md`](./docs/FILE_EXPLORER.md).
 - **A browser of its own**, for the web and its videos, in *Settings › Utilities*. It is Chromium in the build of
   ungoogled-chromium, is downloaded at the first start (210 MB, 800 MB on the disk) and stays up to date. It takes a mouse and a keyboard.
+- **An overlay over whatever plays**, with the browser and your music: the Guide button, or Shift+Tab once
+  it is on in *Settings › Interface*. A game or video waits meanwhile.
 - **Pictures and videos of the screen** from the gamepad, of anything that plays. See
   [`docs/CAPTURES.md`](./docs/CAPTURES.md).
 - **For scripts, too.** Commands change settings, open a tab or play a file, and wait until that is

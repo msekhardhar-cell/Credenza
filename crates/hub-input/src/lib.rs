@@ -17,6 +17,11 @@ mod hear;
 mod keyboard;
 mod pads;
 mod repeat;
+#[cfg(target_os = "linux")]
+mod shortcut;
+#[cfg(not(target_os = "linux"))]
+#[path = "no_shortcut.rs"]
+mod shortcut;
 mod stick;
 mod twice;
 mod wheel;
@@ -36,8 +41,19 @@ use hear::Hearing;
 
 use pads::Pads;
 use repeat::{Repeater, repeats};
+pub use shortcut::Shortcut;
 use twice::Twice;
 use wheel::Wheel;
+
+/// What came of a [`Shortcut`].
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ShortcutHeard {
+    /// The desktop hears it from now on.
+    Allowed,
+    /// The desktop or the user does not want that, or cannot. Nothing comes after that.
+    Refused(String),
+    Pressed,
+}
 
 /// What the user said the buttons of a gamepad are.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -206,6 +222,23 @@ impl Input {
         any
     }
 
+    /// Leaves the devices to the program that has them again, or takes them while it is held. Only
+    /// for one that began with [`away`](Self::away), whose gamepads stay open.
+    pub fn set_away(&mut self, away: bool) {
+        if away == self.away {
+            return;
+        }
+        self.away = away;
+        // What is held by then was not meant for this.
+        self.queue.clear();
+        self.repeater = Repeater::default();
+    }
+
+    /// Whether the button in the middle of a gamepad was pressed.
+    pub fn take_guide(&mut self) -> bool {
+        self.pads.as_mut().is_some_and(Pads::take_guide)
+    }
+
     /// Whether the devices are left to another program; see [`away`](Self::away).
     pub fn is_away(&self) -> bool {
         self.away
@@ -243,8 +276,12 @@ impl Input {
             }
             return false;
         }
-        let nav = keyboard::map(key).filter(|nav| !repeated || repeats(*nav));
-        self.take(nav)
+        self.take(Self::nav_of(key, repeated))
+    }
+
+    /// What `key` does where the keyboard is in use, for a window that takes it beside a gamepad.
+    pub fn nav_of(key: Key, repeated: bool) -> Option<NavInput> {
+        keyboard::map(key).filter(|nav| !repeated || repeats(*nav))
     }
 
     /// Queues that `target` was clicked, if the mouse is in use. Returns whether it is.
@@ -410,6 +447,20 @@ mod tests {
         assert!(!input.turn_wheel(0.0, 60.0));
         assert_eq!(input.poll(), Some(NavInput::Confirm));
         assert_eq!(input.poll(), None);
+    }
+
+    #[test]
+    fn what_was_pressed_before_is_forgotten_when_the_devices_change_hands() {
+        let mut input = Input::scripted(Some(Combo::KeyboardMouse));
+        input.key(Key::Enter, false);
+        input.set_away(false);
+        assert_eq!(input.poll(), Some(NavInput::Confirm));
+        input.key(Key::Enter, false);
+        input.set_away(true);
+        input.set_away(false);
+        assert_eq!(input.poll(), None);
+        // A window can take keys all the same.
+        assert_eq!(Input::nav_of(Key::Escape, false), Some(NavInput::Back));
     }
 
     #[test]

@@ -74,6 +74,7 @@ BIOS files, in `games/bios/`, for whoever puts them there by hand (ADR-0048):
 | Filter, favorite | F, S | Y, X |
 | Search, menu | `/`, M | Start, Select |
 | End what is being played | | Select and Start, twice |
+| Overlay over what is played | Shift+Tab, if it is on | Guide |
 
 While a gamepad is connected, the keyboard and the mouse do nothing in Hub (ADR-0033).
 `HUB_DESKTOP_INPUT=keyboard` has it ignore gamepads, `=gamepad` the other two.
@@ -194,7 +195,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0007 — Organizing content is customizing the interface**: a view is a query, a layout and a theme, all of it data.
 - **0009 — English only in source.** The `mindset` skill and the language files are exempt.
 - **0012 — A launcher with external players**, not a compositor. *Why:* RetroArch and mpv solve the hard part, with isolation
-  for free. *Cost:* no overlay over a game or video.
+  for free. *Cost:* nothing of Hub can be drawn into a player; the overlay is a window (ADR-0084).
 - **0013 — Ports and adapters**: the core knows no platform.
 - **0014 — All four types hand off.** Music and comics are first-party programs. Music alone may play in the background.
 - **0043 — Released as one Flatpak for Bazzite with GNOME**, with mpv and RetroArch in it. Windows is paused; macOS, SteamOS
@@ -279,6 +280,16 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   player to exit as stopping always does (ADR-0035, ADR-0075), so mpv keeps its position and RetroArch saves a state, and kills it
   when it does not: 10 seconds later, 13 for Hub's own programs. *Why:* the player saw to it before, so there was no way out of one that
   hung. Once is not enough, as games use both buttons. RetroArch still hears them as well, for when Hub is gone; both asking does no harm.
+- **0084 — The overlay is a window of Hub's own over the player**, with the browser and the music, for all four types. It takes back
+  the "no overlay" of ADR-0012. *Why no library in the player,* as Steam has: every graphics API and emulator would need its own, and
+  invariant 1 forbids it. The desktop stacks the windows.
+  - *The player is set aside,* as it hears the gamepad as well: a game is held (`SIGSTOP`, or the freezer of systemd), mpv pauses and
+    turns deaf in its script, and Hub's own programs are told `aside`. Music goes on.
+  - *It covers the whole screen.* GNOME offers to kill a held window that the mouse is over. A click beside the overlay closes it.
+  - *Shift+Tab is heard by the desktop,* through the portal for global shortcuts, which asks the user once. It is taken from all other
+    programs meanwhile, so only while something is played. In the overlay the keyboard works beside a gamepad, unlike ADR-0033.
+  - *Cost:* an online game that is held loses its connection, and a game may see a button that is held when it goes on. Tried on GNOME
+    only.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and
@@ -370,7 +381,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
     finds it by the lock of its profile. Saying that it is in a Flatpak would keep it in, but changes much else in Chromium.
   - *Cost:* fixes come when that project has them, a bad release reaches everybody, passwords are not behind the keyring, and
     there is no Widevine, so no Netflix. YouTube stops the videos of browsers that it takes for robots: seen here with the time zone UTC and with
-    the debugging port open, and not otherwise. *Not there:* opening it over a game, and using it with a gamepad, which can only end it.
+    the debugging port open, and not otherwise. *Not there:* using it with a gamepad, which can only end it.
 
 ## Credits
 

@@ -24,6 +24,7 @@ const FULLSCREEN: &str = "fullscreen";
 const SIZE: &str = "size";
 const ACCENT: &str = "accent";
 const CAPTURES: &str = "captures";
+const OVERLAY_KEY: &str = "overlay.key";
 const CLOCK: &str = "time.format";
 const SHOWS_DATE: &str = "time.date";
 const DATE: &str = "time.date-format";
@@ -251,6 +252,15 @@ impl Settings {
         self.put(CAPTURES, permission.map(String::from));
     }
 
+    /// Whether Shift+Tab opens the overlay. The user allowed it then.
+    pub fn overlay_key(&self) -> bool {
+        self.json(OVERLAY_KEY).unwrap_or(false)
+    }
+
+    pub fn set_overlay_key(&mut self, on: bool) {
+        self.put_json(OVERLAY_KEY, Some(on));
+    }
+
     /// How loud the sounds of the interface are, in percent.
     pub fn sound_volume(&self) -> Option<u32> {
         self.json(SOUND_VOLUME)
@@ -422,6 +432,9 @@ pub(crate) mod tests {
         settings.set_size(90);
         settings.set_accent([95, 208, 197]);
         settings.set_captures(Some("token"));
+        assert!(!settings.overlay_key());
+        settings.set_overlay_key(true);
+        assert!(settings.overlay_key());
         let time = TimeStyle {
             clock: ClockStyle::Hours12,
             shows_date: true,

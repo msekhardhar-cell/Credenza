@@ -631,6 +631,13 @@ impl Session {
         self.open_program(&emulator.name, plan);
     }
 
+    /// Opens the overlay over what is played, or closes it.
+    pub fn ask_for_overlay(&self) {
+        if let Some(handler) = self.on_player.get() {
+            handler(PlayerRequest::Overlay);
+        }
+    }
+
     /// Opens a program that is called `name`, as `plan` says.
     pub fn open_program(&self, name: &str, plan: LaunchPlan) {
         self.set_notice("");

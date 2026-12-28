@@ -116,6 +116,16 @@ impl SharedInput {
         self.looked().take_left()
     }
 
+    /// Whether the overlay was asked for on a gamepad.
+    pub fn take_guide(&self) -> bool {
+        self.looked().take_guide()
+    }
+
+    /// Takes the devices while the player that has them is held, or leaves them to it again.
+    pub fn borrow_from_player(&self, on: bool) {
+        self.borrow_mut().set_away(!on);
+    }
+
     /// The devices, looked at if a player has them: nobody else does that then.
     fn looked(&self) -> RefMut<'_, Input> {
         let mut input = self.borrow_mut();
@@ -141,6 +151,24 @@ impl SharedInput {
                     && input.borrow_mut().key(key, *repeated)
                 {
                     then();
+                }
+                Value::Void
+            })
+            .map_err(|error| anyhow!("failed to set the 'key' callback: {error:?}"))
+    }
+
+    /// Has `press` told what the keys do that are pressed in `window`, also while there is a
+    /// gamepad.
+    pub fn take_keys_beside_gamepad(
+        window: &ComponentInstance,
+        press: impl Fn(NavInput) + 'static,
+    ) -> Result<()> {
+        window
+            .set_callback("key", move |args| {
+                if let [Value::String(text), Value::Bool(repeated)] = args
+                    && let Some(nav) = key_of(text).and_then(|key| Input::nav_of(key, *repeated))
+                {
+                    press(nav);
                 }
                 Value::Void
             })

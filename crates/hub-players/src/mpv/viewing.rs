@@ -1,13 +1,15 @@
-//! Talking to a running mpv over its socket (ADR-0015, ADR-0039). Hub only listens: buttons
-//! and menus are up to mpv, and stopping it to the supervisor.
+//! Talking to a running mpv over its socket (ADR-0015, ADR-0039). Hub listens, and says only when
+//! something of its own is over the video (ADR-0084): buttons and menus are up to mpv, and stopping
+//! it to the supervisor.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use super::Watched;
+use super::watch::aside;
 
 /// How long mpv has to say the last things once it is gone. They are here already then.
 const LAST_WORDS: Duration = Duration::from_millis(500);
@@ -19,6 +21,7 @@ pub struct Viewing {
     watched: Receiver<Watched>,
     over: Arc<AtomicBool>,
     sieve: Sieve,
+    socket: PathBuf,
 }
 
 impl Viewing {
@@ -27,6 +30,7 @@ impl Viewing {
     pub fn start(socket: &Path) -> Option<Self> {
         let (sender, watched) = channel();
         let over = Arc::new(AtomicBool::new(false));
+        let at = socket.to_owned();
         let (socket, is_over) = (socket.to_owned(), over.clone());
         let listen = move || listen::listen(&socket, &is_over, &sender);
         let thread = std::thread::Builder::new().name("mpv".into());
@@ -38,7 +42,17 @@ impl Viewing {
             watched,
             over,
             sieve: Sieve::default(),
+            socket: at,
         })
+    }
+
+    /// Has the video wait and hear nothing while something of Hub is over it, or go on. Returns
+    /// whether mpv was told.
+    pub fn set_aside(&self, on: bool) -> bool {
+        let told = listen::tell(&self.socket, &aside(on));
+        // It is no fault if there is none any more.
+        told.inspect_err(|error| tracing::debug!(%error, on, "mpv is not told to wait"))
+            .is_ok()
     }
 
     /// How far videos were watched since the last time, where it is worth keeping.
@@ -119,6 +133,11 @@ mod listen {
     /// How long to wait for mpv before trying again.
     const RETRY_EVERY: Duration = Duration::from_millis(50);
 
+    /// Sends these `lines` to the mpv at `socket`.
+    pub fn tell(socket: &Path, lines: &str) -> std::io::Result<()> {
+        UnixStream::connect(socket)?.write_all(lines.as_bytes())
+    }
+
     /// Tells `sender` what the mpv at `socket` plays, until that is gone or it `is_over`.
     pub fn listen(socket: &Path, is_over: &AtomicBool, sender: &Sender<Watched>) {
         let mut stream = loop {
@@ -166,6 +185,10 @@ mod listen {
 
     /// mpv listens on a named pipe here, which is not supported yet.
     pub fn listen(_: &Path, _: &AtomicBool, _: &Sender<Watched>) {}
+
+    pub fn tell(_: &Path, _: &str) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
 }
 
 #[cfg(test)]
@@ -228,6 +251,15 @@ mod tests {
             let line = format!(r#"{{"event":"property-change","name":"{name}","data":{data}}}"#);
             writeln!(stream, "{line}").unwrap();
         }
+        // On a connection of its own.
+        assert!(viewing.set_aside(true));
+        let mut told = String::new();
+        let (other, _) = listener.accept().unwrap();
+        BufReader::new(other).read_line(&mut told).unwrap();
+        assert!(
+            told.contains(r#"["script-message","hub-aside","yes"]"#),
+            "{told}"
+        );
         drop((stream, reader));
         assert_eq!(viewing.finish(), [at("/a", 7)]);
         std::fs::remove_file(&socket).unwrap();

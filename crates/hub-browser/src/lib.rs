@@ -259,7 +259,14 @@ impl Browser {
 
     /// How to open it, if it is there.
     pub fn launch_plan(&self) -> Option<LaunchPlan> {
-        self.is_there().then(|| launch::plan(&self.folder))
+        self.is_there()
+            .then(|| launch::plan(&self.folder, launch::Size::Screen))
+    }
+
+    /// The same in a window that leaves room around it, over something that waits.
+    pub fn small_launch_plan(&self) -> Option<LaunchPlan> {
+        self.is_there()
+            .then(|| launch::plan(&self.folder, launch::Size::Small))
     }
 
     /// Deletes it, and what it keeps about the user if that is wanted. It does not come back by

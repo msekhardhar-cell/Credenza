@@ -67,11 +67,27 @@ pub fn set_up(folder: &Path) {
     }
 }
 
+/// How large its window is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Size {
+    Screen,
+    Small,
+}
+
+impl Size {
+    fn option(self) -> &'static str {
+        match self {
+            Self::Screen => "--start-maximized",
+            Self::Small => "--window-size=1200,680",
+        }
+    }
+}
+
 /// How to open the one in `folder`, with the tabs there were.
 ///
 /// It runs outside of the sandbox of a Flatpak, as it needs one of its own, which cannot be made in
 /// there. It is never started without.
-pub fn plan(folder: &Path) -> LaunchPlan {
+pub fn plan(folder: &Path, size: Size) -> LaunchPlan {
     let option = |name: &str, folder: &Path| {
         let mut option = std::ffi::OsString::from(name);
         option.push(folder);
@@ -84,7 +100,7 @@ pub fn plan(folder: &Path) -> LaunchPlan {
         .arg(option("--disk-cache-dir=", &cache))
         .args([
             "--restore-last-session",
-            "--start-maximized",
+            size.option(),
             "--no-first-run",
             "--no-default-browser-check",
             // Else it can ask for the password of a keyring, on a television too.
@@ -160,7 +176,7 @@ mod tests {
 
     #[test]
     fn it_has_a_profile_of_its_own_and_its_sandbox() {
-        let plan = plan(Path::new("/data/browser"));
+        let plan = plan(Path::new("/data/browser"), Size::Screen);
         assert!(plan.program().starts_with("/data/browser/program"));
         assert!(plan.is_of_system());
         let arguments = plan.args_slice();

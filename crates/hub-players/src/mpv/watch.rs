@@ -42,6 +42,13 @@ pub fn observe() -> String {
     lines.collect()
 }
 
+/// What to send so that the script has the video wait and hears nothing, or goes on.
+pub(super) fn aside(on: bool) -> String {
+    let on = if on { "yes" } else { "no" };
+    let request = json!({ "command": ["script-message", "hub-aside", on] });
+    format!("{request}\n")
+}
+
 /// A line from mpv. What else is in it does not matter here.
 #[derive(Deserialize)]
 struct Line {

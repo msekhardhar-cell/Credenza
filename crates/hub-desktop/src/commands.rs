@@ -143,6 +143,10 @@ impl Commands {
                 });
                 Ok(String::new())
             }
+            Command::Overlay => {
+                self.session.ask_for_overlay();
+                Ok(String::new())
+            }
             Command::Scan => match self.frontend.scan() {
                 Ok(()) => return self.wait(Waiting::Scan, asker),
                 Err(error) => Err(error),

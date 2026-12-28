@@ -186,6 +186,8 @@ pub(crate) struct Pads {
     captures: Vec<Capture>,
     /// How often Select and Start came to be held together, until somebody takes it.
     leaving: usize,
+    /// Whether the button in the middle was pressed, until somebody takes it.
+    guide: bool,
     events: EventPump,
     gamepads: GamepadSubsystem,
     joysticks: JoystickSubsystem,
@@ -223,6 +225,7 @@ impl Pads {
             changed: false,
             captures: Vec::new(),
             leaving: 0,
+            guide: false,
             events: sdl.event_pump().map_err(failed)?,
             joysticks: sdl.joystick().map_err(failed)?,
             gamepads,
@@ -255,6 +258,7 @@ impl Pads {
                     };
                     self.leaving += usize::from(others_held);
                     pad.start |= button == Button::Start;
+                    self.guide |= button == Button::Guide;
                     if button == Button::Back {
                         pad.select.press();
                     } else if pad.select.is_held() {
@@ -301,6 +305,11 @@ impl Pads {
         }
         pressed.extend(self.in_use_mut().flat_map(Pad::look));
         pressed
+    }
+
+    /// Whether the button in the middle was pressed since the last time.
+    pub(crate) fn take_guide(&mut self) -> bool {
+        std::mem::take(&mut self.guide)
     }
 
     /// What was asked for with Select held since the last time.
