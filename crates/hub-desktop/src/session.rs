@@ -730,26 +730,6 @@ impl Session {
         is_usual.then(|| RETROARCH.into())
     }
 
-    /// Whether an emulator besides the RetroArch of Hub plays `item`, as is chosen now.
-    pub fn is_by_emulator(&self, item: ItemId) -> bool {
-        let hub = self.hub.borrow();
-        let Some(game) = hub.state().library().get(item) else {
-            return false;
-        };
-        let ItemDetails::Game { system, .. } = &game.details else {
-            return false;
-        };
-        let system = System::from_label(system);
-        let by = system.and_then(|system| self.known_emulator(game, system));
-        by.is_some_and(|by| by != RETROARCH)
-    }
-
-    /// Whether `program` is that of an emulator besides the RetroArch of Hub.
-    pub fn is_emulator(&self, program: &Path) -> bool {
-        let emulators = self.storage.emulators.borrow();
-        emulators.iter().any(|emulator| emulator.program == program)
-    }
-
     /// What is asked before `game` is started, if a BIOS file is missing.
     fn missing_bios(&self, game: &LibraryItem, anew: bool) -> Option<BiosQuestion> {
         let (system, region) = console_of(game)?;

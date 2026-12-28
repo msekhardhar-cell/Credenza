@@ -131,6 +131,11 @@ impl Music {
         self.status.borrow().shown
     }
 
+    /// Whether the player has the screen, or is about to.
+    pub fn has_screen(&self) -> bool {
+        self.screen.get() != Screen::Hub
+    }
+
     /// Asks the player for something, if there is one.
     pub fn ask(&self, ask: &Ask) {
         if let (Some(process), Some(line)) = (&*self.process.borrow(), hub_pipe::line(ask)) {

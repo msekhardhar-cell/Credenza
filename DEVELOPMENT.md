@@ -73,6 +73,7 @@ BIOS files, in `games/bios/`, for whoever puts them there by hand (ADR-0048):
 | Previous or next section | `[`, `]` | LT, RT |
 | Filter, favorite | F, S | Y, X |
 | Search, menu | `/`, M | Start, Select |
+| End what is being played | | Select and Start, twice |
 
 While a gamepad is connected, the keyboard and the mouse do nothing in Hub (ADR-0033).
 `HUB_DESKTOP_INPUT=keyboard` has it ignore gamepads, `=gamepad` the other two.
@@ -264,8 +265,12 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   Flatpak itself cannot be stopped.
 - **0072 — In a Flatpak, what comes with Hub runs in the sandbox, and programs of the system outside**, by the user's systemd.
   `LaunchPlan::of_system` says which; nothing is guessed from a path. The sandbox so no longer protects the system from Hub.
-- **0073 — Select and Start, pressed twice within three seconds, end any emulator but Hub's RetroArch**, which does it itself. PCSX2
-  starts with `-nogui`. An emulator that is ended while a game saves may lose that.
+- **0073 — Select and Start, pressed twice within three seconds, end an emulator.** PCSX2
+  starts with `-nogui`. An emulator that is ended while a game saves may lose that. Changed by ADR-0080.
+- **0080 — Hub itself hears Select and Start, pressed twice, for whatever has the screen**, also a player of its own. It asks the
+  player to exit as stopping always does (ADR-0035, ADR-0075), so mpv keeps its position and RetroArch saves a state, and kills it
+  when it does not: 10 seconds later, 13 for Hub's own programs. *Why:* the player saw to it before, so there was no way out of one that
+  hung. Once is not enough, as games use both buttons. RetroArch still hears them as well, for when Hub is gone; both asking does no harm.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and
@@ -278,8 +283,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   crashes otherwise, and for Nintendo 64, where GLideN64 left some games black. Saves are kept by console, states by core. Leaving saves a state, and the next start goes on from it.
   Users can add emulators with scripts. DuckStation, Flycast, PCSX2, PPSSPP, RPCS3 and xemu are installed by Hub (ADR-0078) from
   their releases, checked by SHA-256. *Why no libretro frontend of our own:* 3D cores, shaders, sound without lag and rewinding would
-  all have to be made again, and heavy consoles need external programs anyway. *To be built:* holding Select and Start for five
-  seconds to stop a player that hangs.
+  all have to be made again, and heavy consoles need external programs anyway.
 - **0048 — BIOS files: one row, `Update`, does everything.** Files are found by checksum in the folders with games. Only what may be
   passed on is downloaded (OpenPS2BIOS, Sony's PS3 firmware, xemu's empty disk), never an original BIOS from elsewhere.
   A disc for Saturn or Sega CD needs the file for its region, which the name of the game tells.

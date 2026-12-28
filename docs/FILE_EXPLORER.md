@@ -51,13 +51,13 @@ and whether it is a favorite stay with the old one.
 ## Opening files
 
 A file is opened with the application that the system has for it, by `gio open`. That application knows
-nothing of the settings of Credenza, does not say how far it came, and is not ended by Select and
-Start. While it has the screen, the explorer leaves the gamepad to it. One that knows no gamepad needs a
-keyboard or a mouse to be left. In the Flatpak the system may ask which application to use, which needs
+nothing of the settings of Credenza, and does not say how far it came. While it has the screen, the
+explorer leaves the gamepad to it. One that knows no gamepad needs a keyboard or a mouse to be left. In the Flatpak the system may ask which application to use, which needs
 one too.
 
 Credenza is back once the explorer is closed. Outside of the Flatpak it also waits for the applications
-that were opened.
+that were opened. Pressing Select and Start twice ends the explorer (ADR-0080), what it is copying, and
+outside of the Flatpak those applications too.
 
 ## Options
 

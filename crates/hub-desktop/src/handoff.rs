@@ -91,9 +91,6 @@ pub struct Playing {
     reports: Receiver<Report>,
     /// What it is stored with, once it runs.
     ticket: Option<String>,
-    /// Whether it is an emulator that Hub ends when Select and Start are pressed twice
-    /// (ADR-0073). Not known of one that was found again.
-    left_by_buttons: Option<bool>,
     /// Whether it may have changed what is in the library.
     changes_files: bool,
     /// The item it shows now, which may be one after that.
@@ -130,7 +127,6 @@ pub fn still_playing(storage: &Storage, supervisor: &dyn Supervisor) -> Option<P
                     running,
                     reports,
                     ticket: Some(session.ticket),
-                    left_by_buttons: None,
                     changes_files: false,
                 });
             }
@@ -293,13 +289,16 @@ impl Handoff {
             running,
             reports,
             ticket: None,
-            left_by_buttons: Some(self.session.is_emulator(plan.program())),
             changes_files: false,
         });
     }
 
     /// Takes in what the music does, and lets its player have the screen while that is seen.
     fn follow_music(&self) {
+        if self.playing.borrow().is_none() {
+            // Else that is looked for with the other player.
+            self.follow_buttons();
+        }
         let over = self.take_music();
         // What has the screen now keeps it.
         let turn = self.playing.borrow().is_none().then(|| self.music.turn());
@@ -398,24 +397,23 @@ impl Handoff {
         self.session.set_watched(watched, now())
     }
 
-    /// Ends an emulator if the user asks for it on a gamepad. The other players see to it
-    /// themselves.
+    /// Ends the player that has the screen if the user asks for it on a gamepad (ADR-0080): it is
+    /// asked to exit, and ended if it does not, as one that hangs cannot see to it itself.
     fn follow_buttons(&self) {
+        // Asked only while a player has the devices, or it would be for the next one.
+        let playing = self.playing.borrow();
+        if playing.is_none() && !self.music.has_screen() {
+            return;
+        }
         if !self.input.take_left() {
             return;
         }
-        let playing = self.playing.borrow();
-        let Some(playing) = &*playing else { return };
-        let is_emulator = playing.left_by_buttons.unwrap_or_else(|| {
-            let item = playing.item.as_ref();
-            item.is_some_and(|item| self.session.is_by_emulator(item.id))
-        });
-        if is_emulator {
-            tracing::info!(
-                title = playing.title,
-                "stopping the emulator from a gamepad"
-            );
+        if let Some(playing) = &*playing {
+            tracing::info!(title = playing.title, "stopping the player from a gamepad");
             playing.running.stop();
+        } else {
+            tracing::info!("stopping the music from a gamepad");
+            self.music.stop();
         }
     }
 

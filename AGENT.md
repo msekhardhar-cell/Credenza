@@ -60,9 +60,9 @@ These are project laws. Do not violate them without explicit human approval.
    audio, stays behind it with a question that can stop it, and
    regains control only when the child exits (ADR-0035). Hub reads gamepads meanwhile for
    nothing but combinations with Select: with West it takes a picture of the screen and with
-   North it begins or ends a video (ADR-0064); with Start, pressed twice, it ends an emulator other
-   than Hub's RetroArch, which does that by itself (ADR-0073); held with Start for five seconds it
-   stops a player that hangs (ADR-0041, to be built).
+   North it begins or ends a video (ADR-0064); with Start, pressed twice, it ends the player, any of
+   them: that is asked to exit, and killed if it does not, as one that hangs cannot see to it itself
+   (ADR-0080).
    The **sole exception (ADR-0014)** is
    the `music-player`, which may run in the **background** concurrently with the
    Hub frontend (mini-player, controlled over `hub-pipe`, ADR-0038, ADR-0076); a game/video handoff still claims
