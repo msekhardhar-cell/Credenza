@@ -10,14 +10,24 @@ impl SettingsPages {
     /// The games there are.
     pub(super) fn pc_games(&self) -> Vec<Row> {
         let games = self.preferences.pc_games.iter().map(|game| {
-            let name = game.program.file_stem();
-            let name = name.unwrap_or(game.program.as_os_str());
+            let file = game.program.file_stem();
+            let file = file.unwrap_or(game.program.as_os_str());
+            // One that was just added is not in the library yet.
+            let title = self.pc_titles.get(&game.program).cloned();
+            let title = title.unwrap_or_else(|| file.to_string_lossy().into());
             let open = Action::Open(Page::PcGame(game.program.clone()));
-            Row::new(name.to_string_lossy(), open).value(game.program.display().to_string())
+            Row::new(title, open).value(game.program.display().to_string())
         });
         let add = Action::Browse(Browse::NewPcGame);
         let add = Row::new(self.texts().player.add_pc_game, add);
         games.chain([add]).collect()
+    }
+
+    /// What the page of these games lists.
+    #[cfg(test)]
+    pub(crate) fn pc_games_shown(&self) -> Vec<String> {
+        let rows = self.pc_games().into_iter();
+        rows.map(|row| row.shown.label).collect()
     }
 
     /// Everything about the game that is this `program`. What it is called and looks like is

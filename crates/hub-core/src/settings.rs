@@ -28,6 +28,7 @@ mod shelves;
 mod sound;
 mod time;
 
+use std::collections::HashMap;
 use std::fmt;
 use std::path::PathBuf;
 
@@ -602,6 +603,8 @@ pub(crate) struct SettingsPages {
     preferences: Preferences,
     /// What collections are called, as shelves can be named after them.
     names: Names,
+    /// What the games for the PC are called in the library, by their programs.
+    pc_titles: HashMap<PathBuf, String>,
     /// What the menu showing is about; `None` for the settings themselves.
     subject: Option<Subject>,
     /// The picture or video of the screen that it is about instead: what that shows, and its
@@ -640,6 +643,7 @@ impl SettingsPages {
         Self {
             preferences: Preferences::default(),
             names: Names::default(),
+            pc_titles: HashMap::new(),
             subject: None,
             capture: None,
             fixed: None,
@@ -714,6 +718,10 @@ impl SettingsPages {
             }
             None => {}
         }
+    }
+
+    pub(crate) fn set_pc_titles(&mut self, titles: HashMap<PathBuf, String>) {
+        self.pc_titles = titles;
     }
 
     pub(crate) fn set_names(&mut self, names: Names) {

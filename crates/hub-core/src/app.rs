@@ -41,7 +41,7 @@ use crate::favorites::Favorites;
 use crate::hidden::Hidden;
 use crate::language::Texts;
 use crate::layout::{Layout, ViewType};
-use crate::library::{ContentKind, ItemId, KeptItem, Library, LibraryItem, Metadata};
+use crate::library::{ContentKind, ItemDetails, ItemId, KeptItem, Library, LibraryItem, Metadata};
 use crate::matches::{Candidate, Matches, Question};
 use crate::music::{Adding, MusicAction, NowPlaying};
 use crate::names::Names;
@@ -52,6 +52,7 @@ use crate::playing::Playing;
 use crate::progress::{Progress, Reached};
 use crate::query::{Collection, Group, GroupKind, Query};
 use crate::settings::{Listing, Preferences, SettingsPages, SettingsRequest};
+use crate::system::System;
 use crate::typing::Typing;
 use crate::view::{ViewEntry, ViewIcon, ViewJump, Zone};
 
@@ -882,6 +883,11 @@ impl AppState {
 
     /// Shows what became of the library, or of what is known about it.
     fn update(&mut self) {
+        let games = self.library.items().iter().filter(|item| {
+            matches!(&item.details, ItemDetails::Game { system, .. } if system == System::Pc.label())
+        });
+        let titles = games.map(|game| (game.source.clone(), game.title.clone()));
+        self.settings.set_pc_titles(titles.collect());
         self.catalogue();
         self.refresh();
     }

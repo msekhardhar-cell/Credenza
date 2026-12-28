@@ -290,6 +290,10 @@ impl SettingsPages {
             let controls = texts.settings.controls;
             let with_buttons = system.filter(|system| system.has_buttons());
             rows.extend(with_buttons.map(|system| self.controls_row(controls, system)));
+            if self.is_for_pc() {
+                // What is left is for emulators.
+                return rows;
+            }
             let on_console = |graphics: Graphics| system.map_or(graphics, |on| graphics.on(on));
             if let Some(other) = counts.emulator.as_ref().filter(|id| *id != RETROARCH) {
                 // The rest is for RetroArch.
@@ -507,6 +511,11 @@ impl SettingsPages {
             Scope::Group(Group::System(name)) => Some(name.as_str()),
             _ => None,
         })
+    }
+
+    /// Whether the menu is for games that are programs themselves.
+    pub(super) fn is_for_pc(&self) -> bool {
+        self.console() == Some(System::Pc.label())
     }
 
     fn core_name(&self, id: &str) -> String {

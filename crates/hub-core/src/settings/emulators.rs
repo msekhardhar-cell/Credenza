@@ -289,13 +289,12 @@ impl SettingsPages {
         };
         let added = self.preferences.emulators.iter();
         let added = added.map(|emulator| choice(&emulator.name, Some(&emulator.id)));
-        [
-            choice(texts.not_set, None),
-            choice(&self.emulator_name(RETROARCH), Some(RETROARCH)),
-        ]
-        .into_iter()
-        .chain(added)
-        .collect()
+        let retroarch = || choice(&self.emulator_name(RETROARCH), Some(RETROARCH));
+        let retroarch = (!self.is_for_pc()).then(retroarch);
+        std::iter::once(choice(texts.not_set, None))
+            .chain(retroarch)
+            .chain(added)
+            .collect()
     }
 
     /// Adds an emulator that is this program, and shows its page.

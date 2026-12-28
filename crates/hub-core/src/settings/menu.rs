@@ -234,7 +234,10 @@ impl SettingsPages {
             let contents = Action::Open(Page::Contents);
             rows.push(Row::new(texts.collections.contents, contents).icon(ViewIcon::Contents));
         }
-        if let Some(kind) = subject.kind.filter(|_| !subject.scopes.is_empty()) {
+        // Without anything that plays them there is nothing to set up for those of the PC.
+        let is_empty = self.is_for_pc() && self.preferences.emulators.is_empty();
+        let has_player = !subject.scopes.is_empty() && !is_empty;
+        if let Some(kind) = subject.kind.filter(|_| has_player) {
             let player = match kind {
                 ContentKind::Game => texts.player.player,
                 ContentKind::Comic => texts.reader.reader,

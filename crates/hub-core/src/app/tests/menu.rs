@@ -838,6 +838,50 @@ fn a_game_can_have_another_emulator_than_its_console() {
 }
 
 #[test]
+fn a_game_for_the_pc_has_nothing_of_retroarch() {
+    let ninja = game("Ninja School", "PC");
+    let program = ninja.source.clone();
+    let mut app = AppState::new(Library::from_items(vec![ninja]));
+    let mut preferences = Preferences {
+        pc_games: vec![crate::PcGame {
+            program,
+            arguments: String::new(),
+        }],
+        ..Preferences::default()
+    };
+    app.set_preferences(preferences.clone());
+    let has_player = |app: &AppState| {
+        let sections = app.view().settings.unwrap().sections;
+        sections.iter().any(|row| row.label == "Player")
+    };
+    let labels = |app: &AppState| -> Vec<String> {
+        let rows = app.view().settings.unwrap().rows.into_iter();
+        rows.map(|row| row.label).collect()
+    };
+    press(&mut app, &[Right, Right, Menu]);
+    assert!(!has_player(&app));
+
+    preferences.emulators = vec![Emulator {
+        id: "gamescope".into(),
+        name: "gamescope".into(),
+        program: "/opt/gamescope".into(),
+        arguments: "{game}".into(),
+        scripts: Default::default(),
+        version: Some("1".into()),
+    }];
+    app.set_preferences(preferences);
+    assert!(has_player(&app));
+    press(&mut app, &[Confirm]);
+    assert_eq!(labels(&app), ["Emulator"]);
+    press(&mut app, &[Confirm]);
+    assert_eq!(labels(&app), ["Not set", "gamescope"]);
+
+    // In the settings it is called what it is in the library.
+    let rows = app.settings.pc_games_shown();
+    assert_eq!(rows, ["Ninja School", "Add a PC game"]);
+}
+
+#[test]
 fn a_menu_adds_music_to_what_plays() {
     let songs = [
         song("b", "Q", Some("One"), 2),
