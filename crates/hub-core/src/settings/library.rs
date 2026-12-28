@@ -13,7 +13,6 @@ impl SettingsPages {
             let label = (self.texts().kinds)(kind);
             self.folders_row(label, FolderUse::Content(kind))
         });
-        let files = Row::new(texts.files, Action::Request(SettingsRequest::OpenFiles));
         let rescan = Action::Request(SettingsRequest::Rescan);
         let rescan =
             Row::new(texts.rescan, rescan).value(if self.scanning { texts.scanning } else { "" });
@@ -27,7 +26,7 @@ impl SettingsPages {
             let open = Action::Open(Page::HiddenCollections);
             Row::new(texts.hidden_collections, open).value(collections.to_string())
         });
-        let rows = folders.into_iter().chain([files, rescan, online]);
+        let rows = folders.into_iter().chain([rescan, online]);
         rows.chain(hidden).chain(collections).collect()
     }
 

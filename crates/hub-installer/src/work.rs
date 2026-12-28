@@ -40,6 +40,7 @@ pub struct Progress {
 }
 
 impl Progress {
+    /// Whether it is not wanted any more.
     pub fn is_cancelled(&self) -> bool {
         self.is_cancelled.load(Ordering::Relaxed)
     }
@@ -50,6 +51,16 @@ impl Progress {
             self.broke_off.store(true, Ordering::Relaxed);
         }
         result
+    }
+
+    /// Whether something could not be downloaded, which can be there another time.
+    pub fn broke_off(&self) -> bool {
+        self.broke_off.load(Ordering::Relaxed)
+    }
+
+    /// Says how much there is to download, in bytes.
+    pub fn expect(&self, size: u64) {
+        self.size.store(size, Ordering::Relaxed);
     }
 
     /// Has it stop, and change nothing any more.
@@ -102,7 +113,7 @@ impl Task {
         };
         End {
             outcome,
-            broke_off: progress.broke_off.load(Ordering::Relaxed),
+            broke_off: progress.broke_off(),
         }
     }
 
@@ -113,7 +124,7 @@ impl Task {
         let supplies = Supplies::look(&self.id, needs, &self.folders, progress);
         let size = self.build.map_or(0, |build| build.file.size);
         let all = size.saturating_add(supplies.size());
-        progress.size.store(all, Ordering::Relaxed);
+        progress.expect(all);
         let build = || {
             let Some(build) = self.build else {
                 return Ok(None);
@@ -170,7 +181,7 @@ impl Task {
 /// Downloads what is `wanted` to `path`.
 pub fn download(
     downloads: &dyn Downloads,
-    wanted: &Download,
+    wanted: &Download<'_>,
     path: &Path,
     progress: &Progress,
 ) -> Result<()> {
@@ -180,7 +191,12 @@ pub fn download(
 }
 
 /// Writes what is in `body` to `path`, and checks that it is all of `download` and nothing else.
-fn save(mut body: impl Read, path: &Path, download: &Download, progress: &Progress) -> Result<()> {
+fn save(
+    mut body: impl Read,
+    path: &Path,
+    download: &Download<'_>,
+    progress: &Progress,
+) -> Result<()> {
     let mut file = File::create(path)?;
     let mut checksum = digest::Context::new(&SHA256);
     let mut buffer = vec![0; 128 << 10];
@@ -205,9 +221,9 @@ fn save(mut body: impl Read, path: &Path, download: &Download, progress: &Progre
     Ok(file.sync_all()?)
 }
 
-/// Has `build` unpack itself in the folder `to`. It cannot be started as it is everywhere: that
+/// Has `build`, an AppImage, unpack itself in the folder `to`. It cannot be started as it is everywhere: that
 /// takes FUSE, which a sandbox does not have.
-fn unpack(build: &Path, to: &Path, progress: &Progress) -> Result<()> {
+pub fn unpack(build: &Path, to: &Path, progress: &Progress) -> Result<()> {
     make_executable(build)?;
     fs::create_dir_all(to)?;
     let mut command = Command::new(build);
@@ -270,9 +286,9 @@ fn make_executable(_: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Has the program that was unpacked in `work` take its place in the folder `own` of its
-/// emulator. The one that was there is in `work` afterwards.
-fn put_in_place(work: &Path, own: &Path) -> Result<()> {
+/// Has the program that was unpacked in `work`, as [`PROGRAM`], take its place in the folder `own`.
+/// The one that was there is in `work` afterwards.
+pub fn put_in_place(work: &Path, own: &Path) -> Result<()> {
     fs::create_dir_all(own)?;
     let (program, old) = (own.join(PROGRAM), work.join("old"));
     move_if_there(&program, &old)?;
@@ -283,6 +299,7 @@ fn put_in_place(work: &Path, own: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Moves `from` to `to`, if it exists.
 pub fn move_if_there(from: &Path, to: &Path) -> Result<()> {
     match fs::rename(from, to) {
         Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
@@ -301,7 +318,8 @@ pub fn discard(work: PathBuf) {
     }
 }
 
-fn delete(work: &Path) {
+/// Deletes a folder that was worked in, if it exists.
+pub fn delete(work: &Path) {
     match fs::remove_dir_all(work) {
         Err(error) if error.kind() != ErrorKind::NotFound => {
             tracing::warn!(%error, "cannot delete what is left of an installation");
@@ -336,7 +354,7 @@ pub mod tests {
         }
     }
 
-    fn download(sha256: &'static str, size: u64) -> Download {
+    fn download(sha256: &str, size: u64) -> Download<'_> {
         Download {
             url: "",
             sha256,

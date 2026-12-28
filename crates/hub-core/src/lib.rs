@@ -21,6 +21,7 @@
 
 pub mod app;
 mod asking;
+mod browser;
 mod captures;
 pub mod collections;
 mod conditions;
@@ -53,6 +54,7 @@ pub mod view;
 
 pub use app::{AppState, Effect, Tab};
 pub use asking::{BiosQuestion, BiosStage, Lack};
+pub use browser::Browser;
 pub use captures::Capture;
 pub use collections::{CollectionChange, Collections, Contents, Member, Own, Playlist};
 pub use conditions::{Conditions, Status};

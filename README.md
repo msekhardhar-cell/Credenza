@@ -51,11 +51,13 @@ Credenza has two parts:
 - **Your own metadata**, covers and favorites, over what was found.
 - **Your files, from the sofa.** Copy a game from a USB stick into the library, rename or delete it, with
   a gamepad. See [`docs/FILE_EXPLORER.md`](./docs/FILE_EXPLORER.md).
+- **A browser of its own**, for the web and its videos, in *Settings › Utilities*. It is Chromium in the build of
+  ungoogled-chromium, is downloaded at the first start (210 MB, 800 MB on the disk) and stays up to date. It takes a mouse and a keyboard.
 - **Pictures and videos of the screen** from the gamepad, of anything that plays. See
   [`docs/CAPTURES.md`](./docs/CAPTURES.md).
 - **For scripts, too.** Commands change settings, open a tab or play a file, and wait until that is
   over. See [`docs/COMMAND_LINE.md`](./docs/COMMAND_LINE.md).
-- **Gamepad, keyboard or mouse.** Everything works with a gamepad alone.
+- **Gamepad, keyboard or mouse.** Everything but the browser works with a gamepad alone.
 
 ## Platforms
 

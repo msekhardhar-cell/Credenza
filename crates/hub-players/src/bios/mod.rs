@@ -54,7 +54,7 @@ struct Part {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Source {
     /// What to download.
-    pub file: Download,
+    pub file: Download<'static>,
     /// The file that is meant, if this is an archive.
     pub inside: Option<&'static str>,
 }

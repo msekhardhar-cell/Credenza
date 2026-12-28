@@ -624,15 +624,20 @@ impl Session {
         let Some(emulator) = emulators.iter().find(|emulator| emulator.id == id) else {
             return;
         };
-        self.set_notice("");
         let mappings = self
             .players
             .gamepad_mappings(ContentKind::Game, self.gamepads());
+        let plan = self.players.emulators.open_plan(emulator, &mappings);
+        self.open_program(&emulator.name, plan);
+    }
+
+    /// Opens a program that is called `name`, as `plan` says.
+    pub fn open_program(&self, name: &str, plan: LaunchPlan) {
+        self.set_notice("");
         if let Some(handler) = self.on_player.get() {
-            let plan = self.players.emulators.open_plan(emulator, &mappings);
             let output = self.storage.settings.borrow().output();
             let plan = play_on(plan, output.as_ref());
-            let name = emulator.name.clone();
+            let name = name.into();
             handler(PlayerRequest::Open { name, plan });
         }
     }

@@ -96,7 +96,8 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
   has all steps, such as `wait:500`, `type:text`, `device:gamepad` and `mouse:left:X:Y`.
 - `HUB_DESKTOP_SNAPSHOT` writes a frame and quits; `HUB_DESKTOP_SNAPSHOT_BOOT` writes the boot screen and goes on.
 - `HUB_DESKTOP_SUPERVISOR=processes` starts players without systemd, as in a Flatpak.
-- `HUB_DESKTOP_NO_INSTALLS=1` keeps a new data folder from downloading all emulators (ADR-0078), some 500 MB.
+- `HUB_DESKTOP_NO_INSTALLS=1` keeps a new data folder from downloading all emulators (ADR-0078), some 500 MB,
+  and the browser (ADR-0083), 210 MB.
   To try that as well, keep the data folder out of `/tmp`, where RPCS3 refuses its firmware.
 - `CREDENZA_SHADERS=0` has Slint draw the backdrops, to compare them with the shaders.
 - For a handoff without RetroArch, put a script called `retroarch` in a folder `retroarch` beside Hub's program, with an
@@ -120,6 +121,7 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
 | `hub-shader` | GLSL and OpenGL: backdrops, and the visuals of the `music-player` |
 | `hub-players` | A module for each player: launch plan, reports, control, BIOS files |
 | `hub-installer` | Installs emulators and gets them BIOS files, on threads of its own |
+| `hub-browser` | All about the browser that comes with Hub: finding, installing, updating, opening, removing |
 | `hub-display` | Windows, themes, images, and the `.slint` files in `ui/` |
 | `hub-desktop` | The binary and host: opens the parts, passes events, decides who has the devices |
 | `music-player`, `comic-reader`, `file-explorer` | Programs of their own, which know nothing of `hub-core` |
@@ -130,7 +132,8 @@ several, or the compiler has to enforce the direction of a dependency. Otherwise
 **Dependencies point toward `hub-core`** (ADR-0013), which depends only on `hub-traits`. `hub-library`, `hub-metadata`,
 `hub-store`, `hub-players` and `hub-display` may use both, and not each other. `hub-input`, `hub-audio` and `hub-supervisor`
 need only `hub-traits`; `hub-shader`, `hub-recorder` and `hub-pipe` nothing of Hub. `hub-display` uses `hub-shader`,
-`hub-players` uses `hub-pipe`, and `hub-installer` uses `hub-players`. Only `hub-desktop` knows every crate.
+`hub-players` uses `hub-pipe`, `hub-installer` uses `hub-players`, and
+`hub-browser` uses `hub-installer`. Only `hub-desktop` knows every crate.
 
 ## 4. Architecture
 
@@ -357,6 +360,17 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0074 — The `file-explorer` is a tool, not a fifth type.** Nothing is overwritten, what is replaced goes to the trash, and a copy has a
   hidden name until it is complete. The Flatpak may therefore write wherever the user may. See
   [`docs/FILE_EXPLORER.md`](./docs/FILE_EXPLORER.md).
+- **0083 — Chromium comes with Hub, as a tool like the `file-explorer`**, and is opened from Settings › Utilities. It is
+  [ungoogled-chromium](https://github.com/ungoogled-software/ungoogled-chromium-portablelinux) with a profile of its own, so the
+  browser of the system is left alone. `hub-browser` has all that is about it; the host only connects it.
+  - *The newest version*, unlike the emulators (ADR-0081): an old browser is a danger, and Hub writes only its first settings. It is asked for once a day, if the browser is
+    installed, and has to match the SHA-256 that GitHub has. The first start installs it; a Hub that was there before does when asked.
+  - *It runs outside of the Flatpak*, as its sandbox cannot be made in there, and never without that sandbox.
+  - *It leaves the unit it was started in* for one of its own, where stopping the player does not reach it. A script after the end
+    finds it by the lock of its profile. Saying that it is in a Flatpak would keep it in, but changes much else in Chromium.
+  - *Cost:* fixes come when that project has them, a bad release reaches everybody, passwords are not behind the keyring, and
+    there is no Widevine, so no Netflix. YouTube stops the videos of browsers that it takes for robots: seen here with the time zone UTC and with
+    the debugging port open, and not otherwise. *Not there:* opening it over a game, and using it with a gamepad, which can only end it.
 
 ## Credits
 

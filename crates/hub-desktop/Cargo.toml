@@ -14,6 +14,7 @@ publish.workspace = true
 
 [dependencies]
 hub-audio = { path = "../hub-audio" }
+hub-browser = { path = "../hub-browser" }
 hub-core = { path = "../hub-core" }
 hub-display = { path = "../hub-display" }
 hub-input = { path = "../hub-input" }

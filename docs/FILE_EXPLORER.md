@@ -1,7 +1,7 @@
 # file-explorer
 
 Shows what is on the disks, and copies, moves, renames and deletes it, with a gamepad alone. Credenza
-opens it from **Settings › Library › Files**, and it works without Credenza too:
+opens it from **Settings › Utilities › Files**, and it works without Credenza too:
 
 ```
 file-explorer [options] [folder]

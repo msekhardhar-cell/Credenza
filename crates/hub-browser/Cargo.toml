@@ -1,0 +1,22 @@
+# hub-browser — the Chromium that comes with Hub: getting it, keeping it new and opening it
+# (ADR-0083).
+#
+# Everything about it is here. The host only says when, and shows what comes of it.
+[package]
+name = "hub-browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# How to download, unpack and replace a program.
+hub-installer = { path = "../hub-installer" }
+hub-traits = { path = "../hub-traits" }
+anyhow = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = { workspace = true }
+
+[dev-dependencies]
+aws-lc-rs = { workspace = true }

@@ -225,6 +225,7 @@ pub enum ViewIcon {
     Sound,
     Gamepads,
     Library,
+    Utilities,
     Play,
     StartOver,
     /// Being through with something.

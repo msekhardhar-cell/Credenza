@@ -267,7 +267,7 @@ fn run(started: Instant, start: Start, data: Option<PathBuf>) -> Result<After> {
         handoff.close();
     }
     app.frontend.captures().close();
-    app.frontend.installer().close();
+    app.frontend.close_installs();
     app.storage.store.close();
     match failure {
         Some(failure) => bail!(failure),

@@ -51,10 +51,11 @@ These are project laws. Do not violate them without explicit human approval.
    configures, or an emulator that Hub installed or the user added; a game for the PC is a program that
    the user added, and runs in **gamescope** (ADR-0079); video → external **mpv** (third-party); music → first-party **music-player**, comics → first-party
    **comic-reader** — all launched and supervised as child processes. So is the first-party **file-explorer**, a
-   tool for the files of the user and no type of content (ADR-0074). Hub never
+   tool for the files of the user and no type of content (ADR-0074), and the third-party **Chromium** that Hub
+   installs, a tool for the web (ADR-0083). Hub never
    embeds, wraps, or reimplements a player. The script it passes to mpv draws the
    controls over a video and keeps the position; playing is all done by mpv, and the script
-   only gives it commands. (ADR-0012, ADR-0014, ADR-0039, ADR-0040, ADR-0041, ADR-0079)
+   only gives it commands. (ADR-0012, ADR-0014, ADR-0039, ADR-0040, ADR-0041, ADR-0079, ADR-0083)
 2. **Handoff is sequential and total — except background audio.** While a game or
    video child runs, it owns the display, input and audio; Hub releases input and
    audio, stays behind it with a question that can stop it, and
@@ -120,6 +121,7 @@ These are project laws. Do not violate them without explicit human approval.
 | Comics         | **First-party external app** `comic-reader`: `zip`, `image` (JPEG, PNG, WebP), `fast_image_resize`; its interface is compiled in with `slint-build`; launched & supervised like a player (ADR-0014, ADR-0036) |
 | Music          | **First-party external app** `music-player`: GStreamer (`gstreamer`, `playbin3`), `realfft` and `hub-shader` for what moves with the music, `lofty` for tags, `zbus` for MPRIS, which is for the desktop and not for Hub (ADR-0076); goes on in the background; launched & supervised like a player (ADR-0014, ADR-0038) |
 | Files          | **First-party external app** `file-explorer`: `std::fs` on a thread, `gio` for the trash and for opening files; its interface is compiled in with `slint-build`; launched & supervised like a player (ADR-0074) |
+| Browser        | **External Chromium** (child process): the newest ungoogled-chromium, which `hub-browser` finds, installs, updates and opens, checked by the SHA-256 that GitHub has (ADR-0083) |
 | Programs of ours | `hub-pipe`: lines of JSON-RPC 2.0 over the standard input and output of what Hub starts, described once for both sides; for the `comic-reader`, the `music-player` and the `file-explorer` (ADR-0075, ADR-0076, `docs/PIPE.md`) |
 | Library scan   | `hub-library`: `lofty` (audio tags), `quick-xml`, `zip`, `serde_json`; one background thread, no cache (ADR-0017) |
 | Storage        | One data folder (`CREDENZA_DATA_DIR`, or the platform's default) with one SQLite database, `hub-store` on `rusqlite` (ADR-0029) |

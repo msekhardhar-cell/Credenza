@@ -10,6 +10,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use hub_browser::Browser;
 use hub_core::language::MessageTexts;
 use hub_core::{
     BiosQuestion, BiosStage, ContentKind, Core, Edit, Emulator, Field, Files, GameSettings, Group,
@@ -33,6 +34,7 @@ use crate::config::{Config, ConfigCommand, Setting};
 use crate::dirs::Dirs;
 use crate::first_installs::FirstInstalls;
 use crate::folders;
+use crate::handoff::now;
 use crate::http::DesktopHttp;
 use crate::input::SharedInput;
 use crate::lookups::Lookups;
@@ -65,6 +67,8 @@ pub struct Frontend {
     /// Looks what the installer did, while it does something.
     installs_timer: slint::Timer,
     first_installs: FirstInstalls,
+    /// The one that comes with Hub, if there is one for this machine.
+    browser: Option<Browser>,
     captures: Rc<Captures>,
     /// What the BIOS files are for that emulators are getting, by their ids, and what is to be
     /// said if they are not found.
@@ -91,6 +95,7 @@ impl Frontend {
         let outputs = Outputs::new(session.clone(), supervisor);
         let emulators = session.players().emulators.clone();
         let http = Arc::new(DesktopHttp::new());
+        let browser = Browser::new(dirs.browser.clone(), http.clone());
         let installer = Installer::new(dirs.emulators.clone(), emulators, http);
         let first_installs = FirstInstalls::new(storage.clone());
         let captures = Captures::new(
@@ -116,6 +121,7 @@ impl Frontend {
             installer,
             installs_timer: slint::Timer::default(),
             first_installs,
+            browser,
             captures,
             getting: RefCell::default(),
             restarts: Cell::default(),
@@ -235,6 +241,27 @@ impl Frontend {
                 let places = [roots.games, roots.video, roots.music, roots.comics].concat();
                 self.session.open_files(places);
                 String::new()
+            }
+            SettingsRequest::OpenBrowser => {
+                let plan = self.browser.as_ref().and_then(Browser::launch_plan);
+                if let Some(plan) = plan {
+                    self.session.open_program(hub_browser::NAME, plan);
+                }
+                String::new()
+            }
+            SettingsRequest::InstallBrowser => {
+                if let Some(browser) = &self.browser {
+                    browser.install(now());
+                    self.watch_installs();
+                }
+                String::new()
+            }
+            SettingsRequest::RemoveBrowser { with_data } => {
+                let browser = self.browser.as_ref();
+                match browser.map_or(Ok(()), |browser| browser.remove(with_data)) {
+                    Ok(()) => String::new(),
+                    Err(error) => (self.texts().nothing_changed)(&error),
+                }
             }
             SettingsRequest::Online(online) => {
                 settings().set_online(online);
@@ -605,6 +632,11 @@ impl Frontend {
 
     /// Installs what is to be there without being asked for, one after the other.
     pub fn begin_installs(&self) {
+        if let Some(browser) = &self.browser {
+            let awaited = self.storage.settings.borrow().awaited_emulators();
+            browser.begin(awaited.is_none(), now());
+            self.watch_installs();
+        }
         let emulators = &self.session.players().emulators;
         let offers = emulators.offers(|_| Upkeep::default()).into_iter();
         self.first_installs.begin(offers.map(|offer| offer.id));
@@ -637,9 +669,23 @@ impl Frontend {
         }
     }
 
-    /// What installs emulators.
-    pub fn installer(&self) -> &Installer {
-        &self.installer
+    /// Leaves the programs that Hub installed as they are until [`resume`](Self::resume_installs),
+    /// as one of them may be running.
+    pub fn pause_installs(&self) {
+        self.installer.pause();
+        self.browser.iter().for_each(Browser::pause);
+    }
+
+    /// Goes on replacing programs.
+    pub fn resume_installs(&self) {
+        self.installer.resume();
+        self.browser.iter().for_each(Browser::resume);
+    }
+
+    /// Stops installing, as Hub ends.
+    pub fn close_installs(&self) {
+        self.installer.close();
+        self.browser.iter().for_each(Browser::close);
     }
 
     /// Looks what the installer does, for as long as that is something.
@@ -659,8 +705,16 @@ impl Frontend {
         if self.session.is_playing() {
             return;
         }
+        let change = self.browser.as_ref().and_then(Browser::changes);
+        if let Some(change) = change {
+            self.refresh();
+            if let hub_browser::Change::Failed(error) = change {
+                let message = (self.texts().not_installed)(hub_browser::NAME, &error);
+                self.session.set_settings_message(message);
+            }
+        }
         let changes = self.installer.changes();
-        if !self.installer.is_busy() {
+        if !self.installer.is_busy() && !self.browser.as_ref().is_some_and(Browser::is_busy) {
             self.installs_timer.stop();
         }
         for Change { id, end } in changes {
@@ -988,6 +1042,11 @@ impl Frontend {
             players: self.storage.players.borrow().clone(),
             cores: self.cores.borrow().clone(),
             emulators: self.storage.emulators.borrow().clone(),
+            browser: self.browser.as_ref().map(|browser| match browser.state() {
+                hub_browser::State::NotInstalled => hub_core::Browser::NotInstalled,
+                hub_browser::State::Installing(percent) => hub_core::Browser::Installing(percent),
+                hub_browser::State::Ready => hub_core::Browser::Ready,
+            }),
             pc_games: setup.pc_games,
             offers: {
                 let emulators = &self.session.players().emulators;

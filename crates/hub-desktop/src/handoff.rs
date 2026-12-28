@@ -513,7 +513,7 @@ impl Handoff {
     /// Lets go of everything the player needs.
     fn release(&self, title: &str, item: Option<ItemId>) {
         self.session.set_playing(title, item);
-        self.frontend.installer().pause();
+        self.frontend.pause_installs();
         self.devices_timer.stop();
         // Showing an edited theme opens a window, which would be over that of the player.
         self.frontend.appearance().watch_edits(false);
@@ -530,7 +530,7 @@ impl Handoff {
         self.combo.set(self.input.active());
         self.frontend.appearance().watch_edits(true);
         self.devices_timer.restart();
-        self.frontend.installer().resume();
+        self.frontend.resume_installs();
         self.session.end_playing();
         tracing::info!("input and sound taken back");
     }

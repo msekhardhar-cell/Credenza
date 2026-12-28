@@ -27,6 +27,7 @@ mod player;
 mod shelves;
 mod sound;
 mod time;
+mod utilities;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -35,6 +36,7 @@ use std::path::PathBuf;
 use hub_traits::{Device, Gamepad, NavInput};
 
 use crate::asking::BiosQuestion;
+use crate::browser::Browser;
 use crate::collections::CollectionChange;
 use crate::controls::Drawing;
 use crate::edits::{Edit, Field, Target};
@@ -135,6 +137,8 @@ pub struct Preferences {
     pub cores: Vec<Core>,
     /// The emulators besides the RetroArch that comes with Hub.
     pub emulators: Vec<Emulator>,
+    /// How it is with the browser that comes with Hub, if there is one for this machine.
+    pub browser: Option<Browser>,
     /// The games for the PC that the user added.
     pub pc_games: Vec<PcGame>,
     /// Those that Hub can install, whether it has or not.
@@ -300,6 +304,15 @@ pub enum SettingsRequest {
     Rescan,
     /// Open the program for files.
     OpenFiles,
+    /// Opens the browser.
+    OpenBrowser,
+    /// Installs it.
+    InstallBrowser,
+    /// Deletes it.
+    RemoveBrowser {
+        /// Whether what it keeps about the user goes too.
+        with_data: bool,
+    },
     /// Arrange the screens like this.
     Layout(Layout),
     /// Look metadata up online, or stop doing so.
@@ -428,6 +441,10 @@ enum Page {
     Assign,
     /// Where content comes from.
     Library,
+    /// Programs beside the content.
+    Utilities,
+    /// What to do with what the browser keeps when it is removed.
+    RemoveBrowser,
     /// What is looked up online, and the keys for that.
     Online,
     /// The hidden items.
@@ -681,12 +698,14 @@ impl SettingsPages {
         let gamepads = &self.preferences.gamepads;
         let hides = !self.hidden_items().is_empty();
         let hides_collections = self.hidden_collections() > 0;
+        let has_browser = self.has_browser();
         let has_controls = !self.consoles_with_games().is_empty();
         self.pages.retain(|(page, _)| match page {
             Page::Gamepads => !gamepads.is_empty(),
             Page::Hidden => hides,
             Page::HiddenCollections => hides_collections,
             Page::Controls => has_controls,
+            Page::RemoveBrowser => has_browser,
             Page::PcGame(program) => {
                 let mut games = self.preferences.pc_games.iter();
                 games.any(|game| game.program == *program)
@@ -1111,6 +1130,8 @@ impl SettingsPages {
             Page::Gamepad(id) => self.gamepad(*id),
             Page::Assign => self.controls(),
             Page::Library => self.library(),
+            Page::Utilities => self.utilities(),
+            Page::RemoveBrowser => self.remove_browser(),
             Page::Online => self.online(),
             Page::Hidden => self.hidden_items(),
             Page::HiddenCollections => self.hidden_collection_rows(),
@@ -1174,6 +1195,11 @@ impl SettingsPages {
             (texts.settings.sound, Page::Sound, ViewIcon::Sound),
             (texts.settings.gamepads, Page::Gamepads, ViewIcon::Gamepads),
             (texts.settings.library, Page::Library, ViewIcon::Library),
+            (
+                texts.settings.utilities,
+                Page::Utilities,
+                ViewIcon::Utilities,
+            ),
         ];
         let kinds = ContentKind::ALL.map(|kind| {
             let label = (texts.kinds)(kind);

@@ -50,7 +50,7 @@ pub struct Build {
     /// Which it is. This is stored with what is installed.
     pub version: &'static str,
     /// The file, which unpacks itself.
-    pub file: Download,
+    pub file: Download<'static>,
 }
 
 /// A game to play.

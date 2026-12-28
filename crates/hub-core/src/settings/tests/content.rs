@@ -14,7 +14,7 @@ fn a_theme_is_chosen_from_the_list() {
     );
     press(&mut pages, &[Back, Back]);
     assert!(pages.view().in_sections);
-    press(&mut pages, &[Up; 4]);
+    press(&mut pages, &[Up; 5]);
     assert!(matches!(pages.handle_input(Back), Outcome::Leave));
     assert!(matches!(pages.handle_input(Up), Outcome::Above));
 }

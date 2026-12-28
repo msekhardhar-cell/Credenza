@@ -318,10 +318,7 @@ fn music_is_set_up_for_all_an_album_and_a_track() {
     };
     let all = Scope::Kind(ContentKind::Music);
 
-    press(
-        &mut app,
-        &[PrevTab, Down, Down, Down, Down, Down, Down, Confirm],
-    );
+    press(&mut app, &[&[PrevTab][..], &[Down; 7], &[Confirm]].concat());
     let first = rows(&app).iter().position(|row| row.0 == "ReplayGain");
     press(&mut app, &vec![Down; first.unwrap()]);
     let all = std::slice::from_ref(&all);
@@ -383,7 +380,7 @@ fn videos_are_set_up_for_all_a_show_and_an_episode() {
     };
 
     // On the page for videos.
-    press(&mut app, &[PrevTab, Down, Down, Down, Down, Down, Confirm]);
+    press(&mut app, &[&[PrevTab][..], &[Down; 6], &[Confirm]].concat());
     let first = rows(&app).iter().position(|row| row.0 == "Audio language");
     let first = first.unwrap();
     assert_eq!(rows(&app).len() - first, 10);

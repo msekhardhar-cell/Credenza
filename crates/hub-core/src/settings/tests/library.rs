@@ -53,7 +53,6 @@ fn hidden_items_of_every_type_are_in_one_list() {
         "Video No folders",
         "Music No folders",
         "Comics No folders",
-        "Files ",
         "Scan again ",
         "Online metadata Off",
     ];
@@ -76,7 +75,7 @@ fn hidden_items_of_every_type_are_in_one_list() {
         hidden: Hidden::new(hidden),
         ..preferences()
     });
-    assert_eq!(labels(&pages)[7], "Hidden items 3");
+    assert_eq!(labels(&pages)[6], "Hidden items 3");
     open(&mut pages, &["Library", "Hidden items"]);
     assert_eq!(
         labels(&pages),
@@ -91,13 +90,5 @@ fn hidden_items_of_every_type_are_in_one_list() {
     // Without any there is no list.
     pages.set_preferences(preferences());
     assert_eq!(pages.view().page, "Library");
-    assert_eq!(pages.view().focused, 6);
-}
-
-#[test]
-fn files_are_looked_after_by_another_program() {
-    let mut pages = pages(preferences());
-    open(&mut pages, &["Library"]);
-    let asked = press(&mut pages, &[Down, Down, Down, Down, Confirm]);
-    assert_eq!(asked, Some(SettingsRequest::OpenFiles));
+    assert_eq!(pages.view().focused, 5);
 }

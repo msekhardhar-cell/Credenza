@@ -208,6 +208,7 @@ pub(super) const TEXTS: Texts = Texts {
         interface: "Interface",
         sound: "Sound",
         library: "Library",
+        utilities: "Utilities",
 
         shelves: "Home shelves",
         shelf_count: |count| match count {
@@ -228,6 +229,10 @@ pub(super) const TEXTS: Texts = Texts {
         on: "On",
         off: "Off",
 
+        browser: "Browser",
+        remove_browser: "Remove browser",
+        keep_browsing: "Remove, keep browsing data",
+        delete_browsing: "Remove with browsing data",
         files: "Files",
         rescan: "Scan again",
         scanning: "Scanning…",

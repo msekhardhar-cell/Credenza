@@ -283,6 +283,7 @@ fn icon_name(icon: ViewIcon) -> &'static str {
         ViewIcon::Sound => "sound",
         ViewIcon::Gamepads => "gamepads",
         ViewIcon::Library | ViewIcon::Folder => "folder",
+        ViewIcon::Utilities => "utilities",
         ViewIcon::Play => "play",
         ViewIcon::StartOver => "start-over",
         ViewIcon::Finished => "finished",

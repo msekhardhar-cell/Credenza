@@ -243,6 +243,8 @@ pub struct SettingsTexts {
     pub sound: &'static str,
     /// The page about where content comes from.
     pub library: &'static str,
+    /// The page with programs beside the content.
+    pub utilities: &'static str,
 
     pub shelves: &'static str,
     /// How many shelves there are.
@@ -263,6 +265,12 @@ pub struct SettingsTexts {
     pub on: &'static str,
     pub off: &'static str,
 
+    /// The row that opens the browser.
+    pub browser: &'static str,
+    pub remove_browser: &'static str,
+    /// Removes it without what it keeps about the user, and with that.
+    pub keep_browsing: &'static str,
+    pub delete_browsing: &'static str,
     /// The row that opens the program for files.
     pub files: &'static str,
     pub rescan: &'static str,

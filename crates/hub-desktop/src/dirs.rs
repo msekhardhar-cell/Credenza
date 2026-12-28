@@ -45,6 +45,8 @@ pub struct Dirs {
     pub games: PathBuf,
     /// Where the emulators are that Hub installs, each with what it keeps; it need not exist.
     pub emulators: PathBuf,
+    /// Where the browser is that Hub installs, with what it keeps; the same.
+    pub browser: PathBuf,
     /// The file with what Hub adds to mpv.
     pub mpv_script: PathBuf,
     /// The file with what that is told about the videos.
@@ -101,6 +103,7 @@ impl Dirs {
             retroarch: own_folder("retroarch"),
             games: data.join("games"),
             emulators: data.join("emulators"),
+            browser: data.join("browser"),
             mpv_script: data.join("hub.lua"),
             mpv_about: data.join("hub-videos.json"),
             mpv_socket: socket(base.runtime_dir(), &data),
@@ -139,6 +142,7 @@ impl Dirs {
             retroarch: scratch.join("retroarch"),
             games: scratch.join("games"),
             emulators: scratch.join("emulators"),
+            browser: scratch.join("browser"),
             mpv_script: scratch.join("hub.lua"),
             mpv_about: scratch.join("hub-videos.json"),
             mpv_socket: None,

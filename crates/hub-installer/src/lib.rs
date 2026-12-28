@@ -5,6 +5,8 @@
 //! unpacks it in a folder of its own. Only then does it take the place of the one there is, and
 //! not while something is being played. Whoever asked looks now and then what
 //! [changed](Installer::changes); what is stored and shown is up to them.
+//!
+//! The steps are there for what installs something else, such as `hub-browser`.
 
 #![forbid(unsafe_code)]
 
@@ -26,8 +28,11 @@ use hub_players::bios::Needs;
 use hub_players::emulator::{self, Build, Emulators, REPLACEABLE};
 use hub_traits::Downloads;
 
-use gate::Gate;
-use work::{Progress, Task, discard, move_if_there};
+pub use gate::Gate;
+pub use hub_players::download::Download;
+pub use hub_players::emulator::{PROGRAM, STARTED};
+use work::Task;
+pub use work::{Progress, delete, discard, download, move_if_there, put_in_place, unpack};
 
 /// The folder, beside those of the emulators, for what is not in its place yet or not any more.
 const WORK: &str = "installing";

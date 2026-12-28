@@ -9,6 +9,7 @@ mod pc;
 mod shelves;
 mod sound;
 mod time;
+mod utilities;
 
 use NavInput::{Back, Confirm, Down, Left, Right, Search, Up};
 
@@ -64,13 +65,13 @@ fn the_sections_stay_beside_the_page() {
     let mut pages = pages(preferences());
     let sections = pages.view().sections.into_iter();
     let sections: Vec<_> = sections.map(|row| row.label).collect();
-    let shared = ["Interface", "Sound", "Gamepads", "Library"];
+    let shared = ["Interface", "Sound", "Gamepads", "Library", "Utilities"];
     let kinds = ["Games", "Video", "Music", "Comics"];
-    assert_eq!(sections, [shared, kinds].concat());
-    press(&mut pages, &[Down; 4]);
+    assert_eq!(sections, [&shared[..], &kinds].concat());
+    press(&mut pages, &[Down; 5]);
     let preview = pages.view();
     assert!(preview.in_sections);
-    assert_eq!(preview.section, 4);
+    assert_eq!(preview.section, 5);
     assert_eq!(preview.page, "Kind(Game)");
     assert_eq!(preview.rows[0].value, "DEFAULT");
 
@@ -78,7 +79,7 @@ fn the_sections_stay_beside_the_page() {
     assert_eq!(opened, Some(SettingsRequest::Refresh));
     let view = pages.view();
     assert!(!view.in_sections);
-    assert_eq!((view.section, &view.page), (4, &preview.page));
+    assert_eq!((view.section, &view.page), (5, &preview.page));
     assert_eq!(view.rows, preview.rows);
 
     // Left changes a row that has values, and else goes to the sections.
@@ -92,7 +93,7 @@ fn the_sections_stay_beside_the_page() {
     open(&mut pages, &["Games", "Theme"]);
     press(&mut pages, &[Left]);
     assert_eq!(pages.view().page, "Themes(Game)");
-    assert_eq!(pages.view().section, 4);
+    assert_eq!(pages.view().section, 5);
 }
 
 /// Goes from the sections to the page behind the rows with these `labels`, returning what

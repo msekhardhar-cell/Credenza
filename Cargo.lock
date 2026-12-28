@@ -1965,6 +1965,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "hub-browser"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "hub-installer",
+ "hub-traits",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "hub-core"
 version = "0.1.0"
 dependencies = [
@@ -1981,6 +1994,7 @@ dependencies = [
  "chrono-tz",
  "directories",
  "hub-audio",
+ "hub-browser",
  "hub-core",
  "hub-display",
  "hub-input",
