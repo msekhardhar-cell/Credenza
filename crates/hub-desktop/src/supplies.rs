@@ -11,14 +11,12 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
-use hub_players::bios::{Destination, Given, Needs, Source};
-use hub_players::checksum;
+use hub_players::bios::{Destination, Given, Needs, STAND_IN, Source};
 use hub_players::emulator::Emulators;
-use hub_players::release::Download;
 use zip::ZipArchive;
 
 use crate::http::DesktopHttp;
-use crate::installs::{Progress, download, newest, wait};
+use crate::installs::{Progress, download, wait};
 
 /// The largest file there can be in an archive.
 const MAX_SIZE: u64 = 64 << 20;
@@ -33,16 +31,15 @@ pub struct Supplies {
     needs: Needs,
     /// What the user has that it has to be given.
     found: Vec<(PathBuf, Given)>,
-    downloads: Vec<(Download, Source, Destination)>,
+    downloads: Vec<(Source, Destination)>,
 }
 
 impl Supplies {
-    /// Copies what is in `folders`, and looks up what is to be downloaded.
+    /// Copies what is in `folders`, and sees what is to be downloaded.
     pub fn look(
         id: &str,
         (emulators, needs): (Emulators, Needs),
         folders: &[PathBuf],
-        http: &DesktopHttp,
         progress: &Progress,
     ) -> Self {
         let mut found = Vec::new();
@@ -64,17 +61,7 @@ impl Supplies {
                 .any(|(_, given)| *to == Destination::Emulator(*given))
         };
         let downloads = needs.downloads().into_iter();
-        let downloads = downloads
-            .filter(|(_, to)| !is_found(to))
-            .filter_map(
-                |(source, to)| match progress.note(look_up(source, &to, http)) {
-                    Ok(download) => Some((download?, source, to)),
-                    Err(error) => {
-                        tracing::warn!(id, "cannot look for a BIOS file: {error:#}");
-                        None
-                    }
-                },
-            );
+        let downloads = downloads.filter(|(_, to)| !is_found(to));
         Self {
             id: id.into(),
             downloads: downloads.collect(),
@@ -88,7 +75,7 @@ impl Supplies {
     pub fn size(&self) -> u64 {
         self.downloads
             .iter()
-            .map(|(download, ..)| download.size)
+            .map(|(source, _)| source.file.size)
             .sum()
     }
 
@@ -98,15 +85,15 @@ impl Supplies {
         for (file, given) in &self.found {
             self.report(self.give(program, *given, file, progress));
         }
-        for (index, (download, source, to)) in self.downloads.iter().enumerate() {
+        for (index, (source, to)) in self.downloads.iter().enumerate() {
             if progress.is_cancelled() {
                 return;
             }
             let get = || {
-                let file = fetch(download, *source, work, index, http, progress)?;
+                let file = fetch(*source, work, index, http, progress)?;
                 match to {
-                    // An older one that Hub downloaded is of no use.
-                    Destination::Path(to) => put(&file, to, matches!(source, Source::Fixed { .. })),
+                    // Another version of what Hub downloaded is of no use.
+                    Destination::Path(to) => put(&file, to, !to.ends_with(STAND_IN)),
                     Destination::Emulator(given) => self.give(program, *given, &file, progress),
                 }
             };
@@ -149,22 +136,8 @@ impl Supplies {
     }
 }
 
-/// What to download from `source`, unless that is what is there already.
-fn look_up(source: Source, to: &Destination, http: &DesktopHttp) -> Result<Option<Download>> {
-    let Source::Newest(releases) = source else {
-        return Ok(source.fixed());
-    };
-    let newest = newest(http, releases)?;
-    let there = match to {
-        Destination::Path(path) => checksum::sha256(path).ok(),
-        Destination::Emulator(_) => None,
-    };
-    Ok((there.as_ref() != Some(&newest.sha256)).then_some(newest))
-}
-
 /// Downloads a file in the folder `work`, and returns the one that is meant.
 fn fetch(
-    about: &Download,
     source: Source,
     work: &Path,
     index: usize,
@@ -173,11 +146,8 @@ fn fetch(
 ) -> Result<PathBuf> {
     fs::create_dir_all(work)?;
     let file = work.join(format!("bios-{index}"));
-    download(http, about, &file, progress)?;
-    let Source::Fixed {
-        inside: Some(name), ..
-    } = source
-    else {
+    download(http, &source.file, &file, progress)?;
+    let Some(name) = source.inside else {
         return Ok(file);
     };
     let mut archive = ZipArchive::new(File::open(&file)?)?;

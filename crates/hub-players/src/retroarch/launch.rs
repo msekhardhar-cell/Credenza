@@ -102,7 +102,6 @@ pub(super) fn graphics(core: &str) -> Graphics {
         most_scale,
         antialiasing,
         widescreen,
-        steady: false,
     }
 }
 

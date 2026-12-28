@@ -9,7 +9,7 @@ use std::path::Path;
 use hub_core::Picture;
 
 use super::files::{Files, with_lines};
-use super::known::{DUCKSTATION, PCSX2, RPCS3, XEMU};
+use super::known::{PCSX2, RPCS3, XEMU};
 
 /// Has the emulator with this `id`, one that Hub can install, draw like `picture`: changes its
 /// `files`, and returns what it is started with besides. It keeps everything in the folder `own`.
@@ -18,10 +18,8 @@ pub(super) fn draw(id: &str, own: &Path, picture: Picture, files: &mut Files<'_>
         scale,
         samples,
         wide,
-        steady,
     } = picture;
     match id {
-        "duckstation" => files.change(own.join(DUCKSTATION), |was| duckstation(was, picture)),
         "pcsx2" => files.change(own.join(PCSX2), |was| {
             let was = with_values(
                 was,
@@ -62,7 +60,6 @@ pub(super) fn draw(id: &str, own: &Path, picture: Picture, files: &mut Files<'_>
         }
         _ => {}
     }
-    debug_assert!(!steady || id == "duckstation");
     Vec::new()
 }
 
@@ -75,27 +72,6 @@ fn with_values(was: &str, section: &str, values: &[(&str, String)]) -> String {
         values.iter().any(|(ours, _)| *ours == name)
     };
     with_lines(was, section, is_ours, &ours.collect::<String>())
-}
-
-/// The settings of DuckStation as they `were`, but drawing like `picture`.
-fn duckstation(were: &str, picture: Picture) -> String {
-    let values = [
-        ("ResolutionScale", picture.scale.to_string()),
-        ("Multisamples", picture.samples.max(1).to_string()),
-        ("WidescreenHack", picture.wide.to_string()),
-        ("PGXPEnable", picture.steady.to_string()),
-    ];
-    let now = with_values(were, "[GPU]", &values);
-    let (section, wide) = ("[Display]", "AspectRatio = 16:9\n");
-    if picture.wide {
-        let is_shape = |line: &str| line.trim_start().starts_with("AspectRatio ");
-        return with_lines(&now, section, is_shape, wide);
-    }
-    // Then this was for another game. Any other shape is the user's.
-    if now.contains(wide) {
-        return with_lines(&now, section, |line| line.trim() == wide.trim_end(), "");
-    }
-    now
 }
 
 /// The settings of RPCS3 as they `were`, but drawing so many times as large.
@@ -146,7 +122,6 @@ mod tests {
         scale: 4,
         samples: 4,
         wide: true,
-        steady: true,
     };
 
     /// What the emulator with this `id` is started with, and what is in its file, where there
@@ -154,9 +129,6 @@ mod tests {
     fn drawn(id: &str, picture: Picture, was: &str) -> (Vec<String>, Option<(PathBuf, String)>) {
         let read = |_: &Path| Ok(was.to_string());
         let mut files = Files::new(&read, None);
-        // Only one of them has it.
-        let steady = picture.steady && id == "duckstation";
-        let picture = Picture { steady, ..picture };
         let arguments = draw(id, Path::new("/own"), picture, &mut files);
         (arguments, files.changed().next())
     }
@@ -169,31 +141,6 @@ mod tests {
         assert_eq!(drawn(id, MORE, &more).1, None, "once more is the same");
         let (_, back) = drawn(id, Picture::default(), &more);
         [more, back.unwrap().1]
-    }
-
-    #[test]
-    fn duckstation_gets_its_shape_back() {
-        let was = "[GPU]\nRenderer = Vulkan\nResolutionScale = 9\n\n[Pad1]\nUp = SDL-0/DPadUp\n";
-        let [more, back] = there_and_back("duckstation", was);
-        assert_eq!(
-            more,
-            "[GPU]\nResolutionScale = 4\nMultisamples = 4\nWidescreenHack = true\n\
-             PGXPEnable = true\nRenderer = Vulkan\n\n[Pad1]\nUp = SDL-0/DPadUp\n\n\
-             [Display]\nAspectRatio = 16:9\n"
-        );
-        assert_eq!(
-            back,
-            "[GPU]\nResolutionScale = 1\nMultisamples = 1\nWidescreenHack = false\n\
-             PGXPEnable = false\nRenderer = Vulkan\n\n[Pad1]\nUp = SDL-0/DPadUp\n\n\
-             [Display]\n"
-        );
-        // One that the user chose stays.
-        let (_, own) = drawn(
-            "duckstation",
-            Picture::default(),
-            "[Display]\nAspectRatio = 4:3\n",
-        );
-        assert!(own.unwrap().1.starts_with("[Display]\nAspectRatio = 4:3\n"));
     }
 
     #[test]

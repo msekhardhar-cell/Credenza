@@ -371,8 +371,6 @@ pub struct PlayerTexts {
     pub antialiasing: &'static str,
     /// Drawing 3D for a wide screen that the console did not have.
     pub widescreen: &'static str,
-    /// Keeping 3D from wobbling.
-    pub steady: &'static str,
     /// So many times as much.
     pub times: fn(u8) -> String,
     /// Saving the state on leaving a game, and going on from there.

@@ -21,9 +21,8 @@ use aws_lc_rs::digest::{self, SHA256};
 use hub_core::{Emulator, RETROARCH, System};
 use hub_players::bios::Needs;
 use hub_players::checksum;
-use hub_players::emulator::{self, Emulators, PROGRAM, REPLACEABLE, STARTED};
-use hub_players::release::{Download, Releases};
-use hub_traits::HttpClient;
+use hub_players::download::Download;
+use hub_players::emulator::{self, Build, Emulators, PROGRAM, REPLACEABLE, STARTED};
 
 use crate::LOOK_EVERY;
 use crate::http::DesktopHttp;
@@ -32,8 +31,6 @@ use crate::supplies::Supplies;
 
 /// The folder, beside those of the emulators, for what is not in its place yet or not any more.
 const WORK: &str = "installing";
-/// The most there is to read about a release.
-const MAX_ABOUT: u64 = 4 << 20;
 /// The largest build there can be. They are around 100 MB.
 const MAX_SIZE: u64 = 1 << 30;
 /// How far it is once everything is downloaded, in percent.
@@ -45,8 +42,8 @@ const UNPACKING: Duration = Duration::from_secs(300);
 pub enum Outcome {
     /// This version is in its place.
     Installed(String),
-    /// It is the newest already, as far as somebody looked.
-    Newest,
+    /// It is that version already, or that is not known.
+    UpToDate,
     /// Why nothing changed.
     Failed(String),
 }
@@ -81,7 +78,7 @@ struct Install {
     shown: u8,
     /// Where it works.
     work: PathBuf,
-    /// The version that was unpacked, or nothing if there is no newer one.
+    /// The version that was unpacked, or nothing if it is there already.
     result: Receiver<Result<Option<String>>>,
 }
 
@@ -159,7 +156,7 @@ impl Installs {
         self.running.borrow().get(id).map(|install| install.shown)
     }
 
-    /// Installs the newest version of the one with this id, in place of the one that is `there`,
+    /// Installs the version that Hub has of the one with this id, in place of the one that is `there`,
     /// and gets it the BIOS files it lacks, which can be in `folders`.
     pub fn update(&self, id: &str, there: Option<&Emulator>, folders: Vec<PathBuf>) {
         let there = there.filter(|emulator| emulator.program.is_file());
@@ -294,7 +291,7 @@ impl Installs {
             };
             let outcome = result.and_then(|version| {
                 let Some(version) = version else {
-                    return Ok(Outcome::Newest);
+                    return Ok(Outcome::UpToDate);
                 };
                 put_in_place(&install.work, &self.folder.join(id))?;
                 Ok(Outcome::Installed(version))
@@ -344,24 +341,24 @@ impl Installs {
 }
 
 impl Task {
-    /// Downloads and unpacks the newest version in the folder `work`, unless that is there.
+    /// Downloads and unpacks the emulator in the folder `work`, unless that is there.
     /// Returns which it is. BIOS files are where they belong afterwards.
     fn prepare(&self, work: &Path, progress: &Progress) -> Result<Option<String>> {
         let http = DesktopHttp::new();
-        let build = progress.note(self.new_build(&http));
+        let build = self.new_build();
         let needs = (self.emulators.clone(), self.needs.clone());
-        let supplies = Supplies::look(&self.id, needs, &self.folders, &http, progress);
+        let supplies = Supplies::look(&self.id, needs, &self.folders, progress);
         let size = build.as_ref().ok().and_then(Option::as_ref);
-        let size = size.map_or(0, |build| build.size);
+        let size = size.map_or(0, |build| build.file.size);
         let all = size.saturating_add(supplies.size());
         progress.size.store(all, Ordering::Relaxed);
         let version = build.and_then(|build| {
             let Some(build) = build else { return Ok(None) };
             fs::create_dir_all(work)?;
             let file = work.join("build");
-            download(&http, &build, &file, progress)?;
+            download(&http, &build.file, &file, progress)?;
             unpack(&file, &work.join(PROGRAM), progress)?;
-            Ok(Some(build.version))
+            Ok(Some(build.version.into()))
         });
         let new = work.join(PROGRAM).join(STARTED);
         let program = match &version {
@@ -376,23 +373,14 @@ impl Task {
         version
     }
 
-    /// The build to download, if there is a newer one than what is there.
-    fn new_build(&self, http: &DesktopHttp) -> Result<Option<Download>> {
+    /// The build to download, unless that is what is there.
+    fn new_build(&self) -> Result<Option<Build>> {
         let Some(there) = &self.build else {
             return Ok(None);
         };
-        let releases = emulator::releases(&self.id).context("there is no such emulator")?;
-        let build = newest(http, releases)?;
-        Ok((there.as_ref() != Some(&build.version)).then_some(build))
+        let build = emulator::build(&self.id).context("there is no such emulator")?;
+        Ok((there.as_deref() != Some(build.version)).then_some(build))
     }
-}
-
-/// Asks what is the newest of `releases`.
-pub fn newest(http: &DesktopHttp, releases: Releases) -> Result<Download> {
-    let about = http.get(&releases.url(), MAX_ABOUT)?;
-    ensure!(about.status == 200, "GitHub said {}", about.status);
-    let download = releases.find(&about.body);
-    download.context("there is none for this computer")
 }
 
 /// Downloads what is `wanted` to `path`.
@@ -406,7 +394,7 @@ pub fn download(
     let is_encrypted = wanted.url.starts_with("https://");
     let other = (!is_encrypted).then(DesktopHttp::for_known_files);
     let http = other.as_ref().unwrap_or(http);
-    let body = http.open(&wanted.url, wanted.size).map_err(Into::into);
+    let body = http.open(wanted.url, wanted.size).map_err(Into::into);
     progress.note(body.and_then(|body| save(body, path, wanted, progress)))
 }
 
@@ -545,11 +533,10 @@ mod tests {
         }
     }
 
-    fn download(sha256: &str, size: u64) -> Download {
+    fn download(sha256: &'static str, size: u64) -> Download {
         Download {
-            version: "1".into(),
-            url: String::new(),
-            sha256: sha256.into(),
+            url: "",
+            sha256,
             size,
         }
     }

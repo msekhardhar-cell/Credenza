@@ -18,10 +18,10 @@
 pub mod bios;
 pub mod checksum;
 pub mod comic;
+pub mod download;
 pub mod emulator;
 pub mod files;
 pub mod mpv;
 pub mod music;
 pub mod output;
-pub mod release;
 pub mod retroarch;

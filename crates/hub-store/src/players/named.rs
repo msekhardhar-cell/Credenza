@@ -23,11 +23,7 @@ const GAMES: Names = &[
     (RUN_AHEAD, RUN_AHEAD),
 ];
 /// What there is for the games of a console besides.
-const CONSOLE: Names = &[
-    (EMULATOR, EMULATOR),
-    (WIDESCREEN, WIDESCREEN),
-    (STEADY, STEADY),
-];
+const CONSOLE: Names = &[(EMULATOR, EMULATOR), (WIDESCREEN, WIDESCREEN)];
 const VIDEOS: Names = &[
     (AUDIO_LANGUAGE, AUDIO_LANGUAGE),
     (SUBTITLE_LANGUAGE, SUBTITLE_LANGUAGE),

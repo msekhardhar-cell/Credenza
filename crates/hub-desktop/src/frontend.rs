@@ -652,8 +652,8 @@ impl Frontend {
         let message = match end.map(|end| end.outcome) {
             None => String::new(),
             // What is asked next says more.
-            Some(Outcome::Newest) if !self.lacking(id).is_empty() => String::new(),
-            Some(Outcome::Newest) => (self.texts().is_newest)(&name()),
+            Some(Outcome::UpToDate) if !self.lacking(id).is_empty() => String::new(),
+            Some(Outcome::UpToDate) => (self.texts().is_newest)(&name()),
             Some(Outcome::Failed(error)) => (self.texts().not_installed)(&name(), &error),
             Some(Outcome::Installed(version)) => {
                 let there = self.emulator(id);

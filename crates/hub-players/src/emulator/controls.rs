@@ -12,7 +12,7 @@ use hub_traits::{Control, Key};
 
 use super::files::{Files, with_lines};
 use super::keys::{Named, named};
-use super::known::{DUCKSTATION, PCSX2, XEMU};
+use super::known::{PCSX2, XEMU};
 
 /// Has the emulator with this `id`, one that Hub can install, take `keys` and the connected
 /// `gamepads`, by their names: changes its `files`, and returns what it is started with besides.
@@ -25,10 +25,7 @@ pub(super) fn press(
     files: &mut Files<'_>,
 ) -> Vec<String> {
     match id {
-        "duckstation" => files.change(own.join(DUCKSTATION), |was| {
-            sony(was, keys, duckstation_key)
-        }),
-        "pcsx2" => files.change(own.join(PCSX2), |was| sony(was, keys, |_, key| key.qt)),
+        "pcsx2" => files.change(own.join(PCSX2), |was| pcsx2(was, keys)),
         "xemu" => files.change(own.join(XEMU), |was| xemu(was, keys)),
         // Hub's alone, but it has to be called this.
         "flycast" => files.write(
@@ -64,7 +61,7 @@ fn each<'a, T>(
     })
 }
 
-/// What DuckStation and PCSX2 call what is on the gamepad of a PlayStation.
+/// What PCSX2 calls what is on the gamepad of a PlayStation.
 const SONY: [(Control, &str); 24] = [
     (Control::Up, "Up"),
     (Control::Down, "Down"),
@@ -92,11 +89,9 @@ const SONY: [(Control, &str); 24] = [
     (Control::RightStickRight, "RRight"),
 ];
 
-/// The settings of DuckStation or PCSX2 as they `were`, but with these `keys` for the first
-/// player. A button can have several lines, of which only those with a key are replaced.
-///
-/// `code` is what it calls them.
-fn sony(were: &str, keys: &Keys, code: fn(Key, Named) -> String) -> String {
+/// The settings of PCSX2 as they `were`, but with these `keys` for the first player. A button can
+/// have several lines, of which only those with a key are replaced.
+fn pcsx2(were: &str, keys: &Keys) -> String {
     let section = "[Pad1]";
     let replaced = |line: &str| {
         let (name, value) = line.split_once('=').unwrap_or_default();
@@ -104,18 +99,9 @@ fn sony(were: &str, keys: &Keys, code: fn(Key, Named) -> String) -> String {
         value.trim_start().starts_with("Keyboard/")
             && names.any(|(_, control)| *control == name.trim())
     };
-    let ours = each(&SONY, keys, code);
+    let ours = each(&SONY, keys, |_, key| key.qt);
     let ours = ours.map(|(name, key)| format!("{name} = Keyboard/{key}\n"));
     with_lines(were, section, replaced, &ours.collect::<String>())
-}
-
-/// What DuckStation calls a key: as Qt does, but it knows right from left.
-fn duckstation_key(key: Key, named: Named) -> String {
-    match key {
-        Key::RightShift => "RightShift".into(),
-        Key::RightCtrl => "RightControl".into(),
-        _ => named.qt,
-    }
 }
 
 /// What xemu calls what is on the gamepad of an Xbox.
@@ -438,31 +424,28 @@ mod tests {
     fn only_the_keys_of_the_first_player_are_replaced() {
         let was = "[Main]\nCross = Keyboard/A\n[Pad1]\nType = DualShock2\nCross = SDL-0/A\n\
                    Cross = Keyboard/K\nMacro1 = Keyboard/M\n\n[Pad2]\nCross = Keyboard/B\n";
-        for id in ["duckstation", "pcsx2"] {
-            let (_, now) = written(id, System::PlayStation2, was, &[]);
-            let kept = now.replace(&sony_lines(&now), "");
-            assert_eq!(kept, was.replace("Cross = Keyboard/K\n", ""));
-            assert!(now.contains("[Pad1]\nUp = Keyboard/T\n"));
-            assert!(now.contains("\nCross = Keyboard/Return\n"));
-            assert!(now.contains("\nStart = Keyboard/Z\n"));
-            // Once more is the same, and what cannot be read is left alone.
-            for there in [Some(now), None] {
-                let there = |_: &Path| {
-                    let there = there.clone();
-                    there.ok_or(Error::from(ErrorKind::PermissionDenied))
-                };
-                let mut files = Files::new(&there, None);
-                let about = (Path::new("/own"), &[][..]);
-                let keys = keys(System::PlayStation2);
-                press(id, about, &keys, &[], &mut files);
-                assert_eq!(files.changed().next(), None);
-            }
+        let id = "pcsx2";
+        let (_, now) = written(id, System::PlayStation2, was, &[]);
+        let kept = now.replace(&sony_lines(&now), "");
+        assert_eq!(kept, was.replace("Cross = Keyboard/K\n", ""));
+        assert!(now.contains("[Pad1]\nUp = Keyboard/T\n"));
+        assert!(now.contains("\nCross = Keyboard/Return\n"));
+        assert!(now.contains("\nStart = Keyboard/Z\n"));
+        // Once more is the same, and what cannot be read is left alone.
+        for there in [Some(now), None] {
+            let there = |_: &Path| {
+                let there = there.clone();
+                there.ok_or(Error::from(ErrorKind::PermissionDenied))
+            };
+            let mut files = Files::new(&there, None);
+            let about = (Path::new("/own"), &[][..]);
+            let keys = keys(System::PlayStation2);
+            press(id, about, &keys, &[], &mut files);
+            assert_eq!(files.changed().next(), None);
         }
-        // Only one of them tells left and right apart.
-        let keys = Keys::usual(System::PlayStation).with(Control::Select, Key::RightShift);
-        assert!(sony("", &keys, duckstation_key).contains("[Pad1]\nUp ="));
-        assert!(sony("", &keys, duckstation_key).contains("Select = Keyboard/RightShift\n"));
-        assert!(sony("", &keys, |_, key| key.qt).contains("Select = Keyboard/Shift\n"));
+        // It does not tell left and right apart.
+        let keys = Keys::usual(System::PlayStation2).with(Control::Select, Key::RightShift);
+        assert!(pcsx2("", &keys).contains("Select = Keyboard/Shift\n"));
     }
 
     /// The lines that are Hub's.

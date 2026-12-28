@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use hub_core::{Lack, System};
 
 use crate::checksum;
-use crate::release::{Download, Releases};
+use crate::download::Download;
 
 /// The files there are, a line for each.
 const KNOWN: &str = include_str!("known.txt");
@@ -52,20 +52,11 @@ struct Part {
 
 /// Where a file can be downloaded.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Source {
-    /// It is the file of the newest of these.
-    Newest(Releases),
-    /// It is always the same.
-    Fixed {
-        /// Where it is. This may be without encryption, as the checksum is known.
-        url: &'static str,
-        /// Its SHA-256 checksum.
-        sha256: &'static str,
-        /// Its size in bytes.
-        size: u64,
-        /// The file that is meant, if this is an archive.
-        inside: Option<&'static str>,
-    },
+pub struct Source {
+    /// What to download.
+    pub file: Download,
+    /// The file that is meant, if this is an archive.
+    pub inside: Option<&'static str>,
 }
 
 /// How an emulator is given a file.
@@ -121,33 +112,41 @@ const fn better(console: Console) -> Console {
     }
 }
 
-pub(crate) const PLAYSTATION: Console = needed(System::PlayStation, &[part("playstation")]);
+const PLAYSTATION: Console = needed(System::PlayStation, &[part("playstation")]);
 
 pub(crate) const PLAYSTATION_2: Console = needed(
     System::PlayStation2,
     &[Part {
         folder: Some("pcsx2/bios"),
-        source: Some(Source::Newest(Releases {
-            repository: "TamaribaEmu/OpenPS2BIOS",
-            file: ("OpenPS2BIOS-", ".bin"),
-        })),
+        // Version 0.8.
+        source: Some(Source {
+            file: Download {
+                url: "https://github.com/TamaribaEmu/OpenPS2BIOS/releases/download/v0.8/\
+                      OpenPS2BIOS-0.8.bin",
+                sha256: "6d3237c86daf6572d020c26e61d9e4802283b051efee181ba74889b1d83436e4",
+                size: 4_194_304,
+            },
+            inside: None,
+        }),
         ..part("playstation-2")
     }],
 );
 
 /// What the free one for the PlayStation 2 is called there. It gives way to any other.
-const STAND_IN: &str = "OpenPS2BIOS.bin";
+pub const STAND_IN: &str = "OpenPS2BIOS.bin";
 
 pub(crate) const PLAYSTATION_3: Console = needed(
     System::PlayStation3,
     &[Part {
         holds: &[b"SCEUF"],
         // Version 4.93, which Sony offers to anyone. Its certificate is not one that is trusted.
-        source: Some(Source::Fixed {
-            url: "http://dus01.ps3.update.playstation.net/update/ps3/image/us/\
-                  2026_0318_a2b60b6ac1d2e49e230144345616927c/PS3UPDAT.PUP",
-            sha256: "158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365",
-            size: 206_197_916,
+        source: Some(Source {
+            file: Download {
+                url: "http://dus01.ps3.update.playstation.net/update/ps3/image/us/\
+                      2026_0318_a2b60b6ac1d2e49e230144345616927c/PS3UPDAT.PUP",
+                sha256: "158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365",
+                size: 206_197_916,
+            },
             inside: None,
         }),
         given: Some(Given {
@@ -166,11 +165,13 @@ pub(crate) const XBOX: Console = needed(
         Part {
             holds: &[b"QFI\xfb"],
             // An empty disk, by the makers of xemu.
-            source: Some(Source::Fixed {
-                url: "https://github.com/xemu-project/xemu-hdd-image/releases/download/1.0/\
-                      xbox_hdd.qcow2.zip",
-                sha256: "d9f5a4c1224ff24cf9066067bda70cc8b9c874ea22b9c542eb2edbfc4621bb39",
-                size: 68_552,
+            source: Some(Source {
+                file: Download {
+                    url: "https://github.com/xemu-project/xemu-hdd-image/releases/download/1.0/\
+                          xbox_hdd.qcow2.zip",
+                    sha256: "d9f5a4c1224ff24cf9066067bda70cc8b9c874ea22b9c542eb2edbfc4621bb39",
+                    size: 68_552,
+                },
                 inside: Some("xbox_hdd.qcow2"),
             }),
             ..part("xbox-disk")
@@ -461,20 +462,27 @@ impl Needs {
         all
     }
 
-    /// What can be downloaded of what is not there, or may be there in an older version.
+    /// What can be downloaded of what is not there, or is another version of what gives way.
     pub fn downloads(&self) -> Vec<(Source, Destination)> {
         let parts = self.parts().filter_map(|part| {
             let source = part.source?;
-            let is_wanted = match source {
-                Source::Newest(_) => !self.has_original(part),
-                Source::Fixed { .. } => !self.has(part),
+            let (is_there, to) = match (part.given, part.folder) {
+                (Some(given), _) => (self.has(part), Destination::Emulator(given)),
+                (None, Some(folder)) => {
+                    let to = self.bios.join(folder).join(STAND_IN);
+                    let is_same = || {
+                        let there = checksum::sha256(&to);
+                        there.is_ok_and(|there| there == source.file.sha256)
+                    };
+                    let is_there = self.has_original(part) || is_same();
+                    (is_there, Destination::Path(to))
+                }
+                (None, None) => {
+                    let to = self.bios.join(part.rows().next()?.place);
+                    (self.has(part), Destination::Path(to))
+                }
             };
-            let to = match (part.given, part.folder) {
-                (Some(given), _) => Destination::Emulator(given),
-                (None, Some(folder)) => Destination::Path(self.bios.join(folder).join(STAND_IN)),
-                (None, None) => Destination::Path(self.bios.join(part.rows().next()?.place)),
-            };
-            is_wanted.then_some((source, to))
+            (!is_there).then_some((source, to))
         });
         parts.collect()
     }
@@ -492,24 +500,6 @@ impl Needs {
                 _ => {}
             }
         }
-    }
-}
-
-impl Source {
-    /// What to download if it is always the same.
-    pub fn fixed(self) -> Option<Download> {
-        let Source::Fixed {
-            url, sha256, size, ..
-        } = self
-        else {
-            return None;
-        };
-        Some(Download {
-            version: String::new(),
-            url: url.into(),
-            sha256: sha256.into(),
-            size,
-        })
     }
 }
 

@@ -58,7 +58,7 @@ BIOS files, in `games/bios/`, for whoever puts them there by hand (ADR-0048):
 | PC Engine CD | `syscard3.pce` |
 | Neo Geo | `fbneo/neogeo.zip` |
 | 3DO | `panafz1.bin`, `panafz10.bin` or `goldstar.bin` |
-| PlayStation | `scph5501.bin`, `scph5502.bin` or `scph5500.bin`; for DuckStation only |
+| PlayStation | `scph5501.bin`, `scph5502.bin` or `scph5500.bin`, not needed |
 | PlayStation 2 | any in `pcsx2/bios/` |
 | Dreamcast | `dc/dc_boot.bin`, not needed |
 | Xbox | `xbox/mcpx_1.0.bin`, `xbox/bios.bin`; `xbox/xbox_hdd.qcow2` is downloaded |
@@ -96,7 +96,7 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
   has all steps, such as `wait:500`, `type:text`, `device:gamepad` and `mouse:left:X:Y`.
 - `HUB_DESKTOP_SNAPSHOT` writes a frame and quits; `HUB_DESKTOP_SNAPSHOT_BOOT` writes the boot screen and goes on.
 - `HUB_DESKTOP_SUPERVISOR=processes` starts players without systemd, as in a Flatpak.
-- `HUB_DESKTOP_NO_INSTALLS=1` keeps a new data folder from downloading all emulators (ADR-0078), some 525 MB.
+- `HUB_DESKTOP_NO_INSTALLS=1` keeps a new data folder from downloading all emulators (ADR-0078), some 500 MB.
   To try that as well, keep the data folder out of `/tmp`, where RPCS3 refuses its firmware.
 - `CREDENZA_SHADERS=0` has Slint draw the backdrops, to compare them with the shaders.
 - For a handoff without RetroArch, put a script called `retroarch` in a folder `retroarch` beside Hub's program, with an
@@ -158,6 +158,10 @@ item → settings that count → LaunchPlan (pure) → supervisor starts it → 
 - A new dependency needs a reason. `Cargo.lock` is committed.
 - The gamepad database is updated by hand: `gamecontrollerdb.txt` into `crates/hub-input/data/`.
 - Versions and checksums of RetroArch, cores and shaders are in `vendor/retroarch/build.sh`.
+- Those of the emulators and gamescope are in `crates/hub-players/src/emulator/known.rs`, and of BIOS files in
+  `src/bios/mod.rs` there (ADR-0081). To move on, take the version, address, SHA-256 and size from the release
+  (`gh api repos/<owner>/<repository>/releases/latest`), have a new data folder install it, and play a game: the controls,
+  how 3D is drawn and leaving with Select and Start are what a new version breaks.
 
 ## 6. Testing
 
@@ -281,13 +285,13 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0041 — Hub comes with a RetroArch of its own**, in fixed versions, and writes its whole configuration for each launch. No menu
   in a game, and Hub does not talk to it: `SIGTERM` ends it and saves. OpenGL, but Vulkan without vsync for PPSSPP, whose core
   crashes otherwise, and for Nintendo 64, where GLideN64 left some games black. Saves are kept by console, states by core. Leaving saves a state, and the next start goes on from it.
-  Users can add emulators with scripts. DuckStation, Flycast, PCSX2, PPSSPP, RPCS3 and xemu are installed by Hub (ADR-0078) from
-  their releases, checked by SHA-256. *Why no libretro frontend of our own:* 3D cores, shaders, sound without lag and rewinding would
+  Users can add emulators with scripts. Flycast, PCSX2, PPSSPP, RPCS3 and xemu are installed by Hub (ADR-0078) from
+  their releases, in fixed versions (ADR-0081). *Why no libretro frontend of our own:* 3D cores, shaders, sound without lag and rewinding would
   all have to be made again, and heavy consoles need external programs anyway.
 - **0048 — BIOS files: one row, `Update`, does everything.** Files are found by checksum in the folders with games. Only what may be
   passed on is downloaded (OpenPS2BIOS, Sony's PS3 firmware, xemu's empty disk), never an original BIOS from elsewhere.
   A disc for Saturn or Sega CD needs the file for its region, which the name of the game tells.
-- **0078 — The first start installs everything**: the six emulators and gamescope, one after the other, and the BIOS files that may be passed on.
+- **0078 — The first start installs everything**: the five emulators and gamescope, one after the other, and the BIOS files that may be passed on.
   Nobody is asked or told; *Settings › Games › Emulators* shows how far each is. `emulators.awaited` in the settings has those still
   to come. What could not be downloaded is tried at the next start, what does not unpack is given up, and what the user removes stays
   away. PCSX2, RPCS3 and xemu then play their consoles, unless something else is chosen; PCSX2 shares its memory cards with
@@ -297,13 +301,18 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   collections, covers and installing are the same for it. The list is `games.pc` in the settings; a game is known by the path of its program,
   so another program is another game. It starts in its own folder, as a program of the system (ADR-0072), and keeps its files
   where it always does. *Why gamescope:* it fills the screen with any window, and closes with the game. It has to be told how large
-  the screen is. Its makers release no builds, so Hub takes those of `pkgforge-dev/gamescope-AppImage`, which are not official, checked by
-  SHA-256 like the others. The game still uses the graphics drivers of the system. *Limits:* gamescope always says that all went well, also
+  the screen is. Its makers release no builds, so Hub takes those of `pkgforge-dev/gamescope-AppImage`, which are not official, in a
+  fixed version like the others. The game still uses the graphics drivers of the system. *Limits:* gamescope always says that all went well, also
   if the game never started, and it ends a game whose launcher ends first. *Not there:* programs for Windows, and Steam.
+- **0081 — Each Hub installs one version of an emulator**, the one it was tried with, with its checksum in the source, as for RetroArch. Nobody
+  is asked for the newest. *Update* brings that version, also in place of a newer one, and what is there is left alone otherwise. *Why:* Hub writes the files of
+  the emulators and starts them with arguments, which a release could break for everybody at once; and a build that is replaced on
+  GitHub is refused now. *Cost:* new versions come with a new Hub. There is no DuckStation any more: it is only released under tags that move on. PlayStation
+  is for RetroArch, and one that is installed stays, with its saves, until the user removes it.
 - **0051, 0065 — Buttons and keys for each console**, assigned on a drawing of its gamepad. There are 24 places, each used once. Escape
   and F1 to F12 are Hub's. Other emulators get the gamepad through SDL's mapping, and Hub writes the keys into the files of the
-  six it installs.
-- **0067 — How 3D is drawn is set in Hub**: resolution, anti-aliasing, widescreen and wobbling. A row is only there where the
+  five it installs.
+- **0067 — How 3D is drawn is set in Hub**: resolution, anti-aliasing and widescreen. A row is only there where the
   emulator can do it. Not set is as on the console, and is written each time. Hub changes only these lines in an emulator's file.
   Nintendo 64 is drawn by ParaLLEl-RDP, which is true to the console and only knows the resolution.
 

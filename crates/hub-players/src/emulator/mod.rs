@@ -18,7 +18,7 @@ use hub_core::{Emulator, GameSettings, Keys, Offer, RETROARCH, System, Upkeep};
 use hub_traits::{LaunchPlan, Scripts};
 
 use crate::bios::{self, Given, Needs};
-use crate::release::Releases;
+use crate::download::Download;
 
 use files::Files;
 use known::Known;
@@ -43,6 +43,15 @@ const KEPT: [(&str, &str); 3] = [
     ("XDG_DATA_HOME", "data"),
     ("XDG_CACHE_HOME", "cache"),
 ];
+
+/// A build of an emulator.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Build {
+    /// Which it is. This is stored with what is installed.
+    pub version: &'static str,
+    /// The file, which unpacks itself.
+    pub file: Download,
+}
 
 /// A game to play.
 #[derive(Clone, Copy, Debug)]
@@ -253,9 +262,9 @@ fn find(id: &str) -> Option<&'static Known> {
     known::all().iter().find(|known| known.id == id)
 }
 
-/// Where the one with this id is released.
-pub fn releases(id: &str) -> Option<Releases> {
-    Some(find(id)?.releases)
+/// What is installed of the one with this id.
+pub fn build(id: &str) -> Option<Build> {
+    Some(find(id)?.build)
 }
 
 /// `word` with what it says of `game` put in. That need not be UTF-8.

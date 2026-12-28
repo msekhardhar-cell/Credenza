@@ -412,7 +412,6 @@ impl SettingsPages {
                 scale: counts.scale.or(Some(usual.scale)),
                 antialiasing: counts.antialiasing.or(Some(usual.samples)),
                 widescreen: counts.widescreen.or(Some(usual.wide)),
-                steady: counts.steady.or(Some(usual.steady)),
                 ..counts.clone()
             },
             request: set.request,
@@ -442,17 +441,14 @@ impl SettingsPages {
                 },
             ));
         }
-        let switches: [(_, _, Field<GameSettings, bool>); 2] = [
-            (graphics.widescreen, names.widescreen, |settings| {
-                &mut settings.widescreen
-            }),
-            (graphics.steady, names.steady, |settings| {
-                &mut settings.steady
-            }),
-        ];
-        for (_, label, field) in switches.into_iter().filter(|(can, ..)| *can) {
-            let name = |on| self.on_off(on);
-            rows.push(self.optional((rows.len(), label), &[true, false], set, field, name));
+        if graphics.widescreen {
+            rows.push(self.optional(
+                (rows.len(), names.widescreen),
+                &[true, false],
+                set,
+                |settings| &mut settings.widescreen,
+                |on| self.on_off(on),
+            ));
         }
     }
 

@@ -153,7 +153,7 @@ fn a_stand_in_gives_way_to_an_original() {
 
     let there = folder.file("bios/pcsx2/bios/OpenPS2BIOS.bin", b"", size);
     assert!(lacking(&needs, system).is_empty());
-    assert_eq!(needs.downloads().len(), 1, "there may be a newer one");
+    assert_eq!(needs.downloads().len(), 1, "it is another version");
     needs.prefer_originals();
     assert!(there.is_file());
 
@@ -183,7 +183,7 @@ fn what_an_emulator_is_given_is_not_copied() {
     assert_eq!(folder.found(&needs), [(firmware, to.clone())]);
     let (source, destination) = needs.downloads()[0].clone();
     assert_eq!(destination, to);
-    assert_eq!(source.fixed().unwrap().size, 206_197_916);
+    assert_eq!(source.file.size, 206_197_916);
 
     folder.file(&format!("own/{}", given.has), b"x", 0);
     assert!(lacking(&needs, [System::PlayStation3]).is_empty());

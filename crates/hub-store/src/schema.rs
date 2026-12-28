@@ -189,6 +189,10 @@ const STEPS: &[&str] = &[
     // PCSX2 is started without its main window, unless the user changed how.
     r#"UPDATE emulator SET arguments = '-nogui -fullscreen -- "{game}"'
         WHERE id = 'pcsx2' AND arguments = '-batch -fullscreen -- "{game}"'"#,
+    // Hub has DuckStation no more, and nothing else kept 3D from wobbling. PlayStation is for
+    // RetroArch again. The emulator itself stays until the user removes it.
+    "DELETE FROM player_setting
+        WHERE name = 'steady' OR (name = 'emulator' AND value = 'duckstation');",
 ];
 
 /// The version of the schema this Hub has.

@@ -365,7 +365,6 @@ pub(super) const TEXTS: Texts = Texts {
         scale: "3D resolution",
         antialiasing: "Anti-aliasing",
         widescreen: "Widescreen",
-        steady: "Fix wobbly 3D",
         times: |times| format!("{times}×"),
         resume: "Save on exit, load at start",
         rewind: "Rewind",

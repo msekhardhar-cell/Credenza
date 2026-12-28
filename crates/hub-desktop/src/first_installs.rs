@@ -29,14 +29,19 @@ impl FirstInstalls {
         }
     }
 
-    /// Goes on with what is still to come. At the first start, that is all of `offers`.
+    /// Goes on with what is still to come of `offers`. At the first start, that is all.
     pub fn begin(&self, offers: impl IntoIterator<Item = String>) {
         let mut settings = self.storage.settings.borrow_mut();
-        let awaited = settings.awaited_emulators().unwrap_or_else(|| {
-            let all = in_order(offers);
-            settings.set_awaited_emulators(&all);
-            all
-        });
+        let all = in_order(offers);
+        let awaited = settings.awaited_emulators();
+        let is_first = awaited.is_none();
+        let mut awaited = awaited.unwrap_or_else(|| all.clone());
+        let count = awaited.len();
+        // An older Hub may have had others.
+        awaited.retain(|id| all.contains(id));
+        if is_first || awaited.len() != count {
+            settings.set_awaited_emulators(&awaited);
+        }
         *self.left.borrow_mut() = awaited.into();
     }
 
@@ -91,22 +96,13 @@ mod tests {
 
     #[test]
     fn what_games_wait_for_comes_first() {
-        let ids = [
-            "duckstation",
-            "flycast",
-            "pcsx2",
-            "ppsspp",
-            "rpcs3",
-            "xemu",
-            "gamescope",
-        ];
+        let ids = ["flycast", "pcsx2", "ppsspp", "rpcs3", "xemu", "gamescope"];
         let expected = [
             RETROARCH,
             "pcsx2",
             "rpcs3",
             "xemu",
             "gamescope",
-            "duckstation",
             "flycast",
             "ppsspp",
         ];
@@ -146,5 +142,10 @@ mod tests {
         last.add("gamescope");
         assert_eq!(last.current().as_deref(), Some("gamescope"));
         assert_eq!(awaited(), ["gamescope"]);
+        // Another Hub does not know it.
+        let other = FirstInstalls::new(storage.clone());
+        other.begin(["xemu".to_string()]);
+        assert_eq!(other.current(), None);
+        assert!(awaited().is_empty());
     }
 }

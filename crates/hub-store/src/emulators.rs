@@ -105,6 +105,37 @@ mod tests {
     }
 
     #[test]
+    fn nothing_is_played_by_duckstation_any_more() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        schema::update_to(&mut connection, 22);
+        let rows = [
+            ("PlayStation", "emulator", "duckstation"),
+            ("PlayStation", "steady", "true"),
+            ("PlayStation", "scale", "4"),
+            ("PlayStation 2", "emulator", "pcsx2"),
+        ];
+        for (console, name, value) in rows {
+            let scope = format!(r#"{{"group":{{"by":"system","name":"{console}"}}}}"#);
+            let query = "INSERT INTO player_setting (scope, name, value) VALUES (?1, ?2, ?3)";
+            connection.execute(query, (scope, name, value)).unwrap();
+        }
+        let query = "INSERT INTO emulator (id, name, program, arguments, version)
+            VALUES ('duckstation', 'DuckStation', '/a', '', '2026-12-20')";
+        connection.execute(query, ()).unwrap();
+        let store = Store::start(connection, Box::new(|error| panic!("{error}"))).unwrap();
+        let players = store.players().unwrap();
+        let games = |console: &str| players.games(&Scope::Group(Group::System(console.into())));
+        let kept = GameSettings {
+            scale: Some(4),
+            ..GameSettings::default()
+        };
+        assert_eq!(games("PlayStation"), kept);
+        assert_eq!(games("PlayStation 2").emulator.as_deref(), Some("pcsx2"));
+        // It is still there to be removed, with what it saved.
+        assert_eq!(store.emulators().unwrap().len(), 1);
+    }
+
+    #[test]
     fn an_emulator_goes_with_what_it_plays() {
         let store = Store::in_memory().unwrap();
         let mut first = Emulator {

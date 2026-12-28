@@ -140,7 +140,6 @@ const REWIND: &str = "rewind";
 const SCALE: &str = "scale";
 const ANTIALIASING: &str = "antialiasing";
 const WIDESCREEN: &str = "widescreen";
-const STEADY: &str = "steady";
 const FAST_FORWARD: &str = "fast-forward";
 const RUN_AHEAD: &str = "run-ahead";
 
@@ -422,7 +421,6 @@ fn rows(settings: &GameSettings) -> Vec<(&'static str, String)> {
         scale,
         antialiasing,
         widescreen,
-        steady,
         resume,
         rewind,
         fast_forward,
@@ -448,7 +446,6 @@ fn rows(settings: &GameSettings) -> Vec<(&'static str, String)> {
         (SCALE, scale.map(|times| times.to_string())),
         (ANTIALIASING, antialiasing.map(|all| all.to_string())),
         (WIDESCREEN, widescreen.map(|on| on.to_string())),
-        (STEADY, steady.map(|on| on.to_string())),
         (RESUME, resume.map(|on| on.to_string())),
         (REWIND, rewind.map(|on| on.to_string())),
         (FAST_FORWARD, fast_forward.map(|times| times.to_string())),
@@ -477,7 +474,6 @@ fn set(settings: &mut GameSettings, name: &str, value: &str) -> Option<()> {
         SCALE => settings.scale = Some(value.parse().ok()?),
         ANTIALIASING => settings.antialiasing = Some(value.parse().ok()?),
         WIDESCREEN => settings.widescreen = Some(on()?),
-        STEADY => settings.steady = Some(on()?),
         FAST_FORWARD => settings.fast_forward = Some(value.parse().ok()?),
         RUN_AHEAD => settings.run_ahead = Some(value.parse().ok()?),
         _ => return None,
@@ -602,7 +598,6 @@ mod tests {
             scale: Some(3),
             antialiasing: Some(4),
             widescreen: Some(true),
-            steady: Some(false),
             resume: Some(true),
             rewind: Some(false),
             fast_forward: Some(6),

@@ -106,8 +106,6 @@ pub struct GameSettings {
     /// Whether 3D is drawn for a wide screen that the console did not have. Not for all games at
     /// once, as many go wrong with it.
     pub widescreen: Option<bool>,
-    /// Whether 3D is kept from wobbling, as it does on a PlayStation.
-    pub steady: Option<bool>,
     /// Whether to save the state on leaving, and go on from there.
     pub resume: Option<bool>,
     /// Whether one can rewind.
@@ -134,7 +132,6 @@ impl GameSettings {
             scale: self.scale.or(other.scale),
             antialiasing: self.antialiasing.or(other.antialiasing),
             widescreen: self.widescreen.or(other.widescreen),
-            steady: self.steady.or(other.steady),
             resume: self.resume.or(other.resume),
             rewind: self.rewind.or(other.rewind),
             fast_forward: self.fast_forward.or(other.fast_forward),
@@ -443,8 +440,6 @@ pub struct Graphics {
     pub antialiasing: bool,
     /// Whether it can do [`GameSettings::widescreen`].
     pub widescreen: bool,
-    /// Whether it can do [`GameSettings::steady`].
-    pub steady: bool,
 }
 
 /// How 3D is to be drawn. By default, it is as on the console.
@@ -456,8 +451,6 @@ pub struct Picture {
     pub samples: u8,
     /// Whether it is for a wide screen that the console did not have.
     pub wide: bool,
-    /// Whether it is kept from wobbling.
-    pub steady: bool,
 }
 
 impl Default for Picture {
@@ -466,7 +459,6 @@ impl Default for Picture {
             scale: 1,
             samples: 0,
             wide: false,
-            steady: false,
         }
     }
 }
@@ -477,7 +469,6 @@ impl Graphics {
         most_scale: 1,
         antialiasing: false,
         widescreen: false,
-        steady: false,
     };
 
     /// What it can do for a game for `system`: some have a wide picture by themselves.
@@ -497,7 +488,6 @@ impl Graphics {
             scale: settings.scale.unwrap_or(usual.scale).min(self.most_scale),
             samples: samples.unwrap_or(usual.samples),
             wide: self.widescreen && settings.widescreen.unwrap_or(usual.wide),
-            steady: self.steady && settings.steady.unwrap_or(usual.steady),
         }
     }
 }

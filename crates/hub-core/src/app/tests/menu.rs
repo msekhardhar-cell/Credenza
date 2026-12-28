@@ -672,7 +672,6 @@ fn how_3d_is_drawn_is_asked_where_that_can_be_changed() {
                 most_scale: 6,
                 antialiasing: true,
                 widescreen: true,
-                steady: false,
             },
         }],
         ..Preferences::default()
@@ -713,9 +712,9 @@ fn how_3d_is_drawn_is_asked_where_that_can_be_changed() {
 #[test]
 fn how_an_emulator_draws_3d_is_asked_if_hub_installed_it() {
     let emulator = |version: Option<&str>| Emulator {
-        id: "duckstation".into(),
-        name: "DuckStation".into(),
-        program: "/opt/duckstation".into(),
+        id: "pcsx2".into(),
+        name: "PCSX2".into(),
+        program: "/opt/pcsx2".into(),
         arguments: "{game}".into(),
         scripts: Default::default(),
         version: version.map(Into::into),
@@ -723,27 +722,26 @@ fn how_an_emulator_draws_3d_is_asked_if_hub_installed_it() {
     let mut preferences = Preferences {
         emulators: vec![emulator(Some("1"))],
         offers: vec![Offer {
-            id: "duckstation".into(),
-            name: "DuckStation".into(),
-            systems: vec![System::PlayStation],
+            id: "pcsx2".into(),
+            name: "PCSX2".into(),
+            systems: vec![System::PlayStation2],
             graphics: Graphics {
                 most_scale: 8,
                 antialiasing: true,
                 widescreen: true,
-                steady: true,
             },
             upkeep: Upkeep::default(),
         }],
         ..Preferences::default()
     };
-    let console = Scope::Group(Group::System("PlayStation".into()));
+    let console = Scope::Group(Group::System("PlayStation 2".into()));
     let chosen = GameSettings {
-        emulator: Some("duckstation".into()),
+        emulator: Some("pcsx2".into()),
         scale: Some(3),
         ..GameSettings::default()
     };
     preferences.players.set_games(console.clone(), chosen);
-    let mut app = AppState::new(Library::from_items(vec![game("A", "PlayStation")]));
+    let mut app = AppState::new(Library::from_items(vec![game("A", "PlayStation 2")]));
     app.set_preferences(preferences.clone());
     let labels = |app: &AppState| -> Vec<String> {
         let rows = app.view().settings.unwrap().rows.into_iter();
@@ -753,13 +751,12 @@ fn how_an_emulator_draws_3d_is_asked_if_hub_installed_it() {
     press(&mut app, &[Right, Right, Menu, Confirm]);
     let rows = labels(&app);
     assert_eq!(
-        rows[rows.len() - 4..],
+        rows[rows.len() - 3..],
         [
             // It was a choice once.
             "3D resolution: 3×",
             "Anti-aliasing: Not set · Off",
             "Widescreen: Not set · Off",
-            "Fix wobbly 3D: Not set · Off",
         ]
     );
     press(&mut app, &vec![Down; rows.len() - 1]);
@@ -767,7 +764,7 @@ fn how_an_emulator_draws_3d_is_asked_if_hub_installed_it() {
     else {
         panic!("nothing was set");
     };
-    assert_eq!((scope, settings.steady), (console, Some(true)));
+    assert_eq!((scope, settings.widescreen), (console, Some(true)));
     assert_eq!(settings.scale, Some(3), "the others stay");
 
     preferences.emulators = vec![emulator(None)];

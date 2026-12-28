@@ -85,9 +85,8 @@ set, and the player decides.
 | `comics.two-pages`, `.cover-alone`, `.split-wide`, `.crop` | `on`, `off` |
 
 What is set for games can be set for one console too, as in `games.playstation-2.scale`. The name is that
-of the console in Credenza, in small letters and with `-` for spaces. A console has three more: `emulator`,
-which is `retroarch` or an emulator that is installed; `widescreen`; and `steady`, which keeps 3D of the
-PlayStation from wobbling. Credenza takes these for any console, and what plays does what it can.
+of the console in Credenza, in small letters and with `-` for spaces. A console has two more: `emulator`,
+which is `retroarch` or an emulator that is installed, and `widescreen`. Credenza takes these for any console, and what plays does what it can.
 
 **Keys are never shown or exported**, only whether there is one. They cannot be given on the command line,
 where others could see them.
