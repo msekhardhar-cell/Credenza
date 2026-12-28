@@ -283,11 +283,19 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0048 — BIOS files: one row, `Update`, does everything.** Files are found by checksum in the folders with games. Only what may be
   passed on is downloaded (OpenPS2BIOS, Sony's PS3 firmware, xemu's empty disk), never an original BIOS from elsewhere.
   A disc for Saturn or Sega CD needs the file for its region, which the name of the game tells.
-- **0078 — The first start installs everything**: the six emulators, one after the other, and the BIOS files that may be passed on.
+- **0078 — The first start installs everything**: the six emulators and gamescope, one after the other, and the BIOS files that may be passed on.
   Nobody is asked or told; *Settings › Games › Emulators* shows how far each is. `emulators.awaited` in the settings has those still
   to come. What could not be downloaded is tried at the next start, what does not unpack is given up, and what the user removes stays
   away. PCSX2, RPCS3 and xemu then play their consoles, unless something else is chosen; PCSX2 shares its memory cards with
   the core, but does not go on where a game was left. The rest stays with RetroArch, which goes on from there.
+- **0079 — Games for the PC are programs that the user adds**, each with arguments, in *Settings › Games › PC games*. None is looked for:
+  most programs in a folder are no games. `PC` is a console like the others (`System::Pc`), and gamescope is what plays it, so
+  collections, covers and installing are the same for it. The list is `games.pc` in the settings; a game is known by the path of its program,
+  so another program is another game. It starts in its own folder, as a program of the system (ADR-0072), and keeps its files
+  where it always does. *Why gamescope:* it fills the screen with any window, and closes with the game. It has to be told how large
+  the screen is. Its makers release no builds, so Hub takes those of `pkgforge-dev/gamescope-AppImage`, which are not official, checked by
+  SHA-256 like the others. The game still uses the graphics drivers of the system. *Limits:* gamescope always says that all went well, also
+  if the game never started, and it ends a game whose launcher ends first. *Not there:* programs for Windows, and Steam.
 - **0051, 0065 — Buttons and keys for each console**, assigned on a drawing of its gamepad. There are 24 places, each used once. Escape
   and F1 to F12 are Hub's. Other emulators get the gamepad through SDL's mapping, and Hub writes the keys into the files of the
   six it installs.

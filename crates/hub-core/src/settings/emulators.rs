@@ -181,7 +181,10 @@ impl SettingsPages {
                     self.turns_on(*system, id, (texts.plays)(system.label()), index)
                 })
                 .collect();
-            rows.push(open);
+            // Without a game there is nothing to see in what plays those for the PC.
+            if offer.systems != [System::Pc] {
+                rows.push(open);
+            }
             rows.push(self.update_row(id, offer.upkeep));
             rows.extend(common);
             rows.push(remove(Action::Open(Page::RemoveEmulator(id.into()))));

@@ -31,9 +31,11 @@ Credenza has two parts:
 - **A library that builds itself** from folders, file names and the metadata beside the files.
   Covers and descriptions can also be looked up online, which is off until you turn it on.
 - **Emulators without setting up.** When Credenza starts for the first time, it downloads DuckStation, Flycast,
-  PCSX2, PPSSPP, RPCS3 and xemu from their makers, and Sony's firmware for PlayStation 3: about 525 MB, in
-  the background. The original BIOS files that some consoles need are yours to add: put them in a folder
+  PCSX2, PPSSPP, RPCS3 and xemu from their makers, gamescope from a build that is not official, and Sony's
+  firmware for PlayStation 3: about 570 MB, in the background. The original BIOS files that some consoles need are yours to add: put them in a folder
   with your games, and Credenza finds them.
+- **Games for the PC beside those for consoles.** Add any Linux program in *Settings › Games › PC games*. It gets
+  a cover and a place in your collections, and fills the screen with the help of gamescope.
 - **Themes, ready to use.** Twelve come with Credenza, three for each type of content. Games, video, music
   and comics each have a theme of their own. Home and Settings always look the same, and the tabs are
   of glass that takes on the colors behind it.

@@ -48,12 +48,13 @@ These are project laws. Do not violate them without explicit human approval.
 
 1. **Launcher, not a platform.** Hub browses a library and hands off; it renders
    no content. Games → external **RetroArch**, in a build that comes with Hub and that Hub
-   configures, or an emulator that Hub installed or the user added; video → external **mpv** (third-party); music → first-party **music-player**, comics → first-party
+   configures, or an emulator that Hub installed or the user added; a game for the PC is a program that
+   the user added, and runs in **gamescope** (ADR-0079); video → external **mpv** (third-party); music → first-party **music-player**, comics → first-party
    **comic-reader** — all launched and supervised as child processes. So is the first-party **file-explorer**, a
    tool for the files of the user and no type of content (ADR-0074). Hub never
    embeds, wraps, or reimplements a player. The script it passes to mpv draws the
    controls over a video and keeps the position; playing is all done by mpv, and the script
-   only gives it commands. (ADR-0012, ADR-0014, ADR-0039, ADR-0040, ADR-0041)
+   only gives it commands. (ADR-0012, ADR-0014, ADR-0039, ADR-0040, ADR-0041, ADR-0079)
 2. **Handoff is sequential and total — except background audio.** While a game or
    video child runs, it owns the display, input and audio; Hub releases input and
    audio, stays behind it with a question that can stop it, and
@@ -113,7 +114,7 @@ These are project laws. Do not violate them without explicit human approval.
 | Language       | Rust, latest stable, edition 2024                    |
 | UI engine      | Slint (`~1.19`) + `slint_interpreter` for runtime skins; Slint's standard renderer presents the window |
 | Backdrops      | `hub-shader`: GLSL on `glow`, drawings by `resvg`, below the Slint scene; the theme's `backdrop.slint` where that is not possible (ADR-0032) |
-| Games          | **External RetroArch** (child process), built from `vendor/retroarch` with cores and shaders in fixed versions, SDL2 for gamepads; and emulators that Hub installs or the user adds (ADR-0041) |
+| Games          | **External RetroArch** (child process), built from `vendor/retroarch` with cores and shaders in fixed versions, SDL2 for gamepads; and emulators that Hub installs or the user adds (ADR-0041); programs of the user in gamescope (ADR-0079) |
 | Video          | **External mpv** (child process), with a Lua script for the controls (ADR-0039, ADR-0040) |
 | Comics         | **First-party external app** `comic-reader`: `zip`, `image` (JPEG, PNG, WebP), `fast_image_resize`; its interface is compiled in with `slint-build`; launched & supervised like a player (ADR-0014, ADR-0036) |
 | Music          | **First-party external app** `music-player`: GStreamer (`gstreamer`, `playbin3`), `realfft` and `hub-shader` for what moves with the music, `lofty` for tags, `zbus` for MPRIS, which is for the desktop and not for Hub (ADR-0076); goes on in the background; launched & supervised like a player (ADR-0014, ADR-0038) |

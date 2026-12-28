@@ -136,6 +136,13 @@ mod tests {
                 "DuckStation-x64.AppImage",
                 "2026-12-20",
             ),
+            (
+                "gamescope",
+                "3.17.3-1@2026-12-22_1797965352",
+                "gamescope 3.17.3-1",
+                "gamescope-3.17.3-1-anylinux-x86_64.AppImage",
+                "3.17.3-1@2026-12-22_1797965352",
+            ),
         ] {
             let releases = releases(id).unwrap();
             let said = said(tag, name, file, &digest, releases.repository);

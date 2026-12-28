@@ -98,7 +98,11 @@ fn what_a_theme_lets_users_change_is_stepped_through() {
     let mut pages = pages(preferences.clone());
     open(&mut pages, &["Games"]);
     let rows = labels(&pages);
-    assert_eq!(rows, ["Theme DEFAULT", "Emulators "], "nothing to change");
+    assert_eq!(
+        rows,
+        ["Theme DEFAULT", "Emulators ", "PC games "],
+        "nothing to change"
+    );
 
     preferences.themes[0].fields = vec![
         field("gap", &["1", "2"], true, "1"),

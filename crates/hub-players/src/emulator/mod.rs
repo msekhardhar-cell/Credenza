@@ -44,6 +44,19 @@ const KEPT: [(&str, &str); 3] = [
     ("XDG_CACHE_HOME", "cache"),
 ];
 
+/// A game to play.
+#[derive(Clone, Copy, Debug)]
+pub struct Game<'a> {
+    /// What it is for.
+    pub system: System,
+    /// The file.
+    pub file: &'a Path,
+    /// What it is started with itself, if it is a program.
+    pub arguments: &'a str,
+    /// How wide and high the screen is, in pixels.
+    pub screen: (u32, u32),
+}
+
 /// The gamepads that are connected.
 #[derive(Clone, PartialEq, Eq, Default, Debug)]
 pub struct Gamepads {
@@ -121,20 +134,26 @@ impl Emulators {
             .filter(|system| system.default_core().is_none() || *system == System::PlayStation2)
     }
 
+    /// The ids of those that Hub can install and that play games for `system`.
+    pub fn players_of(system: System) -> impl Iterator<Item = &'static str> {
+        let all = known::all().iter();
+        let all = all.filter(move |known| known.systems.contains(&system));
+        all.map(|known| known.id)
+    }
+
     /// The first configuration of the one with this id: a file and what is in it. It must not take
     /// the place of one that is there.
     pub fn first_configuration(&self, id: &str) -> Option<(PathBuf, String)> {
         find(id)?.first_configuration(&self.folder_of(id), &self.bios)
     }
 
-    /// How `emulator` plays the file `game`, which is for this [`System`], with the buttons and
-    /// keys that `settings` have, and drawn like they say. The keyboard and the picture are Hub's
+    /// How `emulator` plays `game`, with the buttons and keys that `settings` have, and drawn like they say. The keyboard and the picture are Hub's
     /// concern only in those it installs. `read` says what is in a file, as some have that among
     /// other settings.
     pub fn launch_plan(
         &self,
         emulator: &Emulator,
-        (system, game): (System, &Path),
+        game: Game<'_>,
         settings: &GameSettings,
         gamepads: &Gamepads,
         read: impl Fn(&Path) -> io::Result<String>,
@@ -147,7 +166,7 @@ impl Emulators {
         let args = words(&emulator.arguments);
         if emulator.version.is_some() {
             let keys = settings.keys.clone();
-            let keys = keys.unwrap_or_else(|| Keys::usual(system));
+            let keys = keys.unwrap_or_else(|| Keys::usual(game.system));
             let own = self.folder_of(&emulator.id);
             let about = (own.as_path(), args.as_slice());
             let mut files = Files::new(&read, self.first_configuration(&emulator.id));
@@ -160,7 +179,7 @@ impl Emulators {
                 &mut files,
             ));
             if let Some(known) = find(&emulator.id) {
-                let picture = known.graphics.on(system).picture(settings);
+                let picture = known.graphics.on(game.system).picture(settings);
                 plan = plan.args(picture::draw(known.id, &own, picture, &mut files));
             }
             for (path, contents) in files.changed() {
@@ -172,9 +191,19 @@ impl Emulators {
             }
         }
         let args = args.iter().map(|word| filled(word, game));
-        plan.args(args)
-            .env(GAME_VARIABLE, game.display().to_string())
-            .scripts(emulator.scripts.clone())
+        plan = plan
+            .args(args)
+            .env(GAME_VARIABLE, game.file.display().to_string())
+            .scripts(emulator.scripts.clone());
+        if game.system != System::Pc {
+            return plan;
+        }
+        // It is a program itself, and may look for its files where it is started.
+        plan = plan.args(words(game.arguments));
+        match game.file.parent() {
+            Some(folder) => plan.in_folder(folder),
+            None => plan,
+        }
     }
 
     /// How it is opened by itself, to set something up in it. The scripts are for games.
@@ -199,7 +228,9 @@ impl Emulators {
 
     fn plan(&self, emulator: &Emulator, gamepad_mappings: &[String]) -> LaunchPlan {
         let mut plan = LaunchPlan::new(&emulator.program);
-        if emulator.version.is_some() {
+        if emulator.version.is_some() && find(&emulator.id).is_some_and(Known::runs_programs) {
+            plan = plan.of_system();
+        } else if emulator.version.is_some() {
             let own = self.folder_of(&emulator.id);
             for (variable, folder) in KEPT {
                 let folder = own.join(folder);
@@ -227,17 +258,22 @@ pub fn releases(id: &str) -> Option<Releases> {
     Some(find(id)?.releases)
 }
 
-/// `word` with what it says of the file `game` put in. That need not be UTF-8.
-fn filled(word: &str, game: &Path) -> OsString {
+/// `word` with what it says of `game` put in. That need not be UTF-8.
+fn filled(word: &str, game: Game<'_>) -> OsString {
+    let file = game.file;
+    let (width, height) = game.screen;
+    let [width, height] = [width, height].map(|size| OsString::from(size.to_string()));
     let mut filled = OsString::new();
     let mut rest = word;
     while let Some(start) = rest.find('{') {
         let (before, from) = rest.split_at(start);
         filled.push(before);
         let known = [
-            (hub_core::GAME, Some(game.as_os_str())),
-            ("{name}", game.file_stem()),
-            ("{folder}", game.parent().map(Path::as_os_str)),
+            (hub_core::GAME, Some(file.as_os_str())),
+            ("{name}", file.file_stem()),
+            ("{folder}", file.parent().map(Path::as_os_str)),
+            ("{width}", Some(&*width)),
+            ("{height}", Some(&*height)),
         ];
         let known = known.into_iter().find(|(name, _)| from.starts_with(name));
         rest = match known {
@@ -307,7 +343,12 @@ mod tests {
             mappings: mappings.into(),
         };
         let settings = GameSettings::default();
-        let game = (System::PlayStation3, game);
+        let game = Game {
+            system: System::PlayStation3,
+            file: game,
+            arguments: "--not-for-this",
+            screen: (3840, 2160),
+        };
         emulators.launch_plan(by, game, &settings, &gamepads, |_| {
             Err(io::ErrorKind::NotFound.into())
         })
@@ -338,6 +379,37 @@ mod tests {
             ["-path", "/my games", "Halo {name}", r"C:\a"]
         );
         assert!(args("").is_empty());
+    }
+
+    #[test]
+    fn a_game_for_the_pc_is_a_program_with_arguments_of_its_own() {
+        let game = Game {
+            system: System::Pc,
+            file: Path::new("/my games/ninja/ninja"),
+            arguments: "--name \"a b\" {game}",
+            screen: (3840, 2160),
+        };
+        let by = emulator("-f -W {width} -H {height} -- \"{game}\"");
+        let (settings, pads) = (GameSettings::default(), Gamepads::default());
+        let read = |_: &Path| Err(io::ErrorKind::NotFound.into());
+        let plan = emulators().launch_plan(&by, game, &settings, &pads, read);
+        let expected = [
+            "-f",
+            "-W",
+            "3840",
+            "-H",
+            "2160",
+            "--",
+            "/my games/ninja/ninja",
+            "--name",
+            "a b",
+            "{game}",
+        ];
+        assert_eq!(plan.args_slice(), expected);
+        assert_eq!(plan.working_folder(), Some(Path::new("/my games/ninja")));
+        let other = play(&emulators(), &by, Path::new("/a/b.iso"), &[]);
+        assert_eq!(other.working_folder(), None);
+        assert_eq!(other.args_slice().last().unwrap(), "/a/b.iso");
     }
 
     #[test]
@@ -412,6 +484,33 @@ mod tests {
         assert_eq!(emulators.installed("abc", "2".into(), None), None);
     }
 
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[test]
+    fn games_for_the_pc_keep_their_files_where_they_are() {
+        let ids: Vec<_> = Emulators::players_of(System::Pc).collect();
+        let [id] = ids[..] else {
+            panic!("expected one");
+        };
+        let by = emulators().installed(id, "1".into(), None).unwrap();
+        let game = Game {
+            system: System::Pc,
+            file: Path::new("/g/ninja"),
+            arguments: "",
+            screen: (1920, 1080),
+        };
+        let (settings, pads) = (GameSettings::default(), Gamepads::default());
+        let read = |_: &Path| Err(io::ErrorKind::NotFound.into());
+        let plan = emulators().launch_plan(&by, game, &settings, &pads, read);
+        let expected = ["-f", "-W", "1920", "-H", "1080", "--", "/g/ninja"];
+        assert_eq!(plan.args_slice(), expected);
+        assert!(plan.is_of_system());
+        assert!(plan.folders().is_empty() && plan.files().is_empty());
+        assert_eq!(
+            plan.env_slice(),
+            [("CREDENZA_GAME".into(), "/g/ninja".into())]
+        );
+    }
+
     #[test]
     fn few_consoles_are_turned_on_by_themselves() {
         for known in known::all() {
@@ -420,6 +519,7 @@ mod tests {
                 "pcsx2" => &[System::PlayStation2],
                 "rpcs3" => &[System::PlayStation3],
                 "xemu" => &[System::Xbox],
+                "gamescope" => &[System::Pc],
                 _ => &[],
             };
             assert_eq!(only, expected, "{}", known.id);

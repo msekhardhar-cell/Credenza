@@ -176,6 +176,18 @@ pub(super) const KNOWN: &[Known] = &[
             "-full-screen -dvd_path \"{game}\"",
         )
     },
+    // Its makers release no builds, so this one is by others (ADR-0079). It fills the screen with
+    // any window, and tells the game that the screen is as large as it says.
+    Known {
+        graphics: Graphics::PLAIN,
+        ..plain(
+            ("gamescope", "gamescope"),
+            "pkgforge-dev/gamescope-AppImage",
+            ("gamescope-", "-anylinux-x86_64.AppImage"),
+            &[System::Pc],
+            "-f -W {width} -H {height} -- \"{game}\"",
+        )
+    },
 ];
 
 /// One that needs nothing else.
@@ -260,6 +272,12 @@ fn sony_pads(kind: &str, shapes: [&str; 4]) -> String {
 }
 
 impl Known {
+    /// Whether what it plays are programs of the user. They run as they do without Hub: outside of
+    /// its sandbox, and with their files where they always are.
+    pub(super) fn runs_programs(&self) -> bool {
+        self.systems.contains(&System::Pc)
+    }
+
     /// Where the first configuration belongs in the folder `own`, and what is in it.
     pub(super) fn first_configuration(&self, own: &Path, bios: &Path) -> Option<(PathBuf, String)> {
         let (path, contents) = self.configuration?;

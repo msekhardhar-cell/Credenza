@@ -44,7 +44,13 @@ pub use roots::Roots;
 /// each content type as its turn comes.
 pub fn scan(fs: &dyn FileSystem, roots: &Roots, begin: &dyn Fn(ContentKind)) -> Library {
     begin(ContentKind::Game);
-    let mut items = games::scan(fs, &roots.games, &roots.playlists, &roots.thumbnails);
+    let mut items = games::for_pc(fs, &roots.pc_games);
+    items.extend(games::scan(
+        fs,
+        &roots.games,
+        &roots.playlists,
+        &roots.thumbnails,
+    ));
     begin(ContentKind::Video);
     items.extend(video::scan(fs, &roots.video, &roots.not_video));
     begin(ContentKind::Music);

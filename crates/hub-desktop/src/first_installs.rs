@@ -45,6 +45,21 @@ impl FirstInstalls {
         self.left.borrow().front().cloned()
     }
 
+    /// Has the one with this id installed too, after those there are.
+    pub fn add(&self, id: &str) {
+        let mut left = self.left.borrow_mut();
+        if left.iter().any(|other| other == id) {
+            return;
+        }
+        left.push_back(id.into());
+        let mut settings = self.storage.settings.borrow_mut();
+        let mut awaited = settings.awaited_emulators().unwrap_or_default();
+        if !awaited.iter().any(|other| other == id) {
+            awaited.push(id.into());
+            settings.set_awaited_emulators(&awaited);
+        }
+    }
+
     /// The one with this id had its turn, or is not to have one. If it is to be tried `again`,
     /// that is at the next start.
     pub fn leave(&self, id: &str, again: bool) {
@@ -76,12 +91,21 @@ mod tests {
 
     #[test]
     fn what_games_wait_for_comes_first() {
-        let ids = ["duckstation", "flycast", "pcsx2", "ppsspp", "rpcs3", "xemu"];
+        let ids = [
+            "duckstation",
+            "flycast",
+            "pcsx2",
+            "ppsspp",
+            "rpcs3",
+            "xemu",
+            "gamescope",
+        ];
         let expected = [
             RETROARCH,
             "pcsx2",
             "rpcs3",
             "xemu",
+            "gamescope",
             "duckstation",
             "flycast",
             "ppsspp",
@@ -117,5 +141,10 @@ mod tests {
         let last = FirstInstalls::new(storage.clone());
         last.begin(["ppsspp", "xemu"].map(String::from));
         assert_eq!(last.current(), None);
+        // Something needs it now.
+        last.add("gamescope");
+        last.add("gamescope");
+        assert_eq!(last.current().as_deref(), Some("gamescope"));
+        assert_eq!(awaited(), ["gamescope"]);
     }
 }

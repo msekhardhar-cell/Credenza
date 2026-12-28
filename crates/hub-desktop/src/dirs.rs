@@ -105,6 +105,7 @@ impl Dirs {
             mpv_about: data.join("hub-videos.json"),
             mpv_socket: socket(base.runtime_dir(), &data),
             default_roots: Roots {
+                pc_games: Vec::new(),
                 games: existing(
                     ["ROMs", "roms", "Emulation/roms", "RetroPie/roms"].map(|dir| home.join(dir)),
                 ),

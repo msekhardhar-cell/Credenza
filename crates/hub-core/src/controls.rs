@@ -177,7 +177,8 @@ impl System {
             | System::PlayStation2
             | System::PlayStation3
             | System::Xbox
-            | System::Xbox360 => &[LEFT_STICK, RIGHT_STICK],
+            | System::Xbox360
+            | System::Pc => &[LEFT_STICK, RIGHT_STICK],
             _ => &[],
         };
         let all = PAD.iter().chain(self.buttons());
@@ -199,6 +200,7 @@ impl System {
                 | System::PlayStation3
                 | System::Xbox
                 | System::Xbox360
+                | System::Pc
         )
     }
 
@@ -503,7 +505,7 @@ impl System {
                 (LeftStick, ""),
                 (RightStick, ""),
             ],
-            System::Xbox360 => &[
+            System::Xbox360 | System::Pc => &[
                 (South, "A"),
                 (East, "B"),
                 (West, "X"),

@@ -389,6 +389,9 @@ pub struct PlayerTexts {
     /// The setting for which of them plays something.
     pub emulator: &'static str,
     pub add_emulator: &'static str,
+    /// The programs that are games.
+    pub pc_games: &'static str,
+    pub add_pc_game: &'static str,
     /// Starts one without a game.
     pub open_emulator: &'static str,
     /// An emulator that can be installed, and how far that is.

@@ -16,6 +16,7 @@ impl SettingsPages {
     /// The consoles there are games for.
     pub(super) fn consoles_with_games(&self) -> Vec<Row> {
         let mut consoles = self.preferences.consoles.clone();
+        consoles.retain(|system| system.has_buttons());
         consoles.sort_unstable_by_key(|system| system.label());
         let row = |system: System| self.controls_row(system.label(), system);
         consoles.into_iter().map(row).collect()

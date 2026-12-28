@@ -380,6 +380,8 @@ pub(super) const TEXTS: Texts = Texts {
         emulators: "Emulators",
         emulator: "Emulator",
         add_emulator: "Add an emulator",
+        pc_games: "PC games",
+        add_pc_game: "Add a PC game",
         open_emulator: "Open",
         not_there: "Not installed",
         installing: |percent| format!("{percent}%"),

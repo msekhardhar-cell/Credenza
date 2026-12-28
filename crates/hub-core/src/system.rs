@@ -91,6 +91,8 @@ pub enum System {
     Xbox,
     /// Microsoft Xbox 360.
     Xbox360,
+    /// A PC, whose games are programs that the user adds one by one (ADR-0079).
+    Pc,
 }
 
 /// Everything known about one system.
@@ -112,7 +114,7 @@ struct Profile {
 
 impl System {
     /// Every system.
-    pub const ALL: [System; 39] = [
+    pub const ALL: [System; 40] = [
         System::Atari2600,
         System::Atari5200,
         System::Atari7800,
@@ -152,6 +154,7 @@ impl System {
         System::PlayStationPortable,
         System::Xbox,
         System::Xbox360,
+        System::Pc,
     ];
 
     /// The one table the methods below read. The cores are RetroArch's usual
@@ -509,6 +512,16 @@ impl System {
                 archives: false,
                 core: None,
             },
+            // No file is known to be a game by its name: most programs are none.
+            System::Pc => Profile {
+                label: "PC",
+                databases: &["PC"],
+                folders: &[],
+                own: &[],
+                shared: &[],
+                archives: false,
+                core: None,
+            },
         }
     }
 
@@ -608,6 +621,7 @@ impl System {
                 | System::PlayStationPortable
                 | System::Xbox
                 | System::Xbox360
+                | System::Pc
         )
     }
 
@@ -615,8 +629,17 @@ impl System {
     pub const fn is_wide(self) -> bool {
         matches!(
             self,
-            System::Wii | System::PlayStation3 | System::PlayStationPortable | System::Xbox360
+            System::Wii
+                | System::PlayStation3
+                | System::PlayStationPortable
+                | System::Xbox360
+                | System::Pc
         )
+    }
+
+    /// Whether Hub can say what is pressed for its buttons. Each game for a PC has that for itself.
+    pub const fn has_buttons(self) -> bool {
+        !matches!(self, System::Pc)
     }
 
     /// The base name of the libretro core that comes with Hub for this system, if one does.
@@ -659,7 +682,12 @@ mod tests {
         assert_eq!(System::PlayStation.default_core(), Some("pcsx_rearmed"));
         let without = System::ALL.into_iter();
         let without = without.filter(|system| system.default_core().is_none());
-        let expected = [System::PlayStation3, System::Xbox, System::Xbox360];
+        let expected = [
+            System::PlayStation3,
+            System::Xbox,
+            System::Xbox360,
+            System::Pc,
+        ];
         assert_eq!(without.collect::<Vec<_>>(), expected);
     }
 

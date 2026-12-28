@@ -316,7 +316,7 @@ impl Drawing {
             System::PlayStation | System::PlayStation2 | System::PlayStation3 => &sony::DUALSHOCK,
             System::PlayStationPortable => &sony::PSP,
             System::Xbox => &other::XBOX,
-            System::Xbox360 => &other::XBOX_360,
+            System::Xbox360 | System::Pc => &other::XBOX_360,
         }
     }
 

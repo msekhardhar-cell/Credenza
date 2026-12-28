@@ -13,7 +13,7 @@ use hub_core::language::MessageTexts;
 use hub_core::{
     BiosQuestion, BiosStage, ContentKind, Core, Edit, Emulator, Field, Files, GameSettings, Group,
     KeptItem, Lack, Layout, Match, Output, Preferences, RETROARCH, Scope, Secret, Service,
-    SettingsRequest, Target, Upkeep,
+    SettingsRequest, System, Target, Upkeep,
 };
 use hub_display::images::own::OwnImages;
 use hub_display::theme::look::default_theme;
@@ -211,6 +211,19 @@ impl Frontend {
                 let changed = settings().set_folders(of, folders.as_deref());
                 match changed {
                     Ok(()) => self.rescan(),
+                    Err(error) => (self.texts().nothing_changed)(&error),
+                }
+            }
+            SettingsRequest::PcGames(games) => {
+                let is_new = games.len() > settings().pc_games().len();
+                let changed = settings().set_pc_games(&games);
+                match changed {
+                    Ok(()) => {
+                        if is_new {
+                            self.install_for(System::Pc);
+                        }
+                        self.rescan()
+                    }
                     Err(error) => (self.texts().nothing_changed)(&error),
                 }
             }
@@ -595,6 +608,22 @@ impl Frontend {
         self.install_next();
     }
 
+    /// Installs what plays games for `system`, if nothing is chosen for that and it is not there.
+    fn install_for(&self, system: System) {
+        let settings = self.storage.players.borrow().games(&Scope::all_of(system));
+        if settings.emulator.is_some() {
+            return;
+        }
+        let mut players = Emulators::players_of(system);
+        if let Some(id) = players.find(|id| self.emulator(id).is_none()) {
+            let is_busy = self.first_installs.current().is_some();
+            self.first_installs.add(id);
+            if !is_busy {
+                self.install_next();
+            }
+        }
+    }
+
     fn install_next(&self) {
         if let Some(id) = self.first_installs.current() {
             let folders = self.setup().roots.games;
@@ -923,6 +952,7 @@ impl Frontend {
             players: self.storage.players.borrow().clone(),
             cores: self.cores.borrow().clone(),
             emulators: self.storage.emulators.borrow().clone(),
+            pc_games: setup.pc_games,
             offers: {
                 let emulators = &self.session.players().emulators;
                 emulators.offers(|id| self.upkeep(id))

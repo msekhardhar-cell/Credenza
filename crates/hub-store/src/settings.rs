@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use hub_core::{
     ClockStyle, ContentKind, DateStyle, FolderUse, Language, Layout, Music, MusicPlace, Output,
-    Query, Service, TimeStyle, TimeZone, Volumes,
+    PcGame, Query, Service, TimeStyle, TimeZone, Volumes,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -18,6 +18,7 @@ use crate::{Store, StoreError};
 
 const ONLINE: &str = "online";
 const AWAITED_EMULATORS: &str = "emulators.awaited";
+const PC_GAMES: &str = "games.pc";
 const LANGUAGE: &str = "language";
 const FULLSCREEN: &str = "fullscreen";
 const SIZE: &str = "size";
@@ -53,6 +54,14 @@ pub struct Settings {
     /// Has keys to services in it, so it is never logged.
     values: HashMap<String, String>,
     store: Arc<Store>,
+}
+
+/// How a game for the PC is written.
+#[derive(Serialize, Deserialize)]
+struct StoredPcGame {
+    program: PathBuf,
+    #[serde(default)]
+    arguments: String,
 }
 
 /// How a choice of music is written.
@@ -130,6 +139,30 @@ impl Settings {
     /// Stores which are still to be installed by themselves.
     pub fn set_awaited_emulators(&mut self, ids: &[String]) {
         self.put_json(AWAITED_EMULATORS, Some(ids));
+    }
+
+    /// The games for the PC that the user added.
+    pub fn pc_games(&self) -> Vec<PcGame> {
+        let games: Vec<StoredPcGame> = self.json(PC_GAMES).unwrap_or_default();
+        let games = games.into_iter().map(|game| PcGame {
+            program: game.program,
+            arguments: game.arguments,
+        });
+        games.collect()
+    }
+
+    /// Stores `games` in place of those there are.
+    pub fn set_pc_games(&mut self, games: &[PcGame]) -> Result<(), NotText> {
+        let mut programs = games.iter().map(|game| &game.program);
+        if let Some(program) = programs.find(|program| program.to_str().is_none()) {
+            return Err(NotText(program.clone()));
+        }
+        let games = games.iter().map(|game| StoredPcGame {
+            program: game.program.clone(),
+            arguments: game.arguments.clone(),
+        });
+        self.put_json(PC_GAMES, Some(games.collect::<Vec<_>>()));
+        Ok(())
     }
 
     /// The user's key for `service`.
@@ -354,6 +387,20 @@ pub(crate) mod tests {
 
     fn empty() -> Settings {
         Settings::load(Arc::new(Store::in_memory().unwrap())).unwrap()
+    }
+
+    #[test]
+    fn games_for_the_pc_are_kept() {
+        let mut settings = empty();
+        assert!(settings.pc_games().is_empty());
+        let games = ["/ü/ninja", "/b.sh"].map(|program| PcGame {
+            program: program.into(),
+            arguments: "--name \"a b\"".into(),
+        });
+        settings.set_pc_games(&games).unwrap();
+        assert_eq!(again(&settings).pc_games(), games);
+        settings.set_pc_games(&[]).unwrap();
+        assert!(again(&settings).pc_games().is_empty());
     }
 
     #[test]

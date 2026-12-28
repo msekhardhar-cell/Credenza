@@ -5,6 +5,7 @@ mod files;
 mod gamepads;
 mod interface;
 mod library;
+mod pc;
 mod shelves;
 mod sound;
 mod time;

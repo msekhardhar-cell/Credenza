@@ -22,6 +22,7 @@ mod interface;
 mod library;
 mod matching;
 mod menu;
+mod pc;
 mod player;
 mod shelves;
 mod sound;
@@ -45,6 +46,7 @@ use crate::matches::{Match, Question, Service};
 use crate::music::{Adding, Music, MusicPlace, Soundtrack};
 use crate::names::Names;
 use crate::output::Output;
+use crate::pc::PcGame;
 use crate::player::{
     ComicSettings, Core, GameSettings, Installed, MusicSettings, Players, Scope, VideoSettings,
 };
@@ -132,6 +134,8 @@ pub struct Preferences {
     pub cores: Vec<Core>,
     /// The emulators besides the RetroArch that comes with Hub.
     pub emulators: Vec<Emulator>,
+    /// The games for the PC that the user added.
+    pub pc_games: Vec<PcGame>,
     /// Those that Hub can install, whether it has or not.
     pub offers: Vec<Offer>,
     /// The consoles there are games for.
@@ -289,6 +293,8 @@ pub enum SettingsRequest {
     Browse(Files, Option<PathBuf>),
     /// Scan these folders for a use; `None` for the usual ones.
     Folders(FolderUse, Option<Vec<PathBuf>>),
+    /// Have these games for the PC, and no others.
+    PcGames(Vec<PcGame>),
     /// Scan all folders again.
     Rescan,
     /// Open the program for files.
@@ -455,6 +461,10 @@ enum Page {
     PlayedBy,
     /// How the RetroArch that comes with Hub is set up.
     RetroArch,
+    /// The games for the PC.
+    PcGames,
+    /// One of them, by its program.
+    PcGame(PathBuf),
     /// Choosing a core.
     Cores,
     /// Choosing what to play music on.
@@ -498,6 +508,8 @@ enum Input {
     Match(Service),
     /// Something about the emulator whose page is below.
     Emulator(Part),
+    /// What the game whose page is below is started with.
+    PcArguments,
     /// The name of a new collection.
     Collection,
     /// The name of a filter to keep.
@@ -665,11 +677,16 @@ impl SettingsPages {
         let gamepads = &self.preferences.gamepads;
         let hides = !self.hidden_items().is_empty();
         let hides_collections = self.hidden_collections() > 0;
+        let has_controls = !self.consoles_with_games().is_empty();
         self.pages.retain(|(page, _)| match page {
             Page::Gamepads => !gamepads.is_empty(),
             Page::Hidden => hides,
             Page::HiddenCollections => hides_collections,
-            Page::Controls => !self.preferences.consoles.is_empty(),
+            Page::Controls => has_controls,
+            Page::PcGame(program) => {
+                let mut games = self.preferences.pc_games.iter();
+                games.any(|game| game.program == *program)
+            }
             Page::Emulator(id) | Page::Consoles(id) | Page::RemoveEmulator(id) => {
                 let mut emulators = self.preferences.emulators.iter();
                 emulators.any(|emulator| emulator.id == *id)
@@ -780,6 +797,7 @@ impl SettingsPages {
             Input::Detail(_) | Input::Filter => edit,
             Input::Match(service) => self.ask(service, text),
             Input::Emulator(part) => self.enter_part(part, text),
+            Input::PcArguments => self.enter_pc_arguments(text),
             Input::Collection => self.add_to_new(&text?),
             Input::Key(service) => Some(SettingsRequest::Key(service, text.map(Secret))),
             Input::ShelfTitle(index) => Some(self.arrange_shelves(|shelves| {
@@ -805,6 +823,7 @@ impl SettingsPages {
             Page::Text(Input::Detail(field)) => self.detail_text(*field),
             Page::Text(Input::Match(_)) => self.asked_name(),
             Page::Text(Input::Emulator(part)) => self.part(*part),
+            Page::Text(Input::PcArguments) => self.pc_arguments(),
             _ => String::new(),
         }
     }
@@ -1102,6 +1121,8 @@ impl SettingsPages {
             Page::RemoveEmulator(id) => self.remove_emulator(id),
             Page::PlayedBy => self.played_by(),
             Page::RetroArch => self.retroarch(),
+            Page::PcGames => self.pc_games(),
+            Page::PcGame(program) => self.pc_game_rows(program),
             Page::Details => self.detail_rows(),
             Page::Detail(field) => self.detail_actions(*field),
             Page::Cores => self.core_rows(),

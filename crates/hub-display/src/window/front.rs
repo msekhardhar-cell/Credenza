@@ -12,6 +12,15 @@ pub fn has_focus(window: &ComponentInstance) -> bool {
     window.with_winit_window(|window| window.has_focus()) == Some(true)
 }
 
+/// How wide and high the screen is that `window` is on, in pixels.
+pub fn screen_size(window: &ComponentInstance) -> Option<(u32, u32)> {
+    let size = |window: &slint::winit_030::winit::window::Window| {
+        let size = window.current_monitor()?.size();
+        (size.width > 0 && size.height > 0).then_some((size.width, size.height))
+    };
+    window.window().with_winit_window(size).flatten()
+}
+
 /// Lets the next window that is opened have the focus, by the `token` of the system.
 pub fn let_next_have_focus(token: String) {
     set_activation_token_env(ActivationToken::from_raw(token));

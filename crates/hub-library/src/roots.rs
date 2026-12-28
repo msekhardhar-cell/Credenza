@@ -9,6 +9,8 @@ use hub_core::{ContentKind, FolderUse};
 pub struct Roots {
     /// ROM directories.
     pub games: Vec<PathBuf>,
+    /// Programs that are games for the PC.
+    pub pc_games: Vec<PathBuf>,
     /// Movie and show directories.
     pub video: Vec<PathBuf>,
     /// Music directories.

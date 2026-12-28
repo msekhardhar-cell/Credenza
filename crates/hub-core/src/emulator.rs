@@ -24,7 +24,8 @@ pub struct Emulator {
     /// The program.
     pub program: PathBuf,
     /// What it is started with, as for a shell: [`GAME`] stands for the file, `{name}` for its name
-    /// without what comes after the dot, and `{folder}` for the folder it is in.
+    /// without what comes after the dot, and `{folder}` for the folder it is in. `{width}` and
+    /// `{height}` are how large the screen is.
     pub arguments: String,
     /// What runs around it.
     pub scripts: Scripts,

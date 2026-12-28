@@ -1,8 +1,8 @@
 //! What the user's settings come down to.
 
 use hub_core::{
-    ACCENTS, DEFAULT_SIZE, FolderUse, Folders, Language, MusicPlace, Output, SIZES, Service,
-    Soundtrack, TimeStyle, Volumes,
+    ACCENTS, DEFAULT_SIZE, FolderUse, Folders, Language, MusicPlace, Output, PcGame, SIZES,
+    Service, Soundtrack, TimeStyle, Volumes,
 };
 use hub_display::window::zoom::Display;
 use hub_library::Roots;
@@ -15,6 +15,8 @@ pub struct Setup {
     pub roots: Roots,
     /// The same, as the settings tab shows them.
     pub folders: Vec<Folders>,
+    /// The games for the PC.
+    pub pc_games: Vec<PcGame>,
     /// Whether and how to go online.
     pub lookups: Lookups,
     /// The language of the interface.
@@ -50,6 +52,8 @@ impl Setup {
                 default,
             }
         });
+        let pc_games = settings.pc_games();
+        roots.pc_games = pc_games.iter().map(|game| game.program.clone()).collect();
         let usual = Volumes::default();
         let mut music = Soundtrack::default();
         for place in MusicPlace::ALL {
@@ -62,6 +66,7 @@ impl Setup {
             accent: accent.unwrap_or(ACCENTS[0]),
             time: settings.time(),
             roots,
+            pc_games,
             folders: folders.into(),
             lookups: Lookups {
                 online: settings.online().unwrap_or(false),

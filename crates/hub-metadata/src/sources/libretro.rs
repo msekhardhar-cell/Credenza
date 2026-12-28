@@ -85,6 +85,10 @@ impl Source for Libretro {
         let Some(system) = System::from_label(system) else {
             return Ok(None);
         };
+        // There is no database of these.
+        if system == System::Pc {
+            return Ok(None);
+        }
         // An entry is known by its full name, and what goes by names can go by that.
         let chosen = entry.map(|entry| (entry.to_string(), split(entry).0.to_string()));
         let (file, title) = chosen
@@ -159,7 +163,8 @@ impl Source for Libretro {
         system: Option<&str>,
         client: &mut Client<'_>,
     ) -> Result<Vec<Candidate>, LookupError> {
-        let Some(system) = system.and_then(System::from_label) else {
+        let system = system.and_then(System::from_label);
+        let Some(system) = system.filter(|system| *system != System::Pc) else {
             return Ok(Vec::new());
         };
         let releases = self.releases(system, client)?.named_like(name).into_iter();

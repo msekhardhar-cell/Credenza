@@ -14,11 +14,12 @@ use hub_core::{
     LibraryItem, Listing, Matches, Member, Metadata, NowPlaying, Own, Preferences, Question,
     RETROARCH, Reached, SettingsRequest, System, Tab, Target,
 };
+use hub_display::window::front::screen_size;
 use hub_display::window::render::{SlintRenderer, set, shared};
 use hub_display::window::screen::Screen;
 use hub_library::Roots;
 use hub_players::comic;
-use hub_players::emulator::Gamepads;
+use hub_players::emulator::{Game, Gamepads};
 use hub_players::mpv::Watched;
 use hub_players::music::Listening;
 use hub_players::output::play_on;
@@ -33,6 +34,9 @@ use crate::input::SharedInput;
 use crate::players::Players;
 use crate::sounds::Sounds;
 use crate::storage::Storage;
+
+/// How large a screen is taken to be if the system does not say.
+const USUAL_SCREEN: (u32, u32) = (1920, 1080);
 
 /// The core bound to its desktop ports, and the services its outcomes need.
 ///
@@ -679,9 +683,19 @@ impl Session {
                 names: self.players.gamepad_names(),
                 mappings: gamepad_mappings.into(),
             };
+            let pc_games = self.storage.settings.borrow().pc_games();
+            let own = pc_games.iter().find(|own| own.program == game.source);
+            let window = self.screen.window();
+            let screen = window.and_then(|window| screen_size(&window));
+            let game = Game {
+                system,
+                file: &game.source,
+                arguments: own.map_or("", |own| &own.arguments),
+                screen: screen.unwrap_or(USUAL_SCREEN),
+            };
             return Ok(self.players.emulators.launch_plan(
                 emulator,
-                (system, &game.source),
+                game,
                 &settings,
                 &gamepads,
                 |path| std::fs::read_to_string(path),

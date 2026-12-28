@@ -27,6 +27,10 @@ pub(super) enum Browse {
     NewEmulator,
     /// The program of the emulator whose page is below.
     Program,
+    /// A program that is a new game for the PC.
+    NewPcGame,
+    /// The program of the game whose page is below.
+    PcProgram,
     /// A folder with BIOS files that are missing.
     Bios,
 }
@@ -38,7 +42,9 @@ impl Browse {
             Browse::Shader => Files::Shaders,
             Browse::Image(_) => Files::Images,
             Browse::Music(_) => Files::Music,
-            Browse::NewEmulator | Browse::Program => Files::Programs,
+            Browse::NewEmulator | Browse::Program | Browse::NewPcGame | Browse::PcProgram => {
+                Files::Programs
+            }
         }
     }
 }
@@ -165,6 +171,8 @@ impl SettingsPages {
                 Browse::Image(field) => self.choose_image(field, file),
                 Browse::NewEmulator => self.add_emulator(file),
                 Browse::Program => self.change_program(file),
+                Browse::NewPcGame => self.add_pc_game(file),
+                Browse::PcProgram => self.change_pc_program(file),
                 Browse::Music(place) => {
                     let music = Music::Own(file.clone());
                     Action::Finish(SettingsRequest::Music(place, music))

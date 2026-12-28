@@ -39,6 +39,7 @@ pub mod matches;
 pub mod music;
 mod names;
 mod output;
+mod pc;
 pub mod player;
 mod playing;
 mod progress;
@@ -70,6 +71,7 @@ pub use library::{
 pub use matches::{Candidate, Entry, Match, Matches, Question, Service};
 pub use music::{Adding, Music, MusicAction, MusicPlace, NowPlaying, Place, Soundtrack};
 pub use output::Output;
+pub use pc::PcGame;
 pub use player::{
     Aspect, ComicSettings, Core, FAST_FORWARD, GameSettings, Graphics, Installed, LANGUAGES,
     MOST_RUN_AHEAD, MusicSettings, PageBackground, PageFit, Picture, Players, ReadingDirection,

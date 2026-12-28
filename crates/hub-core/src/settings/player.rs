@@ -288,7 +288,8 @@ impl SettingsPages {
             }
             let system = self.console().and_then(System::from_label);
             let controls = texts.settings.controls;
-            rows.extend(system.map(|system| self.controls_row(controls, system)));
+            let with_buttons = system.filter(|system| system.has_buttons());
+            rows.extend(with_buttons.map(|system| self.controls_row(controls, system)));
             let on_console = |graphics: Graphics| system.map_or(graphics, |on| graphics.on(on));
             if let Some(other) = counts.emulator.as_ref().filter(|id| *id != RETROARCH) {
                 // The rest is for RetroArch.

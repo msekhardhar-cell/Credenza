@@ -5,7 +5,8 @@
 //! Its metadata comes from the folder's EmulationStation `gamelist.xml`, then
 //! a RetroArch `.lpl` playlist, then its No-Intro/Redump file name. The file
 //! name convention is parsed; the DAT files' checksums are not consulted.
-//! Artwork comes from the gamelist, then RetroArch's thumbnail directory.
+//! Artwork comes from the gamelist, then RetroArch's thumbnail directory. Games for the PC are
+//! only those the user added (ADR-0079).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -88,6 +89,20 @@ pub fn scan(
         }
     }
     items
+}
+
+/// The games for the PC that are these `programs`, but for those that are gone.
+pub fn for_pc(fs: &dyn FileSystem, programs: &[PathBuf]) -> Vec<LibraryItem> {
+    let there = programs.iter().filter(|program| {
+        let is_there = fs.exists(program);
+        if !is_there {
+            tracing::warn!(program = %program.display(), "a game for the PC is gone");
+        }
+        is_there
+    });
+    there
+        .map(|program| game(program, System::Pc, None))
+        .collect()
 }
 
 /// The folder directly inside `root` that `dir` is in, or `root` itself.
@@ -401,6 +416,20 @@ mod tests {
         let describe =
             |i: LibraryItem| format!("{} | {}", i.title, i.subtitle(Language::English.texts()));
         scan_all(fs).into_iter().map(describe).collect()
+    }
+
+    #[test]
+    fn games_for_the_pc_are_those_that_were_added() {
+        let fs = MemoryFs::empty_files(&["/games/ninja/ninja", "/games/ninja/setup", "/b/Halo.sh"]);
+        let programs = ["/games/ninja/ninja", "/gone", "/b/Halo.sh"].map(PathBuf::from);
+        let games = for_pc(&fs, &programs);
+        let titles: Vec<_> = games.iter().map(|game| &*game.title).collect();
+        assert_eq!(titles, ["ninja", "Halo"]);
+        let ItemDetails::Game { system, .. } = &games[0].details else {
+            panic!("expected a game");
+        };
+        assert_eq!(system, "PC");
+        assert!(scan(&fs, &["/games".into()], &[], &[]).is_empty());
     }
 
     #[test]
