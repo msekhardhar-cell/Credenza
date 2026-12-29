@@ -59,7 +59,7 @@ pub use browser::Browser;
 pub use captures::Capture;
 pub use collections::{CollectionChange, Collections, Contents, Member, Own, Playlist};
 pub use conditions::{Conditions, Status};
-pub use controls::{Assigned, Buttons, Drawing, Keys, Spot, can_be_assigned};
+pub use controls::{Assigned, Buttons, Drawing, Handheld, Keys, Spot, can_be_assigned};
 pub use edits::{Edit, Edits, Field, Target};
 pub use emulator::{Emulator, GAME, Offer, RETROARCH, Upkeep};
 pub use favorites::Favorites;

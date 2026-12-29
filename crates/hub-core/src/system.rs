@@ -642,7 +642,9 @@ impl System {
         match self {
             System::Vectrex => (4, 5),
             System::VirtualBoy => (12, 7),
-            System::GameBoy | System::NeoGeoPocket => (10, 9),
+            System::GameBoy => (10, 9),
+            System::NeoGeoPocket => (20, 19),
+            System::PlayStationPortable => (30, 17),
             System::GameBoyAdvance => (3, 2),
             System::GameGear => (4, 3),
             System::Lynx => (80, 51),

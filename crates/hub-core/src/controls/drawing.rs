@@ -5,6 +5,7 @@
 //! [`Drawing::HEIGHT`].
 
 mod atari;
+mod handhelds;
 mod nintendo;
 mod other;
 mod sega;
@@ -16,6 +17,8 @@ use std::fmt::Write;
 use hub_traits::{Control, Way};
 
 use crate::system::System;
+
+pub use handhelds::Handheld;
 
 /// The gamepad of a console.
 #[derive(PartialEq, Eq, Debug)]

@@ -87,8 +87,97 @@ component Console inherits Rectangle {
     }
 }
 
+// The handheld with the game on its screen, and what that is where there is room for it.
+component Handheld inherits Rectangle {
+    in property <length> u;
+    in property <image> body;
+    in property <[string]> pressed;
+    in property <bool> is-light;
+    in property <string> title;
+    in property <string> played;
+    in property <string> clock;
+    // Where that room is.
+    in property <float> title-x;
+    in property <float> title-y;
+    in property <float> title-width;
+    in property <float> title-height;
+
+    property <color> ink: root.is-light ? #23243a : #eef2ff;
+    property <color> quiet: root.is-light ? #45465a : #b9bdca;
+
+    Image {
+        source: root.body;
+    }
+    for outline in root.pressed: Path {
+        viewbox-width: 1280;
+        viewbox-height: 720;
+        commands: outline;
+        // White is not told from a light body.
+        fill: root.is-light ? #ffc93c : #eef2ff;
+    }
+    if root.title-width > 400: HorizontalLayout {
+        x: root.title-x * root.u;
+        y: root.title-y * root.u;
+        width: root.title-width * root.u;
+        height: root.title-height * root.u;
+        spacing: 28 * root.u;
+
+        Line {
+            horizontal-stretch: 1;
+            text: root.title;
+            color: root.ink;
+            font-size: 26 * root.u;
+            font-weight: 700;
+        }
+        Line {
+            text: root.played;
+            color: root.ink;
+            font-size: 20 * root.u;
+            font-weight: 600;
+        }
+        Line {
+            text: root.clock;
+            color: root.quiet;
+            font-size: 20 * root.u;
+        }
+    }
+    if root.title-width <= 400: VerticalLayout {
+        x: root.title-x * root.u;
+        y: root.title-y * root.u;
+        width: root.title-width * root.u;
+        height: root.title-height * root.u;
+        alignment: start;
+        spacing: 8 * root.u;
+
+        Line {
+            max-height: 96 * root.u;
+            text: root.title;
+            color: root.ink;
+            font-size: 25 * root.u;
+            font-weight: 700;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 16 * root.u;
+
+            if root.played != "": Line {
+                text: root.played;
+                color: root.ink;
+                font-size: 20 * root.u;
+                font-weight: 600;
+            }
+            Line {
+                text: root.clock;
+                color: root.quiet;
+                font-size: 20 * root.u;
+            }
+        }
+    }
+}
+
 export component DecorWindow inherits Window {
-    // What is around the game: "console", "pc", or nothing for one that has the whole screen.
+    // What is around the game: "console", "handheld", "pc", or nothing for one that has the whole screen.
     in property <string> kind;
     in property <color> ground: Palette.page;
     in property <image> cover;
@@ -98,6 +187,12 @@ export component DecorWindow inherits Window {
     in property <string> clock;
     in property <image> gamepad;
     in property <[string]> pressed;
+    // Of a handheld.
+    in property <bool> is-light;
+    in property <float> title-x;
+    in property <float> title-y;
+    in property <float> title-width;
+    in property <float> title-height;
 
     property <length> u: min(root.width / 1280, root.height / 720);
 
@@ -122,6 +217,19 @@ export component DecorWindow inherits Window {
             clock: root.clock;
             gamepad: root.gamepad;
             pressed: root.pressed;
+        }
+        if root.kind == "handheld": Handheld {
+            u: root.u;
+            body: root.gamepad;
+            pressed: root.pressed;
+            is-light: root.is-light;
+            title: root.title-of-game;
+            played: root.played;
+            clock: root.clock;
+            title-x: root.title-x;
+            title-y: root.title-y;
+            title-width: root.title-width;
+            title-height: root.title-height;
         }
         if root.kind == "pc": HorizontalLayout {
             x: 112 * root.u;

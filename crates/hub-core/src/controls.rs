@@ -9,7 +9,7 @@ use hub_traits::{Control, Key};
 
 use crate::system::System;
 
-pub use drawing::{Drawing, Spot};
+pub use drawing::{Drawing, Handheld, Spot};
 
 /// How many places there are.
 const PLACES: usize = Control::ALL.len();

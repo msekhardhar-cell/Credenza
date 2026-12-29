@@ -5,7 +5,7 @@
 
 use hub_traits::Control;
 
-use crate::controls::Buttons;
+use crate::controls::{Buttons, Handheld};
 use crate::player::Aspect;
 use crate::system::System;
 
@@ -19,6 +19,8 @@ pub const HEIGHT: u16 = 720;
 pub enum Decor {
     /// The gamepad of its console beside it, and what it is.
     Console,
+    /// The handheld it was played on, with the game on its screen.
+    Handheld(&'static Handheld),
     /// What it is, below it.
     Pc,
 }
@@ -82,8 +84,9 @@ impl Area {
 impl Decor {
     /// What is around the games of `system`.
     pub fn of(system: System) -> Self {
-        match system {
-            System::Pc => Self::Pc,
+        match (system, Handheld::of(system)) {
+            (_, Some(handheld)) => Self::Handheld(handheld),
+            (System::Pc, None) => Self::Pc,
             _ => Self::Console,
         }
     }
@@ -99,6 +102,7 @@ pub fn area(system: System, aspect: Aspect) -> Area {
     };
     match Decor::of(system) {
         Decor::Console => BESIDE_GAMEPAD.shaped(shape),
+        Decor::Handheld(handheld) => handheld.screen.shaped(shape),
         // Games for it take any size, and most are made for a wide one.
         Decor::Pc => ABOVE_TITLE,
     }
@@ -124,7 +128,7 @@ mod tests {
                 let area = area(system, aspect);
                 assert!(area.x + area.width < WIDTH, "{system:?} {area:?}");
                 assert!(area.y + area.height < HEIGHT, "{system:?} {area:?}");
-                assert!(area.width >= 400 && area.height >= 400, "{system:?}");
+                assert!(area.width >= 400 && area.height >= 200, "{system:?}");
             }
         }
     }
@@ -149,6 +153,17 @@ mod tests {
             area(System::Snes, Aspect::Core).fractions()[2..],
             [0.625, 5.0 / 6.0]
         );
+    }
+
+    #[test]
+    fn a_game_fills_the_screen_of_its_handheld() {
+        for system in System::ALL {
+            if let Decor::Handheld(handheld) = Decor::of(system) {
+                let (game, screen) = (area(system, Aspect::Core), handheld.screen);
+                assert!(screen.width - game.width <= 2, "{system:?} {game:?}");
+                assert!(screen.height - game.height <= 2, "{system:?} {game:?}");
+            }
+        }
     }
 
     #[test]

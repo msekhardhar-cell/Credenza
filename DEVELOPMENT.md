@@ -356,7 +356,8 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   what it is. Full screen is what counts if nothing is set. *Display* sets it for a type, a console or collection, or an item; the overlay changes it at once,
   for that item. It takes the place of *Place on screen* from ADR-0088, whose values are still read.
   - *Games are told apart by what they were played on* (`decor.rs` in `hub-core`), and not by the shape of their picture. For a console: the cover, the title and its gamepad
-    beside the game, with the buttons that are pressed. For the PC: the title below it.
+    beside the game, with the buttons that are pressed. For the PC: the title below it. For a handheld: the handheld itself, as large as the screen, with the game on its screen.
+  - *The handhelds are drawn anew* (`Handheld` in `hub-core`), as those of ADR-0065 have small screens. They have the colors of the real ones, and no name or logo of a maker.
   - *A game has the shape of its console*, or the one the user chose, so that there are no bars beside it.
   - *All is laid out on a sheet of 16:9*, as large as it can be in the middle of the screen, so that the game is where the drawing around it has room for it.
   - *Buttons are read, not taken:* the gamepad stays open for reading while a player has it, as for the overlay. They are shown by what the user assigned (ADR-0051).

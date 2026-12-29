@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
-use hub_core::decor::Decor;
+use hub_core::decor::{Area, Decor};
 use hub_core::{Drawing, System};
 use hub_traits::Control;
 use serde::{Deserialize, Serialize};
@@ -55,19 +55,36 @@ impl DecorWindow {
         let before = self.shown.replace(shown);
         let shown = self.shown.borrow();
         let system = shown.system.as_deref().and_then(System::from_label);
+        let drawing = system.map(|system| match Decor::of(system) {
+            Decor::Handheld(handheld) => &handheld.drawing,
+            _ => Drawing::of(system),
+        });
         if shown.cover != before.cover {
             let cover = shown.cover.as_deref().and_then(load).unwrap_or_default();
             self.set("ground", Value::Brush(ground_of(&cover).into()))?;
             self.set("cover", Value::Image(cover))?;
         }
         if shown.system != before.system {
-            let gamepad = system.map(|system| Drawing::of(system).gamepad());
+            let gamepad = drawing.map(Drawing::gamepad);
             let gamepad = gamepad.and_then(|svg| Image::load_from_svg_data(svg.as_bytes()).ok());
             self.set("gamepad", Value::Image(gamepad.unwrap_or_default()))?;
             self.set("console", shared(shown.system.as_deref().unwrap_or("")))?;
             let kind = match system.map(Decor::of) {
                 None => "",
                 Some(Decor::Console) => "console",
+                Some(Decor::Handheld(handheld)) => {
+                    let Area {
+                        x,
+                        y,
+                        width,
+                        height,
+                    } = handheld.title;
+                    for (name, part) in [("x", x), ("y", y), ("width", width), ("height", height)] {
+                        self.set(&format!("title-{name}"), Value::Number(part.into()))?;
+                    }
+                    self.set("is-light", Value::Bool(handheld.is_light))?;
+                    "handheld"
+                }
                 Some(Decor::Pc) => "pc",
             };
             self.set("kind", shared(kind))?;
@@ -75,7 +92,6 @@ impl DecorWindow {
         if (&shown.system, &shown.pressed) != (&before.system, &before.pressed) {
             let places = shown.pressed.iter();
             let places = places.filter_map(|place| Control::ALL.get(*place));
-            let drawing = system.map(Drawing::of);
             let outline = |place: &Control| drawing?.outline(*place);
             let outlines = places.filter_map(outline).map(|path| shared(&path));
             self.set("pressed", model(outlines.collect::<Vec<_>>().into_iter()))?;
@@ -115,6 +131,7 @@ fn ground_of(cover: &Image) -> Color {
 
 #[cfg(test)]
 mod tests {
+    use hub_core::Handheld;
     use slint_interpreter::Compiler;
 
     use super::*;
@@ -134,11 +151,12 @@ mod tests {
     #[test]
     fn every_gamepad_can_be_drawn() {
         for system in System::ALL {
-            let svg = Drawing::of(system).gamepad();
-            assert!(
-                Image::load_from_svg_data(svg.as_bytes()).is_ok(),
-                "{system:?}"
-            );
+            let handheld = Handheld::of(system).map(|handheld| &handheld.drawing);
+            for drawing in [Some(Drawing::of(system)), handheld].into_iter().flatten() {
+                let svg = drawing.gamepad();
+                let image = Image::load_from_svg_data(svg.as_bytes());
+                assert!(image.is_ok(), "{system:?}");
+            }
         }
     }
 }
