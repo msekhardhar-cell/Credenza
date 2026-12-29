@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use smithay::backend::renderer::damage::Error as DamageError;
 use smithay::backend::renderer::element::render_elements;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
@@ -39,8 +38,6 @@ render_elements! {
     Window=Window,
     Glow=TextureShaderElement,
 }
-
-const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 /// What there is to draw of a `surface`, which is `at` this place.
 fn elements_of(
@@ -91,7 +88,7 @@ impl Screen {
         if glows {
             self.shine();
         }
-        let size = self.backend.window_size();
+        let size = self.backend.size();
         let renderer = self.backend.renderer();
         let elements = surfaces.iter().flat_map(|(surface, at, kind)| {
             let elements = elements_of(renderer, surface, *at, *kind);
@@ -101,35 +98,16 @@ impl Screen {
         if let Some(Some(glow)) = self.glow.as_ref().filter(|_| glows) {
             elements.push(Element::Glow(glow.element(renderer, size)));
         }
-        let drawn = self.backend.bind().map_err(|error| error.to_string());
-        let drawn = drawn.and_then(|(renderer, mut buffer)| {
-            // All of it each time: a game changes with every frame, and the desktop, which says when
-            // to go on, does so only after something new.
-            let result = self
-                .damage
-                .render_output(renderer, &mut buffer, 0, &elements, BLACK);
-            result
-                .map(|drawn| drawn.states)
-                .map_err(|error: DamageError<_>| error.to_string())
-        });
-        let submitted = drawn.and_then(|states| {
-            let submitted = self.backend.submit(None);
-            submitted
-                .map(|()| states)
-                .map_err(|error| error.to_string())
-        });
-        let states = match submitted {
+        let states = match self.backend.show(&mut self.damage, &elements) {
             Ok(states) => states,
             Err(error) => return tracing::error!(error, "a frame is lost"),
         };
+        self.is_wanted = false;
         self.pace.drew(Instant::now());
         if self.captures.is_wanted() {
             self.captures.take(self.backend.renderer(), size, &elements);
         }
         self.drawn = Some(states);
-        // Which comes when the desktop has shown this one.
-        self.is_wanted = false;
-        self.backend.window().request_redraw();
     }
 
     /// Has the glow take in what the player shows now.

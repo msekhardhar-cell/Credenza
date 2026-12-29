@@ -9,6 +9,7 @@
 
 #![deny(unsafe_code)]
 
+mod backend;
 mod capture;
 mod draw;
 mod glow;
@@ -30,9 +31,10 @@ use smithay::backend::winit::{self, WinitEvent};
 use smithay::reexports::wayland_server::Display;
 use smithay::reexports::winit::dpi::PhysicalSize;
 use smithay::reexports::winit::platform::wayland::WindowAttributesExtWayland;
-use smithay::reexports::winit::window::{Fullscreen, Window};
+use smithay::reexports::winit::window::Window;
 use tracing_subscriber::EnvFilter;
 
+use backend::{Backend, fill};
 use hub_pipe::compositor::{Layer, Said};
 use hub_pipe::{Heard, Pipe};
 use mouse::Mouse;
@@ -71,36 +73,8 @@ fn run(options: &Options) -> Result<()> {
     let mut events: EventLoop<'static, Screen> = EventLoop::try_new()?;
     let handle = events.handle();
 
-    let attributes = Window::default_attributes()
-        .with_title("Credenza")
-        .with_name(APP_ID, "")
-        .with_inner_size(PhysicalSize::new(1280, 720))
-        .with_fullscreen(fill(!options.windowed));
-    // It shows once something is drawn, so not before Hub does.
-    let (backend, window) = winit::init_from_attributes(attributes)
-        .map_err(|error| anyhow!("there can be no window: {error}"))?;
-    let mouse = Mouse::of(backend.window());
-    let mut screen = Screen::new(Display::new()?, &events, backend)?;
-
+    let mut screen = in_window(&events, options.windowed)?;
     let insert = |error: String| anyhow!("cannot follow what happens: {error}");
-    handle
-        .insert_source(window, |event, (), screen| match event {
-            WinitEvent::Resized { .. } => screen.resize(),
-            WinitEvent::Focus(on) => screen.focus(on),
-            WinitEvent::Input(event) => screen.input(event),
-            WinitEvent::CloseRequested => screen.close(),
-            WinitEvent::Redraw => screen.wanted(),
-        })
-        .map_err(|error| insert(error.to_string()))?;
-    match mouse {
-        // After the window, which reads what comes for both.
-        Ok(mouse) => {
-            handle
-                .insert_source(mouse, |moved, (), screen| screen.moved(moved))
-                .map_err(|error| insert(error.to_string()))?;
-        }
-        Err(error) => tracing::warn!("how the mouse moves is not known: {error:#}"),
-    }
     handle
         .insert_source(signals, |_, _, screen| screen.stop())
         .map_err(|error| insert(error.to_string()))?;
@@ -143,7 +117,37 @@ fn run(options: &Options) -> Result<()> {
     ended
 }
 
-/// How the window fills the screen, if it is to.
-fn fill(on: bool) -> Option<Fullscreen> {
-    on.then_some(Fullscreen::Borderless(None))
+/// Opens a window of the desktop.
+fn in_window(events: &EventLoop<'static, Screen>, windowed: bool) -> Result<Screen> {
+    let attributes = Window::default_attributes()
+        .with_title("Credenza")
+        .with_name(APP_ID, "")
+        .with_inner_size(PhysicalSize::new(1280, 720))
+        .with_fullscreen(fill(!windowed));
+    // It shows once something is drawn, so not before Hub does.
+    let (backend, window) = winit::init_from_attributes(attributes)
+        .map_err(|error| anyhow!("there can be no window: {error}"))?;
+    let mouse = Mouse::of(backend.window());
+    let screen = Screen::new(Display::new()?, events, Backend::Window(Box::new(backend)))?;
+    let handle = events.handle();
+    let insert = |error: String| anyhow!("cannot follow what happens: {error}");
+    handle
+        .insert_source(window, |event, (), screen| match event {
+            WinitEvent::Resized { .. } => screen.resize(),
+            WinitEvent::Focus(on) => screen.focus(on),
+            WinitEvent::Input(event) => screen.input(event),
+            WinitEvent::CloseRequested => screen.close(),
+            WinitEvent::Redraw => screen.wanted(),
+        })
+        .map_err(|error| insert(error.to_string()))?;
+    match mouse {
+        // After the window, which reads what comes for both.
+        Ok(mouse) => {
+            handle
+                .insert_source(mouse, |moved, (), screen| screen.moved(moved))
+                .map_err(|error| insert(error.to_string()))?;
+        }
+        Err(error) => tracing::warn!("how the mouse moves is not known: {error:#}"),
+    }
+    Ok(screen)
 }

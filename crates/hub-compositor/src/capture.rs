@@ -316,7 +316,7 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for Screen {
         match request {
             ext_image_copy_capture_manager_v1::Request::CreateSession { session, .. } => {
                 let session = init.init(session, Session::default());
-                describe(&session, screen.backend.window_size());
+                describe(&session, screen.backend.size());
                 screen.captures.sessions.push(session);
             }
             // The pointer is in the picture where it is drawn here.

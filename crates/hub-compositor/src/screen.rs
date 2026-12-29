@@ -17,10 +17,8 @@ use smithay::backend::drm::DrmNode;
 use smithay::backend::egl::{EGLDevice, EGLDisplay};
 use smithay::backend::renderer::damage::OutputDamageTracker;
 use smithay::backend::renderer::element::RenderElementStates;
-use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::utils::{on_commit_buffer_handler, with_renderer_surface_state};
 use smithay::backend::renderer::{ImportDma, ImportMemWl};
-use smithay::backend::winit::WinitGraphicsBackend;
 use smithay::desktop::{
     PopupKind, PopupManager, find_popup_root_surface, get_popup_toplevel_coords,
 };
@@ -65,6 +63,7 @@ use smithay::wayland::socket::ListeningSocketSource;
 use smithay::wayland::tablet_manager::TabletSeatHandler;
 use smithay::wayland::viewporter::ViewporterState;
 
+use crate::backend::Backend;
 use crate::capture::Captures;
 use crate::glow::Glow;
 use crate::input::Pointer;
@@ -81,7 +80,7 @@ const USUAL_REFRESH: i32 = 60_000;
 /// it can be shown.
 pub struct Screen {
     pub pace: Pace,
-    pub(crate) backend: WinitGraphicsBackend<GlesRenderer>,
+    pub(crate) backend: Backend,
     pub(crate) damage: OutputDamageTracker,
     pub(crate) output: Output,
     /// Which part of it the player has.
@@ -161,11 +160,11 @@ impl ClientData for Connected {
 }
 
 impl Screen {
-    /// Makes one in the window of `backend`.
+    /// Makes one that is shown by `backend`.
     pub fn new(
         display: Display<Self>,
         events: &EventLoop<'static, Self>,
-        mut backend: WinitGraphicsBackend<GlesRenderer>,
+        mut backend: Backend,
     ) -> Result<Self> {
         let handle = display.handle();
         let mut seats = SeatState::new();
@@ -209,7 +208,7 @@ impl Screen {
         hear(&events.handle(), display)?;
         let mut screen = Self {
             pace: Pace::default(),
-            damage: damage_of(&backend),
+            damage: backend.damage(),
             backend,
             output,
             region: Region::Whole,
@@ -252,7 +251,7 @@ impl Screen {
 
     /// The part of the screen that windows of this `layer` have.
     pub(crate) fn area(&self, layer: Layer) -> Rectangle<i32, Logical> {
-        let size = self.backend.window_size();
+        let size = self.backend.size();
         let region = match layer {
             Layer::Player => self.region,
             Layer::Hub | Layer::Around | Layer::Over => Region::Whole,
@@ -307,13 +306,13 @@ impl Screen {
                     None => tracing::warn!(?part, "this is no part of the screen"),
                 },
             },
-            Asked::Fullscreen { on } => self.backend.window().set_fullscreen(crate::fill(on)),
+            Asked::Fullscreen { on } => self.backend.set_fullscreen(on),
         }
     }
 
     /// Takes in how large the window is. The player takes its part for a whole screen.
     pub fn resize(&mut self) {
-        self.damage = damage_of(&self.backend);
+        self.damage = self.backend.damage();
         let area = self.area(Layer::Player);
         let mode = Mode {
             size: (area.size.w, area.size.h).into(),
@@ -329,7 +328,7 @@ impl Screen {
                 .change_current_state(Some(mode), None, None, place);
             self.output.set_preferred(mode);
         }
-        self.captures.resize(self.backend.window_size());
+        self.captures.resize(self.backend.size());
         for window in self.windows.iter().flatten() {
             if window.is_initial_configure_sent() {
                 self.fit(window);
@@ -353,14 +352,7 @@ impl Screen {
     }
 
     fn refresh(&self) -> i32 {
-        let window = self.backend.window();
-        // It is on none before it shows.
-        let monitor = window.current_monitor();
-        let monitor = monitor.or_else(|| window.available_monitors().next());
-        let refresh = monitor.and_then(|monitor| monitor.refresh_rate_millihertz());
-        refresh
-            .and_then(|refresh| i32::try_from(refresh).ok())
-            .unwrap_or(USUAL_REFRESH)
+        self.backend.refresh().unwrap_or(USUAL_REFRESH)
     }
 
     /// How long a frame shows.
@@ -502,12 +494,6 @@ pub(crate) fn layer_of(client: &Client) -> Layer {
     connected.map_or(Layer::default(), |connected| connected.layer)
 }
 
-fn damage_of(backend: &WinitGraphicsBackend<GlesRenderer>) -> OutputDamageTracker {
-    // OpenGL counts from the bottom.
-    let upwards = smithay::utils::Transform::Flipped180;
-    OutputDamageTracker::new(backend.window_size(), 1.0, upwards)
-}
-
 /// What a window is of its surface, without shadows, once it has drawn anything.
 pub(crate) fn frame_of(surface: &WlSurface) -> Option<Rectangle<i32, Logical>> {
     let size: Size<i32, Logical> =
@@ -520,10 +506,7 @@ pub(crate) fn frame_of(surface: &WlSurface) -> Option<Rectangle<i32, Logical>> {
 }
 
 /// Lets players share memory of the graphics card, and says which card that is.
-fn share_memory(
-    display: &DisplayHandle,
-    backend: &mut WinitGraphicsBackend<GlesRenderer>,
-) -> Result<DmabufState> {
+fn share_memory(display: &DisplayHandle, backend: &mut Backend) -> Result<DmabufState> {
     let renderer = backend.renderer();
     let formats = renderer.dmabuf_formats();
     let mut state = DmabufState::new();

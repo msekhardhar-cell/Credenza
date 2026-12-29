@@ -6,14 +6,13 @@
 use smithay::input::pointer::PointerHandle;
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::winit::dpi::PhysicalPosition;
-use smithay::reexports::winit::window::CursorGrabMode;
 use smithay::utils::{Logical, Point};
 use smithay::wayland::compositor::get_parent;
 use smithay::wayland::pointer_constraints::{
     PointerConstraint, PointerConstraintsHandler, with_pointer_constraint,
 };
 
+use crate::backend::Keep;
 use crate::screen::Screen;
 use hub_pipe::compositor::Layer;
 
@@ -22,13 +21,13 @@ use hub_pipe::compositor::Layer;
 pub struct Lock {
     /// What of the player wants it.
     surface: WlSurface,
-    how: CursorGrabMode,
+    how: Keep,
 }
 
 impl Lock {
     /// Whether the pointer cannot move at all.
     pub fn is_total(&self) -> bool {
-        self.how == CursorGrabMode::Locked
+        self.how == Keep::Still
     }
 }
 
@@ -60,8 +59,8 @@ impl Screen {
         let mut wanted = surfaces.filter_map(|surface| {
             let how = with_pointer_constraint(&surface, pointer, |wanted| {
                 Some(match &*wanted? {
-                    PointerConstraint::Locked(_) => CursorGrabMode::Locked,
-                    PointerConstraint::Confined(_) => CursorGrabMode::Confined,
+                    PointerConstraint::Locked(_) => Keep::Still,
+                    PointerConstraint::Confined(_) => Keep::Inside,
                 })
             })?;
             Some(Lock { surface, how })
@@ -82,9 +81,7 @@ impl Screen {
                 return;
             }
         }
-        if let Err(error) = self.backend.window().set_cursor_grab(lock.how) {
-            tracing::debug!(%error, "the desktop does not keep the pointer");
-        }
+        self.backend.keep_pointer(Some(lock.how));
         with_pointer_constraint(&lock.surface, pointer, |wanted| {
             if let Some(wanted) = wanted.filter(|wanted| !wanted.is_active()) {
                 wanted.activate();
@@ -106,9 +103,7 @@ impl Screen {
                 }
             });
         }
-        if let Err(error) = self.backend.window().set_cursor_grab(CursorGrabMode::None) {
-            tracing::debug!(%error, "the desktop does not let go of the pointer");
-        }
+        self.backend.keep_pointer(None);
         tracing::debug!("the pointer is free");
     }
 }
@@ -137,10 +132,7 @@ impl PointerConstraintsHandler for Screen {
             return;
         }
         let place = self.pointer.at.on_screen(location);
-        let place = PhysicalPosition::new(place.x, place.y);
-        if let Err(error) = self.backend.window().set_cursor_position(place) {
-            tracing::debug!(%error, "the desktop does not move the pointer");
-        }
+        self.backend.put_pointer(place);
     }
 }
 

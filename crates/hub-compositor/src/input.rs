@@ -86,7 +86,7 @@ impl Screen {
                 self.press(event.key_code(), event.state(), event.time_msec());
             }
             InputEvent::PointerMotionAbsolute { event } => {
-                let size = self.backend.window_size();
+                let size = self.backend.size();
                 let place = event.position_transformed((size.w, size.h).into());
                 self.move_pointer(place, event.time_msec());
             }
@@ -246,7 +246,7 @@ impl Screen {
             return;
         };
         // The desktop counts in larger pixels, and the player in its own.
-        let scale = self.backend.scale_factor() / self.pointer.at.scale;
+        let scale = self.backend.scale() / self.pointer.at.scale;
         let event = RelativeMotionEvent {
             delta: moved.by.upscale(scale),
             delta_unaccel: moved.plain,
@@ -296,14 +296,11 @@ impl Screen {
 
     /// Has the pointer of the desktop look as the player wants, if it shows.
     pub(crate) fn show_pointer(&mut self) {
-        let window = self.backend.window();
-        match (&self.pointer.image, self.pointer.until) {
-            (CursorImageStatus::Named(icon), Some(_)) => {
-                window.set_cursor(*icon);
-                window.set_cursor_visible(true);
-            }
-            _ => window.set_cursor_visible(false),
-        }
+        let icon = match (&self.pointer.image, self.pointer.until) {
+            (CursorImageStatus::Named(icon), Some(_)) => Some(*icon),
+            _ => None,
+        };
+        self.backend.set_pointer(icon);
     }
 
     /// Lets go of all keys: nobody says what happens to them while another window has the keyboard.
