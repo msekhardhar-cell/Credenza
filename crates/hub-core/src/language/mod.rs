@@ -27,6 +27,7 @@ use crate::player::{
     Aspect, Mode, PageBackground, PageFit, ReadingDirection, ReplayGain, VideoShape,
 };
 use crate::query::{GroupKind, Sort};
+use crate::system_update::UpdateState;
 use crate::time::ClockStyle;
 
 /// A language of the interface.
@@ -280,6 +281,14 @@ pub struct SettingsTexts {
     /// The row that opens the browser.
     pub browser: &'static str,
     pub remove_browser: &'static str,
+    /// Having the newest system on the machine, and how far that is.
+    pub update_system: &'static str,
+    pub update_state: fn(&UpdateState) -> String,
+    /// Having the system from before the last update, and the choice to do it.
+    pub go_back: &'static str,
+    pub go_back_now: &'static str,
+    /// The machine has done that by itself, as Hub did not run with the update.
+    pub went_back: &'static str,
     /// What the machine is made of, how many of that Hub cannot use, what one is, and what is wrong with
     /// it, which can be nothing.
     pub hardware: &'static str,
@@ -794,6 +803,8 @@ pub struct MessageTexts {
     pub script_failed: fn(&str) -> String,
     /// The video that nothing here can decode.
     pub no_picture: fn(&str) -> String,
+    /// Why the machine does not begin to update itself.
+    pub no_update: fn(&dyn Display) -> String,
     /// The item whose player ended with an error.
     pub ended_badly: fn(&str) -> String,
     /// Why there is no picture or video of the screen.

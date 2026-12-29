@@ -1,7 +1,9 @@
 //! Programs that are of use beside the content: the browser and the file explorer.
 
+use crate::asking::Ending;
 use crate::browser::Browser;
 use crate::hardware::PartState;
+use crate::system_update::{UpdateRequest, UpdateState};
 
 use super::{Action, Page, Row, SettingsPages, SettingsRequest};
 
@@ -48,7 +50,54 @@ impl SettingsPages {
             Row::new(texts.hardware, Action::Open(Page::Hardware)).value(value)
         });
         let rows = browser.into_iter().chain([files]).chain(drives);
-        rows.chain(hardware).chain(remove).collect()
+        let rows = rows.chain(hardware).chain(self.system_update());
+        rows.chain(remove).collect()
+    }
+
+    /// The newer system: looked for, then installed, then started. And the one before it.
+    fn system_update(&self) -> Vec<Row> {
+        let texts = &self.texts().settings;
+        let Some(update) = &self.preferences.system_update else {
+            return Vec::new();
+        };
+        let ask = SettingsRequest::UpdateSystem;
+        let request = match &update.state {
+            UpdateState::Unknown | UpdateState::Newest | UpdateState::Failed(_) => {
+                ask(UpdateRequest::Look)
+            }
+            UpdateState::Found { .. } => ask(UpdateRequest::Install),
+            UpdateState::Looking | UpdateState::Downloading(_) | UpdateState::Installing(_) => {
+                SettingsRequest::Refresh
+            }
+            UpdateState::Ready => SettingsRequest::EndComputer(Ending::Restart),
+        };
+        let value = (texts.update_state)(&update.state);
+        let row = Row::new(texts.update_system, Action::Request(request)).value(value);
+        let back = Row::new(texts.go_back, Action::Open(Page::GoBack));
+        let back = self.has_earlier_system().then_some(back);
+        [row].into_iter().chain(back).collect()
+    }
+
+    /// Whether there is a system to go back to. While another one is made or waits, that is the one which runs now.
+    pub(super) fn has_earlier_system(&self) -> bool {
+        let update = self.preferences.system_update.as_ref();
+        update.is_some_and(|update| {
+            let is_settled = matches!(
+                update.state,
+                UpdateState::Unknown
+                    | UpdateState::Newest
+                    | UpdateState::Failed(_)
+                    | UpdateState::Found { .. }
+            );
+            update.has_earlier && is_settled
+        })
+    }
+
+    /// Whether to have the system from before the last update.
+    pub(super) fn go_back(&self) -> Vec<Row> {
+        let texts = &self.texts().settings;
+        let request = SettingsRequest::UpdateSystem(UpdateRequest::GoBack);
+        vec![Row::new(texts.go_back_now, Action::Request(request))]
     }
 
     /// What there is, and what is wrong with it if anything is.

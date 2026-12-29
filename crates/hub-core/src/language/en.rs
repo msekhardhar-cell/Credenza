@@ -29,6 +29,7 @@ use crate::player::{
     Aspect, Mode, PageBackground, PageFit, ReadingDirection, ReplayGain, VideoShape,
 };
 use crate::query::{GroupKind, Sort};
+use crate::system_update::{UpdateState, UpdateStep};
 use crate::time::ClockStyle;
 
 pub(super) const TEXTS: Texts = Texts {
@@ -287,6 +288,32 @@ pub(super) const TEXTS: Texts = Texts {
 
         browser: "Browser",
         remove_browser: "Remove browser",
+        update_system: "Update the system",
+        update_state: |state| match state {
+            UpdateState::Unknown => String::new(),
+            UpdateState::Looking => "Looking for updates".into(),
+            UpdateState::Newest => "Up to date".into(),
+            UpdateState::Found { packages, hub } => {
+                let packages = match packages {
+                    1 => "1 package".into(),
+                    count => format!("{count} packages"),
+                };
+                match hub {
+                    Some(version) => format!("Credenza {version} · {packages}"),
+                    None => packages,
+                }
+            }
+            UpdateState::Downloading(percent) => format!("Downloading {percent}%"),
+            UpdateState::Installing(percent) => format!("Installing {percent}%"),
+            UpdateState::Ready => "Restart to finish".into(),
+            UpdateState::Failed(UpdateStep::Look) => "Could not look for updates".into(),
+            UpdateState::Failed(UpdateStep::Download) => "Could not be downloaded".into(),
+            UpdateState::Failed(UpdateStep::Install) => "Could not be installed".into(),
+            UpdateState::Failed(UpdateStep::GoBack) => "Could not go back".into(),
+        },
+        go_back: "Undo the last update",
+        go_back_now: "Undo it",
+        went_back: "Credenza did not run after the update, so it was undone.",
         hardware: "Hardware",
         lacking: |count| match count {
             1 => "1 needs a driver".into(),
@@ -734,6 +761,7 @@ pub(super) const TEXTS: Texts = Texts {
         not_started: |title, error| format!("Cannot play {title}: {error}"),
         script_failed: |title| format!("Cannot play {title}: the script before the start failed."),
         no_picture: |title| format!("{title} is in a format that cannot be played here."),
+        no_update: |error| format!("Cannot update the system: {error}"),
         ended_badly: |title| format!("{title} ended with an error. The log says more."),
         not_captured: |error| format!("Nothing was captured: {error}"),
         no_overlay_key: "The desktop did not allow Shift+Tab.",

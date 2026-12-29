@@ -2,6 +2,7 @@ use super::*;
 use crate::browser::Browser;
 use crate::drives::Drive;
 use crate::hardware::{Part, PartKind, PartState};
+use crate::system_update::{SystemUpdate, UpdateRequest, UpdateState};
 
 fn with(browser: Option<Browser>) -> SettingsPages {
     pages(Preferences {
@@ -107,6 +108,35 @@ fn the_hardware_that_does_not_work_is_counted() {
     open(&mut pages, &["Utilities", "Hardware"]);
     let shown = ["Graphics Intel UHD", "Wi-Fi No driver · Acme 1"];
     assert_eq!(labels(&pages), shown);
+}
+
+#[test]
+fn a_system_is_looked_for_then_installed_then_started() {
+    let row = |state, has_earlier| {
+        let update = SystemUpdate { state, has_earlier };
+        let mut pages = pages(Preferences {
+            system_update: Some(update),
+            ..preferences()
+        });
+        open(&mut pages, &["Utilities"]);
+        let shown = labels(&pages)[1..].join(", ");
+        (shown, press(&mut pages, &[Down, Confirm]))
+    };
+    let ask = SettingsRequest::UpdateSystem;
+    let (shown, asked) = row(UpdateState::Unknown, true);
+    assert_eq!(shown, "Update the system , Undo the last update ");
+    assert_eq!(asked, Some(ask(UpdateRequest::Look)));
+    let found = UpdateState::Found {
+        packages: 35,
+        hub: Some("0.2.0".into()),
+    };
+    let (shown, asked) = row(found, false);
+    assert_eq!(shown, "Update the system Credenza 0.2.0 · 35 packages");
+    assert_eq!(asked, Some(ask(UpdateRequest::Install)));
+    // What is before that is what runs now.
+    let (shown, asked) = row(UpdateState::Ready, true);
+    assert_eq!(shown, "Update the system Restart to finish");
+    assert_eq!(asked, Some(SettingsRequest::EndComputer(Ending::Restart)));
 }
 
 #[test]

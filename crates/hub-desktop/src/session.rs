@@ -14,7 +14,7 @@ use hub_core::{
     Group, Hidden, Hub, Installed, ItemDetails, ItemId, KeptItem, Lack, Layout, Library,
     LibraryItem, Listing, Looking, Matches, Member, Metadata, Mode, MusicSettings, Network,
     NowPlaying, Own, Preferences, Question, RETROARCH, Reached, Scope, SettingsRequest, System,
-    Tab, Target, VideoSettings, decor,
+    SystemUpdate, Tab, Target, VideoSettings, decor,
 };
 use hub_display::window::decor::Video as VideoDecor;
 use hub_display::window::front::screen_size;
@@ -262,6 +262,13 @@ impl Session {
         preferences.network = network;
         preferences.bluetooth = bluetooth;
         preferences.drives = drives;
+        self.set_preferences(preferences);
+    }
+
+    /// Supplies what it shows about the update of the machine, which goes on beside Hub.
+    pub fn set_system_update(&self, update: Option<SystemUpdate>) {
+        let mut preferences = self.hub.borrow().state().preferences().clone();
+        preferences.system_update = update;
         self.set_preferences(preferences);
     }
 

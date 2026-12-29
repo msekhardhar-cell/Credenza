@@ -52,6 +52,7 @@ use crate::session::{Scan, Session};
 use crate::setup::Setup;
 use crate::storage::Storage;
 use crate::system_sound::{self, SystemSound};
+use crate::system_update;
 
 thread_local! {
     /// The one there is, for what another thread has to say to it.
@@ -106,6 +107,9 @@ pub struct Frontend {
     restarts: Cell<bool>,
     /// Whether the computer can be started again and turned off from here.
     ends_computer: Cell<bool>,
+    /// What was last heard of the update of the machine, which is asked for from time to time.
+    system_update: RefCell<Option<system_update::News>>,
+    system_update_timer: slint::Timer,
     this: Weak<Self>,
 }
 
@@ -184,6 +188,8 @@ impl Frontend {
             getting: RefCell::default(),
             restarts: Cell::default(),
             ends_computer: Cell::default(),
+            system_update: RefCell::default(),
+            system_update_timer: slint::Timer::default(),
             this: this.clone(),
         });
         let this = frontend.this.clone();
@@ -221,6 +227,9 @@ impl Frontend {
                 }
             });
         });
+        if own_screen::is_all_there_is() {
+            frontend.follow_system_update();
+        }
         FRONTEND.set(frontend.this.clone());
         frontend
     }
@@ -343,6 +352,13 @@ impl Frontend {
                 self.connections.services().take_out(drive);
                 String::new()
             }
+            SettingsRequest::UpdateSystem(request) => match system_update::ask(request) {
+                Ok(()) => String::new(),
+                Err(error) => {
+                    tracing::warn!(%error, ?request, "the system was not updated");
+                    (self.texts().no_update)(&error)
+                }
+            },
             SettingsRequest::OpenBrowser => {
                 let plan = self.browser.as_ref().and_then(Browser::launch_plan);
                 if let Some(plan) = plan {
@@ -793,6 +809,32 @@ impl Frontend {
         }
         if let Some(message) = message {
             self.session.say_about_connections(&message);
+        }
+    }
+
+    /// Shows how far the update of the machine is, now and later.
+    fn follow_system_update(&self) {
+        let this = self.this.clone();
+        let look = move || {
+            if let Some(frontend) = this.upgrade() {
+                frontend.hear_of_system_update(system_update::look());
+            }
+        };
+        look();
+        let repeated = slint::TimerMode::Repeated;
+        self.system_update_timer.start(repeated, LOOK_EVERY, look);
+    }
+
+    fn hear_of_system_update(&self, news: Option<system_update::News>) {
+        let before = self.system_update.replace(news.clone());
+        if before == news {
+            return;
+        }
+        let update = news.as_ref().map(|news| news.update.clone());
+        self.session.set_system_update(update);
+        if before.is_none() && news.is_some_and(|news| news.went_back) {
+            self.session
+                .set_notice(self.storage.texts().settings.went_back);
         }
     }
 
@@ -1373,6 +1415,11 @@ impl Frontend {
             network: self.connections.network(),
             bluetooth: self.connections.bluetooth(),
             drives: self.connections.drives(),
+            system_update: self
+                .system_update
+                .borrow()
+                .as_ref()
+                .map(|news| news.update.clone()),
             hardware: hardware::look(),
             output: setup.output,
             ends_computer: self.ends_computer.get(),

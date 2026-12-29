@@ -65,6 +65,7 @@ use crate::player::{
     ComicSettings, Core, GameSettings, Installed, MusicSettings, Players, Scope, VideoSettings,
 };
 use crate::system::System;
+use crate::system_update::{SystemUpdate, UpdateRequest};
 use crate::time::TimeStyle;
 use crate::typing::{Typed, Typing};
 use crate::view::{ViewChoices, ViewControl, ViewIcon, ViewSettings, ViewSettingsRow, ViewTyping};
@@ -177,6 +178,8 @@ pub struct Preferences {
     pub bluetooth: Option<Bluetooth>,
     /// What the machine is made of. Nothing on a desktop, which can show that.
     pub hardware: Vec<hardware::Part>,
+    /// How far the machine is with updates. Nothing on a desktop, which sees to that.
+    pub system_update: Option<SystemUpdate>,
     /// The drives that can be taken out. None on a desktop, which sees to that.
     pub drives: Vec<Drive>,
     /// Whether the computer can be started again and turned off from here.
@@ -345,6 +348,8 @@ pub enum SettingsRequest {
     Codec(bool),
     /// Have the drive with this id ready to be taken out.
     TakeOut(String),
+    /// Looks for a newer system, or changes it.
+    UpdateSystem(UpdateRequest),
     /// Opens the browser.
     OpenBrowser,
     /// Installs it.
@@ -528,6 +533,8 @@ enum Page {
     RemoveBrowser,
     /// What the machine is made of.
     Hardware,
+    /// Whether to have the system from before the last update again.
+    GoBack,
     /// What is looked up online, and the keys for that.
     Online,
     /// The hidden items.
@@ -830,6 +837,7 @@ impl SettingsPages {
         let hides = !self.hidden_items().is_empty();
         let hides_collections = self.hidden_collections() > 0;
         let has_browser = self.has_browser();
+        let has_earlier = self.has_earlier_system();
         let has_controls = !self.consoles_with_games().is_empty();
         let has_keyboard = self.preferences.input.keyboard.is_some();
         let has_mouse = self.preferences.input.mouse.is_some();
@@ -860,6 +868,7 @@ impl SettingsPages {
             Page::HiddenCollections => hides_collections,
             Page::Controls => has_controls,
             Page::RemoveBrowser => has_browser,
+            Page::GoBack => has_earlier,
             Page::PcGame(program) => {
                 let mut games = self.preferences.pc_games.iter();
                 games.any(|game| game.program == *program)
@@ -1428,6 +1437,7 @@ impl SettingsPages {
             Page::Utilities => self.utilities(),
             Page::RemoveBrowser => self.remove_browser(),
             Page::Hardware => self.hardware(),
+            Page::GoBack => self.go_back(),
             Page::Online => self.online(),
             Page::Hidden => self.hidden_items(),
             Page::HiddenCollections => self.hidden_collection_rows(),
