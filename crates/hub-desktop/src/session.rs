@@ -22,7 +22,7 @@ use hub_display::window::screen::Screen;
 use hub_library::Roots;
 use hub_players::comic;
 use hub_players::emulator::{Game, Gamepads};
-use hub_players::mpv::{Begin, Left, Watched};
+use hub_players::mpv::{Begin, Watched};
 use hub_players::music::Listening;
 use hub_players::output::play_on;
 use hub_players::pc;
@@ -32,10 +32,9 @@ use hub_traits::{LaunchPlan, Pressed};
 use crate::covers::{self, Wanted};
 use crate::dirs::Dirs;
 use crate::fs::DesktopFs;
-use crate::handoff::{
-    Frame, Played, PlayedGame, PlayedVideo, PlayerRequest, compositor_is_on, now,
-};
+use crate::handoff::{Frame, Played, PlayedGame, PlayedVideo, PlayerRequest, now};
 use crate::input::SharedInput;
+use crate::own_screen;
 use crate::players::Players;
 use crate::sounds::Sounds;
 use crate::storage::Storage;
@@ -623,15 +622,14 @@ impl Session {
         })
     }
 
-    /// How the compositor shows `item`, if it does.
+    /// How `item` is shown on the screen of Hub, if there is one.
     fn frame_of(&self, item: &LibraryItem, state: &AppState) -> Option<Frame> {
-        if !compositor_is_on() {
+        if !own_screen::is_on() {
             return None;
         }
         if item.kind() == ContentKind::Video {
             let mode = state.video_mode(item, &self.storage.players.borrow());
-            // All over the screen it is up to the desktop, which can do more: HDR.
-            return (mode == Mode::Decorated).then(|| Frame {
+            return Some(Frame {
                 mode,
                 played: Some(Played::Video(PlayedVideo {
                     id: item.id,
@@ -658,26 +656,6 @@ impl Session {
                 buttons: settings.buttons.unwrap_or_default(),
             })),
         })
-    }
-
-    /// How to have another mpv go on with the video that was `left` there, if it is in the library.
-    pub fn go_on(&self, left: Left) -> Option<(KeptItem, LaunchPlan, Option<Frame>)> {
-        let hub = self.hub.borrow();
-        let state = hub.state();
-        let id = ItemId::for_content(ContentKind::Video, &left.path);
-        let item = state.library().get(id)?;
-        let mappings = self
-            .players
-            .gamepad_mappings(ContentKind::Video, self.gamepads());
-        let plan = self.players.watch(
-            (item, &Begin::At(left)),
-            (state, &self.storage.players.borrow()),
-            self.storage.texts(),
-            mappings,
-        );
-        let output = self.storage.settings.borrow().output();
-        let plan = play_on(plan, output.as_ref());
-        Some((item.kept(), plan, self.frame_of(item, state)))
     }
 
     /// What there is to say beside the video with this `id`, of which so much was `reached`.
@@ -787,7 +765,7 @@ impl Session {
             .gamepad_mappings(ContentKind::Game, self.gamepads());
         let plan = self.players.emulators.open_plan(emulator, &mappings);
         // Without the borders that the desktop draws around windows.
-        let frame = compositor_is_on().then(Frame::whole);
+        let frame = own_screen::is_on().then(Frame::whole);
         self.open_with(&emulator.name, plan, frame);
     }
 
@@ -835,7 +813,7 @@ impl Session {
             handler(PlayerRequest::Open {
                 name: video.title.clone(),
                 plan: play_on(plan, output.as_ref()),
-                frame: None,
+                frame: Some(Frame::whole()),
             });
         }
     }

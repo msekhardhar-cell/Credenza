@@ -23,7 +23,6 @@ const LANGUAGE: &str = "language";
 const FULLSCREEN: &str = "fullscreen";
 const SIZE: &str = "size";
 const ACCENT: &str = "accent";
-const CAPTURES: &str = "captures";
 const OVERLAY_KEY: &str = "overlay.key";
 const CLOCK: &str = "time.format";
 const SHOWS_DATE: &str = "time.date";
@@ -242,16 +241,6 @@ impl Settings {
         self.put(ZONE, time.zone.map(|zone| zone.name().into()));
     }
 
-    /// What allows recording the screen, if the user has.
-    pub fn captures(&self) -> Option<&str> {
-        self.values.get(CAPTURES).map(String::as_str)
-    }
-
-    /// Stores what allows recording the screen; `None` if nothing does.
-    pub fn set_captures(&mut self, permission: Option<&str>) {
-        self.put(CAPTURES, permission.map(String::from));
-    }
-
     /// Whether Shift+Tab opens the overlay. The user allowed it then.
     pub fn overlay_key(&self) -> bool {
         self.json(OVERLAY_KEY).unwrap_or(false)
@@ -431,7 +420,6 @@ pub(crate) mod tests {
         settings.set_fullscreen(false);
         settings.set_size(90);
         settings.set_accent([95, 208, 197]);
-        settings.set_captures(Some("token"));
         assert!(!settings.overlay_key());
         settings.set_overlay_key(true);
         assert!(settings.overlay_key());
@@ -459,7 +447,6 @@ pub(crate) mod tests {
         assert_eq!(read.language(), Some(Language::English));
         assert_eq!((read.fullscreen(), read.size()), (Some(false), Some(90)));
         assert_eq!(read.accent(), Some([95, 208, 197]));
-        assert_eq!(read.captures(), Some("token"));
         assert_eq!(read.time(), time);
         let volumes = (read.sound_volume(), read.music_volume());
         assert_eq!(volumes, (Some(70), Some(0)));

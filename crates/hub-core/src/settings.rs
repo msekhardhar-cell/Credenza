@@ -117,8 +117,6 @@ pub struct Preferences {
     pub language: Language,
     /// Whether Hub fills the screen.
     pub fullscreen: bool,
-    /// Whether pictures and videos of the screen can be made.
-    pub captures: bool,
     /// Whether Shift+Tab opens the overlay.
     pub overlay_key: bool,
     /// How large the interface is, as one of [`SIZES`].
@@ -329,8 +327,6 @@ pub enum SettingsRequest {
     Fullscreen(bool),
     /// End, and start anew.
     Restart,
-    /// Ask the system to allow pictures and videos of the screen, or do without.
-    Captures(bool),
     /// Ask the desktop to hear Shift+Tab for the overlay, or do without.
     OverlayKey(bool),
     /// Delete this picture or video of the screen.

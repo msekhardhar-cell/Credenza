@@ -2,12 +2,48 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Whose windows are where. Each has a Wayland display of its own, so that nobody has to guess whose
+/// a window is, and only Hub can have the screen recorded.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum Layer {
+    /// Hub itself, behind all others.
+    Hub,
+    /// What Hub has around a player: the first window is under that, and any other over it.
+    Around,
+    /// What is played, or any other program that Hub opens.
+    #[default]
+    Player,
+    /// What is opened from the overlay, over everything.
+    Over,
+}
+
+impl Layer {
+    pub const ALL: [Self; 4] = [Self::Hub, Self::Around, Self::Player, Self::Over];
+
+    /// The name of its display, in the folder that the compositor was given.
+    pub fn socket(self) -> &'static str {
+        match self {
+            Self::Hub => "hub",
+            Self::Around => "around",
+            Self::Player => "player",
+            Self::Over => "over",
+        }
+    }
+}
+
 /// What Hub asks the compositor for.
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
 #[serde(tag = "method", content = "params", rename_all = "kebab-case")]
 pub enum Asked {
-    /// The player is to be held where it is, or to go on.
-    Hold { on: bool },
+    /// A player is about to come, or is over. Between two windows of one that was seen, what it
+    /// showed last stays. With `overlay_key`, Shift+Tab is for Hub meanwhile.
+    Plays {
+        on: bool,
+        #[serde(default)]
+        overlay_key: bool,
+    },
+    /// The player was asked to end. What it opens from now on is not to be seen.
+    Ends,
     /// The player is to have this part of the sheet, or all of the screen: how far from the left
     /// and from the top, how wide and how high, in fractions of it.
     /// With a `glow`, what is around it has its colors, and the first window is over that.
@@ -16,15 +52,16 @@ pub enum Asked {
         #[serde(default)]
         glow: bool,
     },
+    /// The window is to fill the screen of the desktop, or not.
+    Fullscreen { on: bool },
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
 #[serde(tag = "method", content = "params", rename_all = "kebab-case")]
 pub enum Said {
-    /// Hub's own windows can come, to the Wayland display of this name. The first one is under the
-    /// player, and any other is over it. The player has another display.
-    Listens { display: String },
-    /// The player shows something, and with it the window opened.
+    /// Windows can come, to the displays of all [layers](Layer).
+    Listens,
+    /// The player shows something.
     Shown,
     /// Shift+Tab was pressed, which the player does not hear if it was started so.
     Overlay,

@@ -21,12 +21,6 @@ pub enum Region {
 }
 
 impl Region {
-    /// Reads `x,y,width,height`. Nothing if some of it would not be on the sheet.
-    pub fn parse(text: &str) -> Option<Self> {
-        let numbers: Result<Vec<f64>, _> = text.split(',').map(str::parse).collect();
-        Self::part(numbers.ok()?.try_into().ok()?)
-    }
-
     /// The part that is so far from the left and from the top, so wide and so high. Nothing if some
     /// of it would not be on the sheet.
     pub fn part([x, y, width, height]: [f64; 4]) -> Option<Self> {
@@ -130,8 +124,14 @@ impl Fitted {
 mod tests {
     use super::*;
 
+    /// Reads `x,y,width,height`.
+    fn parse(text: &str) -> Option<Region> {
+        let numbers: Result<Vec<f64>, _> = text.split(',').map(str::parse).collect();
+        Region::part(numbers.ok()?.try_into().ok()?)
+    }
+
     fn pixels(region: &str, width: i32, height: i32) -> (i32, i32, i32, i32) {
-        let area = Region::parse(region).unwrap().on((width, height).into());
+        let area = parse(region).unwrap().on((width, height).into());
         (area.loc.x, area.loc.y, area.size.w, area.size.h)
     }
 
@@ -169,9 +169,9 @@ mod tests {
             "a,0,1,1",
             "0,0,NaN,1",
         ] {
-            assert_eq!(Region::parse(text), None, "{text}");
+            assert_eq!(parse(text), None, "{text}");
         }
-        assert!(Region::parse("0.1,0.2,0.9,0.8").is_some());
+        assert!(parse("0.1,0.2,0.9,0.8").is_some());
     }
 
     fn fitted(frame: (i32, i32, i32, i32), never_larger: bool) -> (f64, f64, f64) {

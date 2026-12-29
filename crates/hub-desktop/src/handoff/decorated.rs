@@ -149,10 +149,11 @@ impl Handoff {
         let playing = self.playing.borrow();
         let now = match playing.as_ref() {
             None => Some(self.music.mode()),
-            Some(playing) => match &playing.framed {
-                Some(framed) => framed.played.as_ref().map(|_| framed.mode),
-                None => playing.own_mode,
-            },
+            Some(playing) => {
+                let framed = playing.framed.as_ref();
+                let framed = framed.filter(|framed| framed.played.is_some());
+                framed.map(|framed| framed.mode).or(playing.own_mode)
+            }
         };
         Some(match now? {
             Mode::Fullscreen => Mode::Decorated,
@@ -185,16 +186,7 @@ impl Handoff {
             return self.frontend.refresh();
         }
         let Some(framed) = &mut playing.framed else {
-            let video = self.viewing.borrow();
-            let Some(viewed) = &*video else { return };
-            // The desktop shows it all over the screen, and the compositor will have another.
-            let Some(left) = viewed.viewing.left() else {
-                return;
-            };
-            self.session
-                .set_mode((ContentKind::Video, viewed.shown), mode);
-            playing.left = Some(left);
-            return playing.running.stop();
+            return;
         };
         let id = match &framed.played {
             Some(Played::Game(game)) => (ContentKind::Game, game.id),
@@ -206,13 +198,11 @@ impl Handoff {
             None => return,
         };
         self.session.set_mode(id, mode);
-        let part = framed.played.as_ref().and_then(|played| played.part(mode));
-        let line = compositor::region(part);
         framed.mode = mode;
         // Before there is room for it.
         self.decorate(framed);
-        if let Some(line) = line {
-            framed.compositor(&*playing.running).say(line);
+        if let Some(screen) = &self.screen {
+            screen.say(compositor::region(framed.part()));
         }
         drop(current);
         // The menus say it too.

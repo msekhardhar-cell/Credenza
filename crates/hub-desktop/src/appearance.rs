@@ -15,6 +15,7 @@ use hub_display::window::screen::Screen;
 use hub_display::window::zoom::{self, Zoom};
 use slint_interpreter::{ComponentHandle, ComponentInstance};
 
+use crate::own_screen;
 use crate::session::Session;
 use crate::storage::Storage;
 
@@ -178,7 +179,8 @@ impl Appearance {
     /// Has the user see the window: it is replaced by a new one, as the system lets only that have
     /// the focus, by its `token`.
     pub fn bring_up(&self, token: Option<String>) {
-        if front::has_focus(&self.window()) {
+        // On its own screen a new window would change nothing for the desktop.
+        if own_screen::is_on() || front::has_focus(&self.window()) {
             return;
         }
         if let Some(token) = token {

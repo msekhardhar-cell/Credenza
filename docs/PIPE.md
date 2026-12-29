@@ -2,7 +2,7 @@
 
 Hub starts the programs of this workspace with a pipe at their standard input and output. The crate
 `hub-pipe` has both sides of it, and is the place to describe a new message. The `comic-reader`
-and the `file-explorer` (ADR-0075), the `music-player` (ADR-0076) and the `hub-compositor` (ADR-0088) speak.
+and the `file-explorer` (ADR-0075), the `music-player` (ADR-0076) and the `hub-compositor` (ADR-0088, ADR-0091) speak.
 
 | | |
 |---|---|
@@ -75,18 +75,26 @@ It has no messages of its own. Told to end, it stops copying and deletes what is
 
 | From | Method | Params | |
 |---|---|---|---|
-| Hub | `hold` | `on` | To hold the player where it is, or let it go on. The window stays and answers the desktop |
+| Hub | `plays` | `on`, `overlay_key` | A player is about to come, or is over. What it showed last stays between two of its windows. With `overlay_key`, Shift+Tab is for Hub and the player does not hear it |
+| Hub | `ends` | | The player was asked to end. What it opens from now on is not shown |
 | Hub | `region` | `part`, `glow` | To have the player in this part of the sheet, or on the whole screen if that is `null`: an array with how far from the left and from the top, how wide and how high, in fractions. The sheet is the largest 16:9 in the middle of the screen. With `glow`, the colors of the player are all around it, under the window that Hub has there |
-| Program | `listens` | `display` | Hub's own windows can come to the Wayland display of this name. The first is under the player, and any other over it |
-| Program | `shown` | | The player shows something, and with it the window opened |
-| Program | `overlay` | | Shift+Tab was pressed. Only with `--overlay-key`, and then the player does not hear it |
+| Hub | `fullscreen` | `on` | To fill the screen of the desktop, or not |
+| Program | `listens` | | Windows can come |
+| Program | `shown` | | The player shows something, for the first time since `plays` |
+| Program | `overlay` | | Shift+Tab was pressed |
 
-Told to end, it asks the player to, and ends with the exit code of that. When Hub is gone, a player that is held goes on.
+It starts nothing. In the folder that `--folder` names there is a Wayland display for each layer, from the back to the front:
 
-Started with `--socket <path>` it has no player of its own: once it `listens`, Hub starts one with that path as its
-`WAYLAND_DISPLAY`, follows it and holds it (ADR-0089). Told to end, it just does. When Hub is gone, it ends with the last program that it shows.
+| Display | Whose windows |
+|---|---|
+| `hub` | Hub itself, which shows while no player does. Only here is the protocol `ext-image-copy-capture`, to record the screen |
+| `around` | What Hub has around a player: the first window is under it, and any other over it |
+| `player` | What is played, and every other program that Hub opens |
+| `over` | What is opened from the overlay, such as the browser |
 
-What Hub has around a game, `hub-desktop surround`, is Hub itself. It speaks in the same way, but what it says is only
+Told to end, it just does. When Hub is gone, it ends once nothing is played any more.
+
+What Hub has around a player, `hub-desktop surround`, is Hub itself. It speaks in the same way, but what it says is only
 described in `crates/hub-desktop/src/surround.rs`, as both sides are always of the same build.
 
 ## What a program has to do

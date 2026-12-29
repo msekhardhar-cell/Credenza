@@ -1,8 +1,9 @@
-//! `hub-recorder` — pictures and videos of the whole screen (ADR-0064).
+//! `hub-recorder` — pictures and videos of the whole screen of Hub (ADR-0064, ADR-0091).
 //!
-//! A [`Recorder`] takes in what the desktop shows, so it is all the same to it what that is: a
-//! game in any emulator, a video, a comic or Hub. The desktop asks the user once whether it
-//! may. All work is done on a thread of its own, which tells what became of it as [`Event`]s.
+//! A [`Recorder`] takes in what the `hub-compositor` shows, so it is all the same to it what that is:
+//! a game in any emulator, a video, a comic or Hub. Nobody else is asked, and what the desktop has
+//! over it is not there. All work is done on a thread of its own, which tells what became of it as
+//! [`Event`]s.
 
 #![forbid(unsafe_code)]
 
@@ -12,7 +13,7 @@ mod file;
 #[cfg(target_os = "linux")]
 mod pipeline;
 #[cfg(target_os = "linux")]
-mod portal;
+mod screen;
 #[cfg(target_os = "linux")]
 mod work;
 
@@ -27,12 +28,9 @@ pub use file::recover;
 /// Why there is no picture or video.
 #[derive(Clone, PartialEq, Eq, Debug, Error)]
 pub enum RecordError {
-    /// The user has not allowed it, or not any more. Only [`Recorder::allow`] asks.
-    #[error("the screen may not be recorded")]
-    NotAllowed,
-    /// The desktop does not let anything record it.
-    #[error("the desktop has no way to record the screen: {0}")]
-    NoPortal(String),
+    /// There is no compositor that gives what it shows.
+    #[error("there is no screen to record: {0}")]
+    NoScreen(String),
     /// The graphics card cannot make videos.
     #[error("there is no graphics card that encodes video")]
     NoEncoder,
@@ -44,11 +42,6 @@ pub enum RecordError {
 /// What became of what a [`Recorder`] was asked to do.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Event {
-    /// This is what allows recording the screen from now on, in place of the one before, which is
-    /// worth nothing any more. Without one, the user has to be asked again.
-    Permission(Option<String>),
-    /// The user was asked, and it may not be recorded, or cannot.
-    Refused(RecordError),
     /// There is a picture in this file.
     Taken(PathBuf),
     /// A video has begun.
@@ -63,8 +56,6 @@ pub enum Event {
 
 /// What to do.
 enum Order {
-    Allow,
-    Forget,
     Take(PathBuf),
     Record(Video),
     Stop,
@@ -90,22 +81,21 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    /// One that tells `tell` what becomes of everything, on another thread. `permission` is what
-    /// came with [`Event::Permission`] last. Nothing is opened before it is needed.
-    pub fn start(permission: Option<String>, tell: impl Fn(Event) + Send + 'static) -> Self {
+    /// One that tells `tell` what becomes of everything, on another thread. `screen` is where the
+    /// compositor listens for Hub, if there is one. Nothing is opened before it is needed.
+    pub fn start(screen: Option<PathBuf>, tell: impl Fn(Event) + Send + 'static) -> Self {
         let (sender, orders) = channel();
         #[cfg(target_os = "linux")]
-        let work = move || work::work(&orders, permission, &tell);
+        let work = move || work::work(&orders, screen, &tell);
         #[cfg(not(target_os = "linux"))]
         let work = move || {
-            let _ = permission;
-            let no = || RecordError::NoPortal("not made for this system yet".into());
+            let _ = screen;
+            let no = || RecordError::NoScreen("not made for this system yet".into());
             for order in orders {
                 match order {
                     Order::Take(_) => tell(Event::NotTaken(no())),
-                    Order::Allow => tell(Event::Refused(no())),
                     Order::Record(_) => tell(Event::NotRecorded(no())),
-                    Order::Forget | Order::Stop => {}
+                    Order::Stop => {}
                 }
             }
         };
@@ -117,16 +107,6 @@ impl Recorder {
             orders: Some(sender),
             thread: thread.ok(),
         }
-    }
-
-    /// Asks the user whether the screen may be recorded, unless that is known.
-    pub fn allow(&self) {
-        self.order(Order::Allow);
-    }
-
-    /// Gives up what allows it.
-    pub fn forget(&self) {
-        self.order(Order::Forget);
     }
 
     /// Takes a picture into the file `to`, which ends in `.png`.

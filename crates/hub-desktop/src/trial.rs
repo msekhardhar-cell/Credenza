@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use hub_display::window::screen::Screen;
-use hub_input::Combo;
+use hub_input::{Capture, Combo};
 use hub_traits::NavInput;
 use slint_interpreter::{ComponentHandle, ComponentInstance};
 
@@ -23,7 +23,8 @@ pub const STEP_EVERY: Duration = Duration::from_millis(100);
 ///   if a gamepad was connected; real ones are only read from `device:real` on. `mouse:left:X:Y` clicks
 ///   there, in logical pixels, `mouse:right:X:Y` with the right button, and
 ///   `mouse:wheel:X:Y:N` turns the wheel up by `N` notches, or down. `wait:N` waits for `N`
-///   milliseconds.
+///   milliseconds. `capture:picture` takes a picture of the screen, and `capture:video` begins a
+///   video or ends it, also while a player has the screen.
 /// - `HUB_DESKTOP_SNAPSHOT` — a path to write a frame to, before quitting. The
 ///   frame is Slint's own framebuffer (use `SLINT_BACKEND=winit-software`).
 /// - `HUB_DESKTOP_SNAPSHOT_BOOT` — the same for the boot screen, without quitting.
@@ -71,6 +72,15 @@ pub fn run(
             if done == Some(None) {
                 tracing::warn!(mouse, "unknown use of the mouse in HUB_DESKTOP_NAV");
             }
+            return;
+        }
+        let capture = match &*intent {
+            "capture:picture" => Some(Capture::Picture),
+            "capture:video" => Some(Capture::Video),
+            _ => None,
+        };
+        if let Some(capture) = capture {
+            input.borrow_mut().push_capture(capture);
             return;
         }
         if intent == "device:real" {

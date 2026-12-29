@@ -8,7 +8,7 @@ use gstreamer as gst;
 
 use crate::encoder::{self, Encoder};
 use crate::pipeline::{self, Recording};
-use crate::portal::{Portal, Screen};
+use crate::screen::Screen;
 use crate::{Event, Order, RecordError, Video};
 
 /// How often to look whether a video can go on.
@@ -18,19 +18,17 @@ const LOOK_EVERY: Duration = Duration::from_millis(200);
 const COVER_WIDTH: u32 = 640;
 
 struct Worker<'a> {
-    /// Is there once it was needed.
-    portal: Option<Portal>,
-    permission: Option<String>,
+    /// Where the compositor listens, if there is one.
+    screen: Option<PathBuf>,
     encoder: Option<Encoder>,
     recording: Option<Recording>,
     tell: &'a dyn Fn(Event),
 }
 
 /// Does what `orders` say until there is nobody left to give any.
-pub(crate) fn work(orders: &Receiver<Order>, permission: Option<String>, tell: &dyn Fn(Event)) {
+pub(crate) fn work(orders: &Receiver<Order>, screen: Option<PathBuf>, tell: &dyn Fn(Event)) {
     let mut worker = Worker {
-        portal: None,
-        permission,
+        screen,
         encoder: None,
         recording: None,
         tell,
@@ -53,18 +51,6 @@ impl Worker<'_> {
     fn follow(&mut self, order: Order) {
         let began = Instant::now();
         match order {
-            Order::Allow => {
-                if let Err(error) = self.screen(true) {
-                    self.tell(Event::Refused(error));
-                } else if self.permission.is_none() {
-                    let error = "it does not remember what the user allowed".into();
-                    self.tell(Event::Refused(RecordError::NoPortal(error)));
-                }
-            }
-            Order::Forget => {
-                self.permission = None;
-                self.tell(Event::Permission(None));
-            }
             Order::Take(to) => {
                 let taken = self.take(&to);
                 tracing::info!(elapsed = ?began.elapsed(), ok = taken.is_ok(), "took a picture");
@@ -90,33 +76,19 @@ impl Worker<'_> {
         (self.tell)(event);
     }
 
-    /// Opens the screen, and tells what allows it from now on.
-    fn screen(&mut self, may_ask: bool) -> Result<Screen, RecordError> {
-        let portal = match &mut self.portal {
-            Some(portal) => portal,
-            none => none.insert(Portal::open()?),
-        };
-        let before = self.permission.clone();
-        let screen = portal.screen(&mut self.permission, may_ask);
-        if self.permission != before {
-            self.tell(Event::Permission(self.permission.clone()));
-        }
-        if let Err(error) = &screen {
-            tracing::warn!(%error, "no screen");
-            // It may have been started anew.
-            self.portal = None;
-        }
-        screen
+    fn screen(&self) -> Result<Screen, RecordError> {
+        let none = || RecordError::NoScreen("the desktop shows Credenza by itself".into());
+        Screen::open(self.screen.as_deref().ok_or_else(none)?)
     }
 
-    fn take(&mut self, to: &Path) -> Result<(), RecordError> {
+    fn take(&self, to: &Path) -> Result<(), RecordError> {
         ready(to)?;
-        pipeline::picture(|| self.screen(false), to, None)
+        pipeline::picture(self.screen()?, to, None)
     }
 
-    fn cover(&mut self, to: &Path) -> Result<(), RecordError> {
+    fn cover(&self, to: &Path) -> Result<(), RecordError> {
         ready(to)?;
-        pipeline::picture(|| self.screen(false), to, Some(COVER_WIDTH))
+        pipeline::picture(self.screen()?, to, Some(COVER_WIDTH))
     }
 
     fn record(&mut self, video: Video) -> Result<Recording, RecordError> {
@@ -126,8 +98,7 @@ impl Worker<'_> {
             self.encoder = encoder::find();
         }
         let encoder = self.encoder.clone().ok_or(RecordError::NoEncoder)?;
-        let screen = self.screen(false)?;
-        let recording = Recording::begin(screen, &encoder, to, speaker.as_deref())?;
+        let recording = Recording::begin(|| self.screen(), &encoder, to, speaker.as_deref())?;
         if let Some(cover) = cover
             && let Err(error) = self.cover(&cover)
         {

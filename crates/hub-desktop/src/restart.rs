@@ -5,6 +5,8 @@ use std::process::Command;
 
 use anyhow::{Context, Result};
 
+use crate::own_screen;
+
 /// What the system gave Hub for having the focus. It was for one start only.
 pub const TOKENS: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
 
@@ -20,6 +22,7 @@ pub fn command(data: Option<&Path>, fullscreen: Option<bool>) -> Result<Command>
     for token in TOKENS {
         command.env_remove(token);
     }
+    own_screen::leave(&mut command);
     Ok(command)
 }
 

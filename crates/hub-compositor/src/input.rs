@@ -4,10 +4,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use calloop::timer::{TimeoutAction, Timer};
-use hub_pipe::compositor::Said;
+use hub_pipe::compositor::{Layer, Said};
 use smithay::backend::input::{
-    AbsolutePositionEvent, Axis, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
-    PointerAxisEvent, PointerButtonEvent,
+    AbsolutePositionEvent, Axis, ButtonState, Event, InputBackend, InputEvent, KeyState,
+    KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
 };
 use smithay::desktop::utils::under_from_surface_tree;
 use smithay::desktop::{PopupManager, WindowSurfaceType};
@@ -20,6 +20,7 @@ use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 use smithay::wayland::compositor::with_states;
+use smithay::wayland::shell::xdg::ToplevelSurface;
 
 use crate::mouse::Moved;
 use crate::region::Fitted;
@@ -90,6 +91,9 @@ impl Screen {
                 self.move_pointer(place, event.time_msec());
             }
             InputEvent::PointerButton { event } => {
+                if event.state() == ButtonState::Pressed {
+                    self.close_beside();
+                }
                 if let Some(pointer) = self.seat.get_pointer() {
                     let event = ButtonEvent {
                         button: event.button_code(),
@@ -120,6 +124,18 @@ impl Screen {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Closes what is over everything after a click beside it.
+    fn close_beside(&self) {
+        let over = self.of(Layer::Over);
+        let is_beside = !over.is_empty()
+            && self
+                .under(self.pointer.place)
+                .is_none_or(|(surface, ..)| self.layer_of(&surface) != Layer::Over);
+        if is_beside {
+            over.iter().for_each(ToplevelSurface::send_close);
         }
     }
 
@@ -167,7 +183,7 @@ impl Screen {
             self.hide_pointer_later();
         }
         if matches!(self.pointer.image, CursorImageStatus::Surface(_)) {
-            self.is_due = true;
+            self.go_along();
         }
     }
 
@@ -269,7 +285,7 @@ impl Screen {
                     _ => {
                         screen.pointer.until = None;
                         screen.show_pointer();
-                        screen.is_due = true;
+                        screen.go_along();
                         TimeoutAction::Drop
                     }
                 });

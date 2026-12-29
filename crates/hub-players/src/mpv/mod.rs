@@ -4,12 +4,10 @@
 //! understands what it says over its socket.
 
 mod launch;
-mod left;
 mod player;
 mod viewing;
 mod watch;
 
-pub use left::Left;
 pub use player::{Begin, VideoPlayer};
 pub use viewing::Viewing;
 pub use watch::Watched;

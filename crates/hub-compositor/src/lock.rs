@@ -14,7 +14,8 @@ use smithay::wayland::pointer_constraints::{
     PointerConstraint, PointerConstraintsHandler, with_pointer_constraint,
 };
 
-use crate::screen::{Screen, Whose};
+use crate::screen::Screen;
+use hub_pipe::compositor::Layer;
 
 /// What keeps the pointer.
 #[derive(Clone, PartialEq, Debug)]
@@ -74,7 +75,7 @@ impl Screen {
                 // A button is still held somewhere else.
                 return;
             }
-            let middle = self.area(Whose::Player);
+            let middle = self.area(Layer::Player);
             let middle = middle.loc.to_f64() + middle.size.to_f64().to_point().downscale(2.0);
             self.put_pointer(middle, self.clock.now().as_millis());
             if pointer.current_focus().as_ref() != Some(&lock.surface) {

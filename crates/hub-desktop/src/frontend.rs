@@ -34,12 +34,13 @@ use crate::config::{Config, ConfigCommand, Setting};
 use crate::dirs::Dirs;
 use crate::first_installs::FirstInstalls;
 use crate::folders;
-use crate::handoff::{compositor_is_on, now};
+use crate::handoff::now;
 use crate::http::DesktopHttp;
 use crate::input::SharedInput;
 use crate::lookups::Lookups;
 use crate::outputs::Outputs;
 use crate::overlay_key::OverlayKey;
+use crate::own_screen::OwnScreen;
 use crate::scans::Scans;
 use crate::session::{Scan, Session};
 use crate::setup::Setup;
@@ -61,6 +62,8 @@ pub struct Frontend {
     /// The cores RetroArch has, as of when the settings were last opened.
     cores: RefCell<Vec<Core>>,
     appearance: Rc<Appearance>,
+    /// `None` if the desktop shows every window by itself.
+    screen: Option<Rc<OwnScreen>>,
     scans: Rc<Scans>,
     lookups: Rc<Lookups>,
     outputs: Rc<Outputs>,
@@ -90,7 +93,7 @@ impl Frontend {
         session: Rc<Session>,
         storage: Rc<Storage>,
         input: SharedInput,
-        appearance: Rc<Appearance>,
+        (appearance, screen): (Rc<Appearance>, Option<Rc<OwnScreen>>),
         supervisor: Rc<dyn Supervisor>,
     ) -> Rc<Self> {
         let lookups = Lookups::new(session.clone(), storage.clone(), dirs.artwork.clone());
@@ -119,6 +122,7 @@ impl Frontend {
             fullscreen: Cell::new(false),
             cores: RefCell::default(),
             appearance,
+            screen,
             scans,
             lookups,
             outputs,
@@ -152,7 +156,6 @@ impl Frontend {
             }
         });
         frontend.appearance.on_reloaded(frontend.refresher());
-        frontend.captures.on_change(frontend.refresher());
         frontend.refresh();
         let output = frontend.storage.settings.borrow().output();
         if output.is_some_and(|output| output.node.is_none()) {
@@ -349,7 +352,7 @@ impl Frontend {
             }
             SettingsRequest::Fullscreen(fullscreen) => {
                 settings().set_fullscreen(fullscreen);
-                self.appearance.window().window().set_fullscreen(fullscreen);
+                self.fill(fullscreen);
                 String::new()
             }
             SettingsRequest::Restart => {
@@ -357,15 +360,12 @@ impl Frontend {
                 let _ = slint::quit_event_loop();
                 String::new()
             }
-            SettingsRequest::Captures(allowed) => {
-                self.captures.allow(allowed);
-                String::new()
-            }
             SettingsRequest::OverlayKey(on) => {
-                if on {
+                // On its own screen Hub hears it, and nobody has to allow that.
+                if on && self.screen.is_none() {
                     self.ask_for_overlay_key();
                 } else {
-                    settings().set_overlay_key(false);
+                    settings().set_overlay_key(on);
                 }
                 String::new()
             }
@@ -498,7 +498,7 @@ impl Frontend {
                 Setting::Output => self.look_for_outputs(),
                 Setting::Fullscreen => {
                     let fullscreen = self.setup().display.fullscreen;
-                    self.appearance.window().window().set_fullscreen(fullscreen);
+                    self.fill(fullscreen);
                 }
                 Setting::Theme(kind) => {
                     let theme = self
@@ -559,7 +559,18 @@ impl Frontend {
     }
 
     fn is_fullscreen(&self) -> bool {
-        self.appearance.window().window().is_fullscreen()
+        match &self.screen {
+            Some(screen) => screen.fills(),
+            None => self.appearance.window().window().is_fullscreen(),
+        }
+    }
+
+    /// Has Hub fill the screen, or not.
+    fn fill(&self, on: bool) {
+        match &self.screen {
+            Some(screen) => screen.fill(on),
+            None => self.appearance.window().window().set_fullscreen(on),
+        }
     }
 
     /// Has the settings say whether the window fills the screen. The system decides on that some
@@ -1069,7 +1080,6 @@ impl Frontend {
             language: setup.language,
             // Not what is set: the command line and the system have a say too.
             fullscreen: self.fullscreen.get(),
-            captures: self.captures.allowed(),
             overlay_key: self.storage.settings.borrow().overlay_key(),
             size: self.appearance.size(),
             accent: setup.accent,
@@ -1090,7 +1100,7 @@ impl Frontend {
                 hub_browser::State::Installing(percent) => hub_core::Browser::Installing(percent),
                 hub_browser::State::Ready => hub_core::Browser::Ready,
             }),
-            decorates: compositor_is_on(),
+            decorates: self.screen.is_some(),
             pc_games: setup.pc_games,
             offers: {
                 let emulators = &self.session.players().emulators;

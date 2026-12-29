@@ -1,10 +1,10 @@
-//! Pictures and videos of the screen, of whatever is on it (ADR-0064).
+//! Pictures and videos of the screen of Hub, of whatever is on it (ADR-0064, ADR-0091).
 //!
 //! What is asked for on a gamepad counts while a player has the screen, too. There is nothing to
 //! see of it then, so it is heard whether it worked. The files are the user's own, in folders
 //! named after what they show; nothing else is kept about them.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::mpsc::{Receiver, channel};
@@ -12,12 +12,14 @@ use std::time::Duration;
 
 use hub_core::{Capture as Captured, ContentKind, Language, TimeStyle};
 use hub_input::Capture;
+use hub_players::compositor::Layer;
 use hub_recorder::{Event, RecordError, Recorder, Video};
 use hub_traits::Cue;
 
 use crate::LOOK_EVERY;
 use crate::gallery;
 use crate::input::SharedInput;
+use crate::own_screen;
 use crate::session::Session;
 use crate::storage::Storage;
 
@@ -71,7 +73,6 @@ pub struct Captures {
     style: Cell<(TimeStyle, Language)>,
     /// Whether a player had the screen just now.
     was_away: Cell<bool>,
-    on_change: OnceCell<Box<dyn Fn()>>,
     timer: slint::Timer,
     this: Weak<Self>,
 }
@@ -87,8 +88,7 @@ impl Captures {
         let (sender, events) = channel();
         let recorder = folders.as_ref().map(|folders| {
             hub_recorder::recover(&folders.videos);
-            let permission = storage.settings.borrow().captures().map(String::from);
-            Recorder::start(permission, move |event| {
+            Recorder::start(own_screen::socket(Layer::Hub), move |event| {
                 // Nobody is left to tell once Hub has ended.
                 let _ = sender.send(event);
             })
@@ -105,7 +105,6 @@ impl Captures {
             listing: RefCell::default(),
             style: Cell::default(),
             was_away: Cell::default(),
-            on_change: OnceCell::new(),
             timer: slint::Timer::default(),
             this: this.clone(),
         });
@@ -122,35 +121,10 @@ impl Captures {
         captures
     }
 
-    /// Sets what to do when it is allowed, or not any more, once.
-    pub fn on_change(&self, then: impl Fn() + 'static) {
-        let _ = self.on_change.set(Box::new(then));
-    }
-
-    /// Whether the user has allowed it.
-    pub fn allowed(&self) -> bool {
-        self.storage.settings.borrow().captures().is_some()
-    }
-
-    /// Has the system ask the user, or forgets that it is allowed.
-    pub fn allow(&self, allowed: bool) {
-        if let Some(recorder) = &*self.recorder.borrow() {
-            match allowed {
-                true => recorder.allow(),
-                false => recorder.forget(),
-            }
-        }
-    }
-
     /// Ends a video, and waits until it is saved. To be called when Hub ends.
     pub fn close(&self) {
         self.timer.stop();
         self.recorder.take();
-        for event in self.events.try_iter() {
-            if let Event::Permission(permission) = event {
-                self.keep(permission.as_deref());
-            }
-        }
     }
 
     fn look(&self) {
@@ -222,15 +196,6 @@ impl Captures {
             (Capture::Video, Stage::Begins | Stage::Ends) => return,
             _ => {}
         }
-        if !self.allowed() {
-            // The system asks for a mouse or a keyboard, which nobody has at hand in a game.
-            if self.session.is_playing() {
-                self.failed(&RecordError::NotAllowed);
-            } else {
-                recorder.allow();
-            }
-            return;
-        }
         let shown = self.session.on_screen();
         match capture {
             Capture::Picture => {
@@ -261,16 +226,6 @@ impl Captures {
 
     fn follow(&self, event: Event) {
         match event {
-            Event::Permission(permission) => {
-                let before = self.allowed();
-                self.keep(permission.as_deref());
-                if before != self.allowed()
-                    && let Some(changed) = self.on_change.get()
-                {
-                    changed();
-                }
-            }
-            Event::Refused(error) => self.notice(&error),
             Event::Taken(file) => {
                 tracing::info!(file = %file.display(), "picture taken");
                 self.worked();
@@ -304,10 +259,6 @@ impl Captures {
         self.session.set_recording(false);
     }
 
-    fn keep(&self, permission: Option<&str>) {
-        self.storage.settings.borrow_mut().set_captures(permission);
-    }
-
     /// Lets the user hear that nothing came of it, and says why, for when they are back.
     fn failed(&self, error: &RecordError) {
         if self.stage.get() == Stage::None {
@@ -319,10 +270,7 @@ impl Captures {
     fn notice(&self, error: &RecordError) {
         tracing::warn!(%error, "nothing was captured");
         let texts = &self.storage.texts().messages;
-        self.session.set_notice(&match error {
-            RecordError::NotAllowed => texts.captures_off.into(),
-            error => (texts.not_captured)(error),
-        });
+        self.session.set_notice(&(texts.not_captured)(error));
         self.noticed.set(true);
     }
 

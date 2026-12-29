@@ -9,7 +9,6 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use super::Watched;
-use super::left::Left;
 use super::watch::aside;
 
 /// How long mpv has to say the last things once it is gone. They are here already then.
@@ -54,13 +53,6 @@ impl Viewing {
         // It is no fault if there is none any more.
         told.inspect_err(|error| tracing::debug!(%error, on, "mpv is not told to wait"))
             .is_ok()
-    }
-
-    /// Where the video is now, if mpv says so soon.
-    pub fn left(&self) -> Option<Left> {
-        let left = listen::ask(&self.socket);
-        left.inspect_err(|error| tracing::warn!(%error, "mpv does not say where the video is"))
-            .ok()?
     }
 
     /// How far videos were watched since the last time, where it is worth keeping.
@@ -136,7 +128,6 @@ mod listen {
     use std::sync::mpsc::Sender;
     use std::time::Duration;
 
-    use crate::mpv::left::{self, Answers, Left};
     use crate::mpv::{Watch, Watched, observe};
 
     /// How long to wait for mpv before trying again.
@@ -145,23 +136,6 @@ mod listen {
     /// Sends these `lines` to the mpv at `socket`.
     pub fn tell(socket: &Path, lines: &str) -> std::io::Result<()> {
         UnixStream::connect(socket)?.write_all(lines.as_bytes())
-    }
-
-    /// How long mpv has for each answer.
-    const ANSWERS_WITHIN: Duration = Duration::from_millis(500);
-
-    /// Asks the mpv at `socket` where its video is.
-    pub fn ask(socket: &Path) -> std::io::Result<Option<Left>> {
-        let mut stream = UnixStream::connect(socket)?;
-        stream.set_read_timeout(Some(ANSWERS_WITHIN))?;
-        stream.write_all(left::ask().as_bytes())?;
-        let mut answers = Answers::default();
-        for line in BufReader::new(stream).lines() {
-            if answers.take(&line?) {
-                break;
-            }
-        }
-        Ok(answers.left())
     }
 
     /// Tells `sender` what the mpv at `socket` plays, until that is gone or it `is_over`.
@@ -208,14 +182,9 @@ mod listen {
     use std::sync::mpsc::Sender;
 
     use crate::mpv::Watched;
-    use crate::mpv::left::Left;
 
     /// mpv listens on a named pipe here, which is not supported yet.
     pub fn listen(_: &Path, _: &AtomicBool, _: &Sender<Watched>) {}
-
-    pub fn ask(_: &Path) -> std::io::Result<Option<Left>> {
-        Err(std::io::ErrorKind::Unsupported.into())
-    }
 
     pub fn tell(_: &Path, _: &str) -> std::io::Result<()> {
         Err(std::io::ErrorKind::Unsupported.into())

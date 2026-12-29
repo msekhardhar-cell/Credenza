@@ -252,6 +252,11 @@ impl Input {
         self.captures.pop_front()
     }
 
+    /// Asks for this of the screen, as a gamepad would.
+    pub fn push_capture(&mut self, capture: Capture) {
+        self.captures.push_back(capture);
+    }
+
     /// Whether the program that has the devices is to be left: Select and Start were pressed twice.
     pub fn take_left(&mut self) -> bool {
         std::mem::take(&mut self.left)

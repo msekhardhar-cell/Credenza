@@ -9,8 +9,8 @@ is back when the last one ends, or when mpv is left. Music that was playing paus
 ## Full screen or decorated
 
 *Display* in *Settings › Video*, and in the menu of a show or a video, says whether a video has the whole screen or a part of it, with
-its colors around it, what it is, how much is left and the next episodes (ADR-0090). The overlay changes that while it plays: mpv is
-started once more then, and goes on at the same place with the same audio and subtitles. A decorated video is shown without HDR.
+its colors around it, what it is, how much is left and the next episodes (ADR-0090). The overlay changes that while it plays.
+Videos are shown without HDR.
 
 ## Controls
 

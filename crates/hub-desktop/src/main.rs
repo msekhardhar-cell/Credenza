@@ -48,6 +48,7 @@ mod input;
 mod lookups;
 mod outputs;
 mod overlay_key;
+mod own_screen;
 mod players;
 mod programs;
 mod recovery;
@@ -83,6 +84,7 @@ use cli::{Action, Command, Start};
 use commands::Commands;
 use dirs::Dirs;
 use input::SharedInput;
+use own_screen::{OnOwnScreen, OwnScreen};
 use remote::Asked;
 use session::Scan;
 use setup::Setup;
@@ -139,11 +141,13 @@ fn act() -> Result<()> {
             surround::run()
         }
         Action::Start(start) => {
+            own_screen::prepare();
             // Found out now, as another build may take its place meanwhile.
             let anew = restart::command(data.as_deref(), start.fullscreen);
             match run(started, start, data)? {
                 After::End => Ok(()),
                 After::Restart => restart::run(anew?),
+                After::WithoutScreen => restart::run(own_screen::without()?),
             }
         }
         action => cli::run(action, &Dirs::resolve(data)?),
@@ -163,6 +167,8 @@ const APP_ID: &str = "io.github.magiskboy.Credenza";
 enum After {
     End,
     Restart,
+    /// The same at once, without a screen of its own.
+    WithoutScreen,
 }
 
 /// Gives windows the name of the desktop entry, by which the system knows whose they are. There
@@ -177,10 +183,17 @@ fn name_windows() {
 /// Runs Hub itself, with its data in the folder `data` if that is named, unless it runs already.
 fn run(started: Instant, start: Start, data: Option<PathBuf>) -> Result<After> {
     let windowed = start.fullscreen == Some(false);
-    let dirs = Dirs::resolve(data).map_err(|error| {
-        name_windows();
-        recovery::say(error, windowed)
-    })?;
+    let open_screen = || OwnScreen::open(&supervisor().0, windowed);
+    let dirs = match Dirs::resolve(data) {
+        Ok(dirs) => dirs,
+        Err(error) => {
+            let screen = open_screen()?;
+            name_windows();
+            let error = recovery::say(error, windowed);
+            screen.iter().for_each(|screen| screen.close());
+            return Err(error);
+        }
+    };
     let show = Command::Show {
         token: activation_token(),
     };
@@ -188,11 +201,40 @@ fn run(started: Instant, start: Start, data: Option<PathBuf>) -> Result<After> {
     if let Asked::Answer(answer) = remote::ask(&dirs.bus_name, wanted)? {
         return cli::say(&answer?).map(|()| After::End);
     }
+    // Every window of Hub is on it, so it comes first.
+    let screen = match open_screen() {
+        Ok(screen) => screen,
+        Err(error) => {
+            tracing::error!("no screen of our own: {error:#}");
+            return Ok(After::WithoutScreen);
+        }
+    };
+    tracing::debug!(elapsed = ?started.elapsed(), "own screen open");
+    let after = run_on(screen.clone(), (started, start), dirs);
+    // What is still played keeps it.
+    if let Some(screen) = screen.filter(|_| !matches!(after, Ok((_, true)))) {
+        screen.close();
+    }
+    after.map(|(after, _)| after)
+}
+
+/// Runs Hub on this `screen`, or on that of the desktop. Returns also whether something is still
+/// played there.
+fn run_on(
+    screen: Option<Rc<OwnScreen>>,
+    (started, start): (Instant, Start),
+    dirs: Dirs,
+) -> Result<(After, bool)> {
+    let windowed = start.fullscreen == Some(false);
     name_windows();
     let storage = recovery::open(&dirs.database, &dirs.own_images, windowed)?;
     let mut setup = Setup::new(&storage.settings.borrow(), &dirs.default_roots);
     if let Some(fullscreen) = start.fullscreen {
         setup.display.fullscreen = fullscreen;
+    }
+    if let Some(screen) = &screen {
+        // Its window opens with the first frame of Hub.
+        screen.fill(setup.display.fullscreen);
     }
     // Only now that nothing can keep it from starting.
     let remote = remote::hear(&dirs.bus_name);
@@ -231,7 +273,7 @@ fn run(started: Instant, start: Start, data: Option<PathBuf>) -> Result<After> {
             let result = App::start(
                 dirs,
                 opened,
-                input,
+                (input, screen),
                 audio,
                 booting.clone(),
                 started,
@@ -266,21 +308,19 @@ fn run(started: Instant, start: Start, data: Option<PathBuf>) -> Result<After> {
         .and_then(|commands: Rc<Commands>| commands.close());
     // The boot screen may have been closed before there was more.
     let Some(app) = app.take() else {
-        return Ok(After::End);
+        return Ok((After::End, false));
     };
     let app = app?;
     let window = app.frontend.appearance().window();
     window.hide().context("closing the window")?;
-    if let Some(handoff) = &app.handoff {
-        handoff.close();
-    }
+    let is_left = app.handoff.as_ref().is_some_and(|it| it.close());
     app.frontend.captures().close();
     app.frontend.close_installs();
     app.storage.store.close();
     match failure {
         Some(failure) => bail!(failure),
-        None if app.frontend.restarts() => Ok(After::Restart),
-        None => Ok(After::End),
+        None if app.frontend.restarts() => Ok((After::Restart, is_left)),
+        None => Ok((After::End, is_left)),
     }
 }
 
@@ -292,13 +332,13 @@ fn audio() -> Audio {
     }
 }
 
-/// What starts players: through the backend that `HUB_DESKTOP_SUPERVISOR` names, `best` or
+/// What starts players, on the screen of Hub if there is one: through the backend that `HUB_DESKTOP_SUPERVISOR` names, `best` or
 /// `processes`.
-fn supervisor() -> PlayerSupervisor {
+fn supervisor() -> OnOwnScreen {
     let named = std::env::var("HUB_DESKTOP_SUPERVISOR").ok();
     let backend = named.as_deref().and_then(Backend::named);
     if let (Some(name), None) = (&named, backend) {
         tracing::warn!(name, "HUB_DESKTOP_SUPERVISOR is neither best nor processes");
     }
-    PlayerSupervisor::new(backend.unwrap_or_default())
+    OnOwnScreen(PlayerSupervisor::new(backend.unwrap_or_default()))
 }

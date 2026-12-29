@@ -1,9 +1,8 @@
 //! Handing the screen, the devices and the sound to an external player, and taking them back
 //! (ADR-0035).
 //!
-//! Hub's window stays where it is, behind that of the player, and says what is playing. That
-//! way nothing else shows in between, and whoever comes back to it can stop a player that
-//! hangs.
+//! Hub's window stays where it is, behind that of the player, and says what is playing. Both are in
+//! the [screen of Hub](crate::own_screen), if there is one, so nothing else shows in between.
 //!
 //! Music is the exception (ADR-0014): it goes on when its player is left, so that is followed
 //! apart from the others.
@@ -16,13 +15,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hub_core::language::MessageTexts;
 use hub_core::{ContentKind, ItemId, KeptItem, Mode, MusicAction, Reached};
-use hub_players::comic;
-use hub_players::mpv::{Left, Viewing, Watched};
+use hub_players::mpv::{Viewing, Watched};
 use hub_players::music::{self, Ask, Listening, Music, Turn};
+use hub_players::{comic, compositor};
 use hub_traits::{Ended, LaunchError, LaunchPlan, Report, Reporter, Running, Supervisor};
 
 use crate::frontend::Frontend;
 use crate::input::{SharedInput, ShownCombo};
+use crate::own_screen::{self, OwnScreen};
 use crate::session::Session;
 use crate::storage::Storage;
 
@@ -30,8 +30,8 @@ mod around;
 mod decorated;
 mod overlay;
 
+pub use around::Frame;
 use around::Framed;
-pub use around::{Frame, compositor_is_on};
 pub use decorated::{Played, PlayedGame, PlayedVideo};
 use overlay::Over;
 
@@ -46,7 +46,7 @@ pub enum PlayerRequest {
     Start {
         item: KeptItem,
         plan: LaunchPlan,
-        /// How the compositor shows it, if that does.
+        /// How it is shown, if that can be chosen.
         frame: Option<Frame>,
     },
     /// To play music, beginning with `item`.
@@ -58,7 +58,7 @@ pub enum PlayerRequest {
     Open {
         name: String,
         plan: LaunchPlan,
-        /// How the compositor shows it, if that does.
+        /// How it is shown, if that can be chosen.
         frame: Option<Frame>,
     },
     /// To open the file-explorer.
@@ -83,6 +83,8 @@ pub enum PlayerRequest {
 /// Does the handoffs, one at a time, and follows the music.
 pub struct Handoff {
     supervisor: Rc<dyn Supervisor>,
+    /// `None` if the desktop shows every window by itself.
+    screen: Option<Rc<OwnScreen>>,
     session: Rc<Session>,
     frontend: Rc<Frontend>,
     storage: Rc<Storage>,
@@ -129,13 +131,11 @@ pub struct Playing {
     shown: Option<ItemId>,
     /// Whether another Hub had started it.
     was_found: bool,
-    /// What there is about the compositor that shows it, if one does.
+    /// How it is shown, if that is not up to the desktop.
     framed: Option<Framed>,
-    /// The mode of what has no compositor and can have another one all the same: comics, which
-    /// have what is around in their own window, and videos, which are opened once more.
+    /// The mode of what has the whole screen and can have another one all the same: comics, which
+    /// have what is around in their own window.
     own_mode: Option<Mode>,
-    /// Where the video was that is opened once more, when this has ended.
-    left: Option<Left>,
     /// Whether it was counted that the item was played.
     is_counted: bool,
 }
@@ -171,7 +171,6 @@ pub fn still_playing(storage: &Storage, supervisor: &dyn Supervisor) -> Option<P
                     changes_files: false,
                     framed: None,
                     own_mode: None,
-                    left: None,
                     is_counted: true,
                 });
             }
@@ -194,9 +193,10 @@ fn reporter() -> (Reporter, Receiver<Report>) {
 }
 
 impl Handoff {
-    /// Does what the user asks for in `session` from now on, with `supervisor`.
+    /// Does what the user asks for in `session` from now on, with `supervisor`, on the `screen` of
+    /// Hub.
     pub fn new(
-        supervisor: Rc<dyn Supervisor>,
+        (supervisor, screen): (Rc<dyn Supervisor>, Option<Rc<OwnScreen>>),
         (session, frontend, storage): (Rc<Session>, Rc<Frontend>, Rc<Storage>),
         (input, combo, devices_timer): (SharedInput, Rc<ShownCombo>, Rc<slint::Timer>),
     ) -> Rc<Self> {
@@ -204,6 +204,7 @@ impl Handoff {
             music: Music::new(supervisor.clone()),
             listening: RefCell::default(),
             supervisor,
+            screen,
             session,
             frontend,
             storage,
@@ -259,7 +260,7 @@ impl Handoff {
             | PlayerRequest::Add {
                 item, listening, ..
             } => {
-                self.release(&item.title, Some(item.id));
+                self.release(&item.title, Some(item.id), true);
                 music.play(item.title.clone(), listening);
                 self.store_music(item);
             }
@@ -286,7 +287,7 @@ impl Handoff {
             PlayerRequest::Stop => {
                 if let Some(playing) = &*self.playing.borrow() {
                     tracing::info!(title = playing.title, "stopping the player");
-                    playing.running.stop();
+                    self.end(playing);
                 } else {
                     tracing::info!("stopping the music");
                     music.stop();
@@ -298,7 +299,7 @@ impl Handoff {
                 MusicAction::Next => music.ask(&Ask::Next),
                 MusicAction::Open => {
                     let track = music.track().unwrap_or_default();
-                    self.release(&track.title, None);
+                    self.release(&track.title, None, true);
                     music.show();
                 }
             },
@@ -324,23 +325,29 @@ impl Handoff {
         }
     }
 
-    /// Has the player of `plan` take the screen, or a part of it if there is a `frame`.
+    /// Has the player of `plan` take the screen, or a part of it if the `frame` says so.
     fn start(&self, title: String, item: Option<KeptItem>, plan: LaunchPlan, frame: Option<Frame>) {
-        self.release(&title, item.as_ref().map(|item| item.id));
+        let id = item.as_ref().map(|item| item.id);
         // The overlay is for what is played.
-        let has_overlay = item.is_some();
-        let framed = frame.map(|frame| self.frame((&title, has_overlay), plan.clone(), frame));
+        self.release(&title, id, item.is_some());
+        let (plan, framed) = match &self.screen {
+            Some(screen) => {
+                let (plan, framed) = around::frame(&title, plan, frame);
+                screen.say(compositor::region(framed.part()));
+                self.decorate(&framed);
+                (plan, Some(framed))
+            }
+            None => (plan, None),
+        };
         let own_mode = item.as_ref().and_then(|item| match item.kind {
             ContentKind::Comic => Some(self.session.mode_of_comic(item.id)),
-            ContentKind::Video if framed.is_none() && compositor_is_on() => Some(Mode::Fullscreen),
             _ => None,
         });
         let (report, reports) = reporter();
-        let plan = framed.as_ref().map_or(&plan, Framed::plan);
-        let running = self.supervisor.start(plan, report);
+        let running = self.supervisor.start(&plan, report);
         self.follow(Playing {
             title,
-            shown: item.as_ref().map(|item| item.id),
+            shown: id,
             was_found: false,
             item,
             running,
@@ -349,7 +356,6 @@ impl Handoff {
             changes_files: false,
             framed,
             own_mode,
-            left: None,
             is_counted: false,
         });
     }
@@ -358,6 +364,8 @@ impl Handoff {
     fn follow_music(&self) {
         if self.playing.borrow().is_none() {
             // Else that is looked for with the other player.
+            self.surround_early();
+            self.follow_screen();
             self.follow_buttons();
             self.follow_overlay();
         }
@@ -367,7 +375,7 @@ impl Handoff {
         match turn.flatten() {
             Some(Turn::Away) => {
                 let track = self.music.track().unwrap_or_default();
-                self.release(&track.title, None);
+                self.release(&track.title, None, true);
             }
             Some(Turn::Back) => {
                 self.drop_overlay();
@@ -406,9 +414,17 @@ impl Handoff {
         update.over
     }
 
+    /// Asks a player to end. What it opens from now on is not to be seen.
+    fn end(&self, playing: &Playing) {
+        if let Some(screen) = &self.screen {
+            screen.say(compositor::ends());
+        }
+        playing.running.stop();
+    }
+
     /// Takes in what the music did until now. To be called when Hub ends. The player ends then
-    /// as well, unless its window is there.
-    pub fn close(&self) {
+    /// as well, unless its window is there. Returns whether something is still shown.
+    pub fn close(&self) -> bool {
         if self.has_overlay() {
             self.drop_overlay();
             self.set_aside(false);
@@ -420,12 +436,17 @@ impl Handoff {
         if !self.music.is_shown() {
             self.end_music();
         }
+        let is_left = self.playing.borrow().is_some() || self.music.is_shown();
+        if !is_left {
+            self.end_around();
+        }
+        is_left
     }
 
     /// Goes on with what is already `playing`.
     pub fn resume(&self, playing: Playing) {
         let item = playing.item.as_ref().map(|item| item.id);
-        self.release(&playing.title, item);
+        self.release(&playing.title, item, true);
         self.follow(playing);
         // The Hub before may have ended with the overlay open.
         self.set_aside(false);
@@ -490,7 +511,7 @@ impl Handoff {
         }
         if let Some(playing) = &*playing {
             tracing::info!(title = playing.title, "stopping the player from a gamepad");
-            playing.running.stop();
+            self.end(playing);
         } else {
             tracing::info!("stopping the music from a gamepad");
             self.music.stop();
@@ -512,19 +533,13 @@ impl Handoff {
 
     fn poll(&self) {
         let is_further = self.follow_video();
+        self.follow_screen();
         self.follow_buttons();
         self.follow_overlay();
         let mut current = self.playing.borrow_mut();
         let Some(playing) = &mut *current else { return };
         if let Some(framed) = playing.framed.as_ref().filter(|_| is_further) {
             self.decorate(framed);
-        }
-        if let Some(framed) = &mut playing.framed
-            && self.follow_apart(framed)
-        {
-            // What it has shown is gone with it. The desktop shows the rest, which may be held.
-            playing.framed = None;
-            playing.running.hold(false);
         }
         let mut lines = Vec::new();
         let report = loop {
@@ -533,23 +548,7 @@ impl Handoff {
                 report => break report,
             }
         };
-        match &mut playing.framed {
-            Some(framed) => {
-                self.follow_compositor(framed, &lines);
-                if let Some(plan) = framed.player_to_start() {
-                    // Until now this was the compositor, which goes on beside the player.
-                    let (tell, reports) = reporter();
-                    let running = self.supervisor.start(&plan, tell);
-                    let running = std::mem::replace(&mut playing.running, running);
-                    framed.keep(running, std::mem::replace(&mut playing.reports, reports));
-                    return;
-                }
-                if framed.waits() && matches!(report, Ok(Report::Running { .. })) {
-                    return;
-                }
-            }
-            None => self.follow_comic(playing, &lines),
-        }
+        self.follow_comic(playing, &lines);
         let report = match report {
             Err(TryRecvError::Empty) => return,
             Ok(Report::Running { ticket }) => {
@@ -575,13 +574,10 @@ impl Handoff {
         if let Some(ticket) = playing.ticket.take() {
             self.storage.store.end_session(&ticket, Some(now()));
         }
-        self.end_around();
         if let Some(plan) = playing.framed.take().and_then(|it| it.end(&report)) {
-            tracing::warn!(
-                ?report,
-                "the compositor shows nothing, so the desktop has to"
-            );
+            tracing::warn!(?report, "it could not be shown here, so the desktop has to");
             let (tell, reports) = reporter();
+            let plan = own_screen::on_desktop(plan);
             playing.running = self.supervisor.start(&plan, tell);
             playing.reports = reports;
             return;
@@ -600,13 +596,8 @@ impl Handoff {
         self.drop_overlay();
         let title = std::mem::take(&mut playing.title);
         let changes_files = playing.changes_files;
-        let left = playing.left.take();
         *current = None;
         drop(current);
-        if let Some((item, plan, frame)) = left.and_then(|left| self.session.go_on(left)) {
-            tracing::info!(title = item.title, "going on in another mode");
-            return self.start(item.title.clone(), Some(item), plan, frame);
-        }
         self.restore();
         self.music.resume();
         if changes_files {
@@ -634,8 +625,13 @@ impl Handoff {
         }
     }
 
-    /// Lets go of everything the player needs.
-    fn release(&self, title: &str, item: Option<ItemId>) {
+    /// Lets go of everything the player needs. If it `has_overlay`, that can be opened over it.
+    fn release(&self, title: &str, item: Option<ItemId>, has_overlay: bool) {
+        if let Some(screen) = &self.screen {
+            self.surround();
+            let key = has_overlay && self.storage.settings.borrow().overlay_key();
+            screen.say(compositor::plays(true, key));
+        }
         self.session.set_playing(title, item);
         self.frontend.pause_installs();
         self.devices_timer.stop();
@@ -650,6 +646,10 @@ impl Handoff {
     /// Takes it all back, and leaves the user where they were.
     fn restore(&self) {
         self.over.key.take();
+        if let Some(screen) = &self.screen {
+            screen.say(compositor::plays(false, false));
+            self.clear_around();
+        }
         self.session.sounds().restore();
         self.input.connect(self.session.gamepads());
         self.combo.set(self.input.active());

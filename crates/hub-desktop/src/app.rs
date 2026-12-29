@@ -26,6 +26,7 @@ use crate::dirs::Dirs;
 use crate::frontend::Frontend;
 use crate::handoff::{Handoff, Playing};
 use crate::input::{SharedInput, ShownCombo};
+use crate::own_screen::OwnScreen;
 use crate::players::Players;
 use crate::session::{Scan, Session};
 use crate::setup::Setup;
@@ -59,7 +60,7 @@ impl App {
     pub fn start(
         dirs: Dirs,
         (storage, setup, scan, playing): (Storage, Setup, Scan, Option<Playing>),
-        input: SharedInput,
+        (input, own_screen): (SharedInput, Option<Rc<OwnScreen>>),
         audio: fn() -> Audio,
         booting: Booting,
         started: Instant,
@@ -215,7 +216,7 @@ impl App {
             session.clone(),
             storage.clone(),
             input.clone(),
-            appearance,
+            (appearance, own_screen.clone()),
             Rc::new(supervisor()),
         );
         // Gamepads: poll them ~60x/s and feed the same queue
@@ -247,7 +248,7 @@ impl App {
 
         let handoff = (!is_sample).then(|| {
             Handoff::new(
-                Rc::new(supervisor()),
+                (Rc::new(supervisor()), own_screen),
                 (session.clone(), frontend.clone(), storage.clone()),
                 (input.clone(), combo, gamepad_timer.clone()),
             )

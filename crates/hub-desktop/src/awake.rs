@@ -1,4 +1,4 @@
-//! Keeping the screen on while a game is played in the `hub-compositor`: the desktop hears no keys
+//! Keeping the screen on while something is played in the `hub-compositor`: the desktop hears no keys
 //! from somebody with a gamepad, and what a player asks it for ends at the compositor (ADR-0088).
 
 /// Keeps the screen on for as long as this is here.
@@ -51,14 +51,6 @@ impl Awake {
     /// There is no such compositor here.
     pub fn keep(_: &str) -> Self {
         Self {}
-    }
-}
-
-#[cfg(all(test, target_os = "linux"))]
-impl Awake {
-    /// Asks nobody.
-    pub fn nothing() -> Self {
-        Self { connection: None }
     }
 }
 

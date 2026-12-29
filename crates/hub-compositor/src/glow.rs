@@ -83,7 +83,7 @@ impl Glow {
 }
 
 /// Draws the `elements` into a texture of this `size`.
-fn draw<E: RenderElement<GlesRenderer>>(
+pub(crate) fn draw<E: RenderElement<GlesRenderer>>(
     renderer: &mut GlesRenderer,
     into: &mut GlesTexture,
     size: (i32, i32),

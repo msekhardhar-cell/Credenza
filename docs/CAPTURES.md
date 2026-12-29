@@ -1,7 +1,8 @@
 # Pictures and videos of the screen
 
 Credenza takes pictures and makes videos of the whole screen: of Credenza itself and of every player and emulator that it
-starts (ADR-0064). The names of the buttons are those of an Xbox gamepad; what counts is where a button is.
+starts (ADR-0064, ADR-0091). Nobody has to allow it, as Credenza has them from its own screen.
+The names of the buttons are those of an Xbox gamepad; what counts is where a button is.
 
 | Buttons | |
 |---|---|
@@ -11,12 +12,6 @@ starts (ADR-0064). The names of the buttons are those of an Xbox gamepad; what c
 Hold Select and press the other. Each is heard: a picture, a video that begins, and one that is saved. During a video a
 picture is taken without a sound, which would be in the video. While Credenza is on the screen there is a red dot beside the
 time as long as a video is made. It goes on when something else is opened or left.
-
-## Allowing it
-
-The system asks once whether Credenza may record the screen: with **Settings › Interface › Screen capture**, or when the
-buttons are pressed in Credenza. Choose the screen there with a mouse or a keyboard. Before that, nothing is captured in a
-game, and Credenza says so afterwards. Turning the setting off forgets it.
 
 ## Where they are
 
@@ -45,6 +40,7 @@ It is there once there is a picture or a video, with the newest first.
 
 - Videos need a graphics card that encodes H.264, through NVENC or VA-API. Pictures work without.
 - What is heard on the device chosen for the sound is in the video, music from other programs included.
-- What the system shows over a game is in the picture as well, such as a notification.
+- What the system shows over Credenza is not in them, such as a notification.
+- A game for the PC that only knows X11 is not in them, as the desktop shows that and not Credenza.
 - The game gets the presses of Select and X or Y too. RetroArch does nothing with them, but the game may.
-- It works on Linux, where the desktop has the ScreenCast portal. It was tried with GNOME.
+- It works on Linux.

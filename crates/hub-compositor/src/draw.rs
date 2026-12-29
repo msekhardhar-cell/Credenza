@@ -26,6 +26,8 @@ use smithay::wayland::compositor::CompositorHandler;
 use smithay::wayland::fifo::FifoBarrierCachedState;
 use smithay::wayland::presentation::Refresh;
 
+use hub_pipe::compositor::Layer;
+
 use crate::glow::Glow;
 use crate::region::Fitted;
 use crate::screen::{Screen, frame_of};
@@ -68,19 +70,21 @@ impl Screen {
         if let Some(states) = self.drawn.take() {
             self.answer(&states);
         }
+        // Now that the programs go on, and what was drawn is ready to be read.
+        let now = Duration::from(self.clock.now());
+        self.captures.showed(self.backend.renderer(), now);
     }
 
     /// Draws what is there, if that changed and is wanted.
     pub fn draw(&mut self) {
-        // The window opens with its first frame, which is to be one of the player.
-        if !(self.is_due && self.is_wanted && self.is_shown) {
+        if !(self.is_due && self.is_wanted) {
             return;
         }
         self.is_due = false;
         self.goes_along = false;
         let surfaces = self.surfaces();
-        if surfaces.is_empty() {
-            // Between two windows, or after the last. What was there stays.
+        if surfaces.is_empty() || self.is_between() {
+            // What was there stays. The window opens with the first frame of Hub.
             return;
         }
         let glows = self.glows();
@@ -119,6 +123,9 @@ impl Screen {
             Err(error) => return tracing::error!(error, "a frame is lost"),
         };
         self.pace.drew(Instant::now());
+        if self.captures.is_wanted() {
+            self.captures.take(self.backend.renderer(), size, &elements);
+        }
         self.drawn = Some(states);
         // Which comes when the desktop has shown this one.
         self.is_wanted = false;
@@ -173,7 +180,14 @@ impl Screen {
         let output = self.output.clone();
         let mut feedback = OutputPresentationFeedback::new(&output);
         let mut waiting = HashMap::new();
-        for (surface, ..) in self.surfaces() {
+        let mut surfaces: Vec<_> = self.surfaces().into_iter().map(|(it, ..)| it).collect();
+        // It is told what to show before that is seen.
+        for window in self.of(Layer::Around) {
+            if !surfaces.contains(window.wl_surface()) {
+                surfaces.push(window.wl_surface().clone());
+            }
+        }
+        for surface in surfaces {
             let on_it = |_: &WlSurface, _: &_| Some(output.clone());
             // All of them, whether they were seen or not: some do nothing until they are answered.
             send_frames_surface_tree(&surface, &output, now, Some(Duration::ZERO), on_it);

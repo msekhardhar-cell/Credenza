@@ -1,11 +1,12 @@
-//! What Hub shows around a game that the `hub-compositor` shows (ADR-0088): what is beside it, in a
-//! window under it (ADR-0090), and the overlay over it.
+//! What Hub shows around players on its own [screen](crate::own_screen) (ADR-0088): what is beside
+//! one, in a window under it (ADR-0090), and the overlay over it.
 //!
-//! These are windows for that compositor and not for the desktop, and a program can only have
-//! windows in one of the two. So Hub starts itself once more, and has that program show what it
+//! These windows have to be in another layer than that of Hub itself, and a program can only have
+//! windows in one of them. So Hub starts itself once more, and has that program show what it
 //! is told. It knows nothing of the library, and Hub does what is chosen there.
 
 use std::cell::Cell;
+use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -14,6 +15,7 @@ use hub_display::window::decor::{self, DecorWindow};
 use hub_display::window::front;
 use hub_display::window::overlay::{Choice, Overlay, Shown};
 use hub_pipe::{Heard, Pipe};
+use hub_players::compositor;
 use hub_traits::{LaunchPlan, NavInput};
 use serde::{Deserialize, Serialize};
 use slint_interpreter::ComponentHandle;
@@ -86,13 +88,12 @@ impl Press {
     }
 }
 
-/// How to start it for the compositor that listens as `display`, with as many pixels for one as
-/// `scale` says.
-pub fn plan(display: &str, scale: f64) -> Result<LaunchPlan> {
+/// How to start it for the layer that listens at `socket`, with as many pixels for one as `scale`
+/// says.
+pub fn plan(socket: &Path, scale: f64) -> Result<LaunchPlan> {
     let hub = std::env::current_exe().context("finding out where Credenza is")?;
-    Ok(LaunchPlan::new(hub)
+    Ok(compositor::come(LaunchPlan::new(hub), socket)
         .arg("surround")
-        .env("WAYLAND_DISPLAY", display)
         // The compositor knows only pixels.
         .env("SLINT_SCALE_FACTOR", scale.to_string())
         .piped(hub_pipe::quit()))

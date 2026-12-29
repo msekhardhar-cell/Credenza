@@ -192,7 +192,7 @@ impl Preview {
         let app = App::start(
             dirs,
             opened,
-            input,
+            (input, None),
             audio,
             Rc::default(),
             Instant::now(),

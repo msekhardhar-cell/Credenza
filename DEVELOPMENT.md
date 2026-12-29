@@ -101,8 +101,9 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
 - `HUB_DESKTOP_NO_INSTALLS=1` keeps a new data folder from downloading all emulators (ADR-0078), some 500 MB,
   and the browser (ADR-0083), 210 MB.
   To try that as well, keep the data folder out of `/tmp`, where RPCS3 refuses its firmware.
-- `CREDENZA_COMPOSITOR=off` has the desktop show games instead of the `hub-compositor` (ADR-0088), which can also be started by hand:
-  `hub-compositor --windowed --region 0.1,0.1,0.8,0.8 -- <program>`.
+- `CREDENZA_COMPOSITOR=off` has the desktop show Hub and all players instead of the `hub-compositor` (ADR-0091). Then there are no pictures or videos of
+  the screen. By hand: `hub-compositor --windowed --folder /run/user/$UID/try`, and a program with `WAYLAND_DISPLAY=/run/user/$UID/try/player`;
+  `cargo run -p hub-recorder --example record -- /run/user/$UID/try/hub <folder> <seconds>` records it.
 - `CREDENZA_SHADERS=0` has Slint draw the backdrops, to compare them with the shaders.
 - For a handoff without RetroArch, put a script called `retroarch` in a folder `retroarch` beside Hub's program, with an
   empty file for the core in `cores` there. For `mpv`, put a script first in `PATH`.
@@ -121,10 +122,10 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
 | `hub-audio` | Sounds of the interface and background music |
 | `hub-supervisor` | Starts players and follows them to their end; the only one that starts them |
 | `hub-pipe` | Messages between Hub and its own programs |
-| `hub-recorder` | Pictures and videos of the screen (portal, GStreamer) |
+| `hub-recorder` | Pictures and videos of the screen of Hub (from the `hub-compositor`, GStreamer) |
 | `hub-colors` | The colors of a cover, for what is around it or moves with it |
 | `hub-shader` | GLSL and OpenGL: backdrops, and the visuals of the `music-player` |
-| `hub-compositor` | The program that shows a game in a part of the screen (ADR-0088). Knows nothing of Hub but `hub-pipe` |
+| `hub-compositor` | The program that has the screen of Hub and of all that it opens (ADR-0091). Knows nothing of Hub but `hub-pipe` |
 | `hub-players` | A module for each player: launch plan, reports, control, BIOS files |
 | `hub-installer` | Installs emulators and gets them BIOS files, on threads of its own |
 | `hub-browser` | All about the browser that comes with Hub: finding, installing, updating, opening, removing |
@@ -210,8 +211,8 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0007 — Organizing content is customizing the interface**: a view is a query, a layout and a theme, all of it data.
 - **0009 — English only in source.** The `mindset` skill and the language files are exempt.
 - **0012 — A launcher with external players.** *Why:* RetroArch and mpv solve the hard part, with isolation
-  for free. *Cost:* nothing of Hub can be drawn into a player. Around a game and over it, it can, since the
-  `hub-compositor` shows those (ADR-0088); over the others the overlay is a window (ADR-0084).
+  for free. *Cost:* nothing of Hub can be drawn into a player. Around one and over it, it can, since the
+  `hub-compositor` shows them (ADR-0088, ADR-0091).
 - **0013 — Ports and adapters**: the core knows no platform.
 - **0014 — All four types hand off.** Music and comics are first-party programs. Music alone may play in the background.
 - **0043 — Released as one Flatpak for Bazzite with GNOME**, with mpv and RetroArch in it. Windows is paused; macOS, SteamOS
@@ -298,7 +299,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0033 — `hub-input`, on SDL3 with the community database**, as `gilrs` does not know many clones. Buttons go by their place. One
   combo at a time, a gamepad first; one with a guessed layout counts from its first press. The user can assign buttons.
 - **0046 — One device for all sound.** Players are told by `PIPEWIRE_NODE` and `PULSE_SINK`, the `music-player` by an option.
-- **0064 — `hub-recorder` takes in the whole screen** through the ScreenCast portal, whatever is on it. Select with West is a picture,
+- **0064 — `hub-recorder` takes in the whole screen**, whatever is on it: first through the ScreenCast portal, now from the `hub-compositor` (ADR-0091). Select with West is a picture,
   with North a video, which only the graphics card encodes. The files are all there is; the tab *Captures* lists them.
 
 ### Handoff
@@ -367,10 +368,25 @@ changed it, and add a new number for a new decision. Numbers are never used agai
     takes the place of the record. What is around has the color of the cover.
   - *A decorated video has its own colors around it*, with its title, how much is left and the next episodes. The compositor makes 16x9 fields of color of
     each frame and spreads them over the screen (`glow.rs`). mpv leaves out the black borders of a wide movie there.
-  - *A video on the full screen is still shown by the desktop*, as the compositor has no HDR. So mpv is started once more to have it decorated, and goes on where it was, with
-    the same tracks (`mpv/left.rs`). Back on the full screen it stays in the compositor until it ends, without HDR. *Measured* with 4K at 60 frames a second:
+  - *A video on the full screen* was shown by the desktop, which has HDR, until ADR-0091. *Measured* in the compositor with 4K at 60 frames a second:
     no frame is lost while it plays, with the colors around it or without.
   - *What changes around a game is drawn with the next frame of it.* By itself it would take the place of that frame, and the game would be seen later.
+- **0091 — One `hub-compositor` has the whole screen of Hub, for as long as that runs, and Hub records the screen from it.** Hub's own window, players, what is around
+  them and the overlay are all windows in it. It changes ADR-0088 and ADR-0089, where each game had one of its own, and ADR-0064. *Why:* Hub shows all that is on its screen, so capturing that is
+  up to Hub too. The ScreenCast portal asked the user, did not exist on every desktop, and recorded what others had over a game. A compositor for Hub around one for each game was
+  tried: both waited for the next frame by themselves, and up to one frame in ten was lost.
+  - *Four layers* (`Layer` in `hub-pipe`), each with a Wayland display in one folder: `hub`, `around`, `player` and `over`. Hub starts everything, with the display it is to come to
+    (`own_screen.rs`), and the compositor nothing. `hub-desktop surround` is there from the start, so that no game waits for it.
+  - *Hub is behind what is played* and not drawn meanwhile. Between two windows of a player, and until Hub is back, the last frame stays.
+  - *Recording* is the Wayland protocol `ext-image-copy-capture`, which only the display `hub` offers: no player can see the screen. What is drawn for the desktop is drawn once more
+    into memory of the graphics card and read a frame later, so no program waits for it. Encoding is in Hub. *Measured* at 1080p60: every frame of a numbered clip is in the
+    video, and a game loses none, recorded or not.
+  - *No permission is asked*, neither for that nor for Shift+Tab.
+  - *If the compositor cannot start*, Hub starts itself anew without it, and then nothing can be recorded. If a player ends within five seconds and was never seen, the desktop gets to show it, once.
+  - *When Hub is gone*, it goes on until what is played is over. A new Hub has a new one.
+  - *Cost:* if the compositor crashes, Hub and what is played are gone too. Videos have no HDR any more, on the full screen either. Programs that only know X11 are still shown by the desktop: without
+    the overlay, and not in a recording. `credenza` cannot bring a Hub that runs to the front. Keyboard layouts and input methods of the desktop, and its clipboard, do not reach what is
+    inside, which counts for searching and the browser.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

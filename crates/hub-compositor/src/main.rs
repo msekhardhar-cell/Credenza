@@ -1,15 +1,15 @@
-//! `hub-compositor` — shows a player in a part of the screen (ADR-0088).
+//! `hub-compositor` — the screen of Hub: all that shows is a window in here (ADR-0091).
 //!
-//! It is what the screen is to the player: a Wayland compositor, itself in a window of the desktop.
-//! Players hand it their finished frames in the memory of the graphics card, as they would to the
+//! It is a Wayland compositor, itself in a window of the desktop, that is there for as long as Hub is.
+//! Programs hand it their finished frames in the memory of the graphics card, as they would to the
 //! desktop, so nothing is put into them. [`screen`] is what they speak to, [`draw`] puts their windows
-//! where [`region`] says, [`glow`] makes light
-//! of them, [`input`] passes on the keyboard and the mouse, whose pointer a game can
-//! [`lock`], and [`child`] is the player itself, unless Hub starts that. Gamepads are read by the player from the system, and never come by here.
+//! where [`region`] says, [`glow`] makes light of them, [`input`] passes on the keyboard and the mouse,
+//! whose pointer a game can [`lock`], and [`capture`] gives Hub what is on the screen, to be recorded.
+//! It starts nothing, and gamepads are read by the programs from the system and never come by here.
 
 #![deny(unsafe_code)]
 
-mod child;
+mod capture;
 mod draw;
 mod glow;
 mod input;
@@ -28,16 +28,19 @@ use calloop::channel::{Event, channel};
 use calloop::signals::{Signal, Signals};
 use smithay::backend::winit::{self, WinitEvent};
 use smithay::reexports::wayland_server::Display;
+use smithay::reexports::winit::dpi::PhysicalSize;
+use smithay::reexports::winit::platform::wayland::WindowAttributesExtWayland;
 use smithay::reexports::winit::window::{Fullscreen, Window};
 use tracing_subscriber::EnvFilter;
 
-use child::Player;
-use hub_pipe::compositor::{Asked, Said};
+use hub_pipe::compositor::{Layer, Said};
 use hub_pipe::{Heard, Pipe};
 use mouse::Mouse;
-use options::{Options, USAGE, Whom};
-use region::Region;
-use screen::{Screen, Whose};
+use options::{Options, USAGE};
+use screen::Screen;
+
+/// What the desktop knows Hub by; see `packaging/flatpak`.
+const APP_ID: &str = "io.github.magiskboy.Credenza";
 
 fn main() -> ExitCode {
     // Mesa and smithay tell much about themselves.
@@ -53,7 +56,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     match Options::parse(arguments).and_then(|options| run(&options)) {
-        Ok(code) => ExitCode::from(code),
+        Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error:#}");
             ExitCode::FAILURE
@@ -61,29 +64,23 @@ fn main() -> ExitCode {
     }
 }
 
-/// Shows the player until it is over, and returns its exit code.
-fn run(options: &Options) -> Result<u8> {
+/// Shows what comes until Hub ends it, or is gone and nothing is played any more.
+fn run(options: &Options) -> Result<()> {
     // Before there is another thread, which would hear them in the usual way.
     let signals = Signals::new(&[Signal::SIGTERM, Signal::SIGINT])?;
     let mut events: EventLoop<'static, Screen> = EventLoop::try_new()?;
     let handle = events.handle();
 
-    let fill = (!options.windowed).then_some(Fullscreen::Borderless(None));
     let attributes = Window::default_attributes()
         .with_title("Credenza")
-        .with_fullscreen(fill);
-    // It shows once something is drawn, so not before the player does.
+        .with_name(APP_ID, "")
+        .with_inner_size(PhysicalSize::new(1280, 720))
+        .with_fullscreen(fill(!options.windowed));
+    // It shows once something is drawn, so not before Hub does.
     let (backend, window) = winit::init_from_attributes(attributes)
         .map_err(|error| anyhow!("there can be no window: {error}"))?;
     let mouse = Mouse::of(backend.window());
-    let display = Display::new()?;
-    let mut screen = Screen::new(display, &events, backend, options.region)?;
-    screen.has_glow = options.glow;
-    let path = match &options.player {
-        Whom::Program(..) => None,
-        Whom::Comes(path) => Some(path.as_path()),
-    };
-    let socket = screen::listen(&handle, Whose::Player, path)?;
+    let mut screen = Screen::new(Display::new()?, &events, backend)?;
 
     let insert = |error: String| anyhow!("cannot follow what happens: {error}");
     handle
@@ -107,54 +104,46 @@ fn run(options: &Options) -> Result<u8> {
     handle
         .insert_source(signals, |_, _, screen| screen.stop())
         .map_err(|error| insert(error.to_string()))?;
-    let (sender, ended) = channel();
+
+    std::fs::create_dir_all(&options.folder)
+        .with_context(|| format!("cannot create {}", options.folder.display()))?;
+    for layer in Layer::ALL {
+        screen::listen(&handle, layer, &options.folder.join(layer.socket()))?;
+    }
+    let mut pipe = Pipe::open().context("cannot speak with Hub")?;
+    let (sender, heard) = channel();
+    pipe.listen(move |heard| drop(sender.send(heard)))?;
     handle
-        .insert_source(ended, |event, (), screen| {
-            if let Event::Msg(status) = event {
-                screen.ended(status);
+        .insert_source(heard, |event, (), screen| match event {
+            Event::Msg(Heard::Asked(asked)) => screen.follow(asked),
+            Event::Msg(Heard::Quit) => screen.stop(),
+            // What is played goes on without Hub, which finds it when it is back.
+            Event::Msg(Heard::Gone) => {
+                screen.pipe = None;
+                screen.is_alone = true;
             }
+            Event::Closed => {}
         })
         .map_err(|error| insert(error.to_string()))?;
-
-    if options.stdio {
-        let mut pipe = Pipe::open().context("cannot speak with Hub")?;
-        let (sender, heard) = channel();
-        // It may be over already.
-        pipe.listen(move |heard| drop(sender.send(heard)))?;
-        handle
-            .insert_source(heard, |event, (), screen| match event {
-                Event::Msg(Heard::Asked(Asked::Hold { on })) => screen.hold(on),
-                Event::Msg(Heard::Asked(Asked::Region { part, glow })) => match part {
-                    None => screen.place(Region::Whole, glow),
-                    Some(part) => match Region::part(part.map(f64::from)) {
-                        Some(region) => screen.place(region, glow),
-                        None => tracing::warn!(?part, "this is no part of the screen"),
-                    },
-                },
-                Event::Msg(Heard::Quit) => screen.stop(),
-                // The player goes on without Hub, which finds it when it is back.
-                Event::Msg(Heard::Gone) => {
-                    screen.hold(false);
-                    screen.pipe = None;
-                    screen.is_alone = true;
-                }
-                Event::Closed => {}
-            })
-            .map_err(|error| insert(error.to_string()))?;
-        let display = screen::listen(&handle, Whose::Hub, None)?;
-        let display = display.to_string_lossy().into_owned();
-        pipe.say(&Said::Listens { display });
-        screen.pipe = Some(pipe);
-        screen.has_overlay_key = options.overlay_key;
-    }
-    if let Whom::Program(program, arguments) = &options.player {
-        screen.player = Some(Player::start((program, arguments), &socket, sender)?);
-    }
-    events
+    pipe.say(&Said::Listens);
+    screen.pipe = Some(pipe);
+    let ended = events
         .run(None, &mut screen, Screen::go_on)
-        .context("the loop of events broke")?;
-    tracing::info!("{}", screen.pace);
-    // What it started may still be there.
-    screen.stop();
-    Ok(screen.exit_code())
+        .context("the loop of events broke");
+    // The sockets are gone with it.
+    drop((screen, events, handle));
+    for layer in Layer::ALL {
+        let lock = format!("{}.lock", layer.socket());
+        let _ = std::fs::remove_file(options.folder.join(lock));
+    }
+    // Which does nothing if there is something else in it.
+    if let Err(error) = std::fs::remove_dir(&options.folder) {
+        tracing::debug!(%error, "the folder stays");
+    }
+    ended
+}
+
+/// How the window fills the screen, if it is to.
+fn fill(on: bool) -> Option<Fullscreen> {
+    on.then_some(Fullscreen::Borderless(None))
 }

@@ -238,7 +238,6 @@ pub(super) const TEXTS: Texts = Texts {
         language: "Language",
 
         fullscreen: "Full screen",
-        captures: "Screen capture",
         overlay_key: "Overlay with Shift+Tab",
         size: "Interface size",
         accent: "Accent color",
@@ -611,7 +610,6 @@ pub(super) const TEXTS: Texts = Texts {
         script_failed: |title| format!("Cannot play {title}: the script before the start failed."),
         ended_badly: |title| format!("{title} ended with an error. The log says more."),
         not_captured: |error| format!("Nothing was captured: {error}"),
-        captures_off: "Nothing was captured. Turn on Screen capture under Settings › Interface.",
         no_overlay_key: "The desktop did not allow Shift+Tab.",
         theme_locked: |variable| format!("{variable} sets the theme for this run."),
     },

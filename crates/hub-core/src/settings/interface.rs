@@ -16,9 +16,6 @@ impl SettingsPages {
         let shown = shelves.iter().filter(|shelf| !shelf.hidden).count();
         let home =
             Row::new(texts.shelves, Action::Open(Page::Shelves)).value((texts.shelf_count)(shown));
-        let captures = self.preferences.captures;
-        let capture = Action::Request(SettingsRequest::Captures(!captures));
-        let capture = Row::new(texts.captures, capture).control(ViewControl::Switch(captures));
         let by_key = self.preferences.overlay_key;
         let key = Action::Request(SettingsRequest::OverlayKey(!by_key));
         let key = Row::new(texts.overlay_key, key).control(ViewControl::Switch(by_key));
@@ -29,7 +26,6 @@ impl SettingsPages {
             fill,
             Row::new(texts.date_time, Action::Open(Page::Time)),
             home,
-            capture,
             key,
             Row::new(texts.restart, Action::Request(SettingsRequest::Restart)),
         ]

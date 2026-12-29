@@ -10,7 +10,6 @@ use hub_core::{
 use hub_traits::LaunchPlan;
 
 use super::launch::{ControlTexts, Files, LaunchOptions, Steps, Video, launch_plan};
-use super::left::Left;
 use super::viewing::Viewing;
 
 /// How a video is to begin.
@@ -20,8 +19,6 @@ pub enum Begin {
     #[default]
     WhereLeft,
     Anew,
-    /// As if it had not stopped.
-    At(Left),
 }
 
 /// What plays videos.
@@ -63,10 +60,6 @@ impl VideoPlayer {
             match begin {
                 Begin::WhereLeft => {}
                 Begin::Anew => video.from = Some(0),
-                Begin::At(left) => {
-                    video.from = Some(left.position);
-                    left.chosen.apply(&mut video.settings);
-                }
             }
         }
         let options = LaunchOptions {

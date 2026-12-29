@@ -1,9 +1,7 @@
-//! What players speak to: the protocols of Wayland that they need, and the windows they open.
+//! What programs speak to: the protocols of Wayland that they need, and the windows they open.
 
-use std::ffi::OsString;
 use std::os::unix::io::OwnedFd;
 use std::path::Path;
-use std::process::ExitStatus;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -13,7 +11,7 @@ use calloop::generic::Generic;
 use calloop::timer::{TimeoutAction, Timer};
 use calloop::{EventLoop, Interest, LoopHandle, LoopSignal, Mode as Trigger, PostAction};
 use hub_pipe::Pipe;
-use hub_pipe::compositor::Said;
+use hub_pipe::compositor::{Asked, Layer, Said};
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::drm::DrmNode;
 use smithay::backend::egl::{EGLDevice, EGLDisplay};
@@ -67,7 +65,7 @@ use smithay::wayland::socket::ListeningSocketSource;
 use smithay::wayland::tablet_manager::TabletSeatHandler;
 use smithay::wayland::viewporter::ViewporterState;
 
-use crate::child::{Player, exit_code};
+use crate::capture::Captures;
 use crate::glow::Glow;
 use crate::input::Pointer;
 use crate::lock::Lock;
@@ -77,40 +75,31 @@ use crate::region::{Fitted, Region};
 /// What the screen is taken to do, if nobody says, in thousandths of a hertz.
 const USUAL_REFRESH: i32 = 60_000;
 
-/// Whom a window belongs to.
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub enum Whose {
-    #[default]
-    Player,
-    /// Something of Hub around the player.
-    Hub,
-}
-
-/// The screen that players have, and all that is on it.
+/// The screen that programs have, and all that is on it.
 ///
 /// A pixel is a pixel here: nothing is enlarged for a dense screen, so that a game is drawn as fine as
 /// it can be shown.
 pub struct Screen {
-    pub player: Option<Player>,
     pub pace: Pace,
     pub(crate) backend: WinitGraphicsBackend<GlesRenderer>,
     pub(crate) damage: OutputDamageTracker,
     pub(crate) output: Output,
+    /// Which part of it the player has.
     region: Region,
     /// Whether what is around the player has its colors.
-    pub has_glow: bool,
+    has_glow: bool,
     /// What makes them, once that was needed. Nothing if it cannot be done.
     pub(crate) glow: Option<Option<Glow>>,
     /// Speaks with Hub, if that is there.
     pub pipe: Option<Pipe>,
     /// Whether Shift+Tab is for Hub.
     pub has_overlay_key: bool,
-    /// Those of the player, in the order they were opened. The last one is in front.
-    windows: Vec<ToplevelSurface>,
-    /// Those of Hub. The first one is under the player, and the others are over it.
-    around: Vec<ToplevelSurface>,
+    /// Those of each [`Layer`], in the order they were opened. The last one is in front.
+    windows: [Vec<ToplevelSurface>; Layer::ALL.len()],
     /// Those that opened after the player was asked to end. Some show their menus once more.
     late: Vec<ToplevelSurface>,
+    /// Whether something is played, as Hub says.
+    plays: bool,
     is_ending: bool,
     /// How many programs of the player are connected.
     players: Arc<AtomicUsize>,
@@ -135,10 +124,11 @@ pub struct Screen {
     /// What was drawn last, until that shows.
     pub(crate) drawn: Option<RenderElementStates>,
     /// Whether the player has shown anything yet.
-    pub(crate) is_shown: bool,
+    is_shown: bool,
+    /// What Hub records.
+    pub(crate) captures: Captures,
     /// Whether the window has the keyboard.
     has_focus: bool,
-    ended: Option<ExitStatus>,
     signal: LoopSignal,
     display: DisplayHandle,
     protocols: Protocols,
@@ -157,7 +147,7 @@ struct Protocols {
 /// What is known of each program that is connected.
 #[derive(Default)]
 struct Connected {
-    whose: Whose,
+    layer: Layer,
     compositor: CompositorClientState,
     /// How many of its kind there are.
     count: Arc<AtomicUsize>,
@@ -171,12 +161,11 @@ impl ClientData for Connected {
 }
 
 impl Screen {
-    /// Makes one in the window of `backend`, with its player in `region`.
+    /// Makes one in the window of `backend`.
     pub fn new(
         display: Display<Self>,
         events: &EventLoop<'static, Self>,
         mut backend: WinitGraphicsBackend<GlesRenderer>,
-        region: Region,
     ) -> Result<Self> {
         let handle = display.handle();
         let mut seats = SeatState::new();
@@ -206,6 +195,7 @@ impl Screen {
         IdleInhibitManagerState::new::<Self>(&handle);
         PointerConstraintsState::new::<Self>(&handle);
         RelativePointerManagerState::new::<Self>(&handle);
+        Captures::offer(&handle);
 
         let properties = PhysicalProperties {
             size: (0, 0).into(),
@@ -218,19 +208,18 @@ impl Screen {
 
         hear(&events.handle(), display)?;
         let mut screen = Self {
-            player: None,
             pace: Pace::default(),
             damage: damage_of(&backend),
             backend,
             output,
-            region,
+            region: Region::Whole,
             has_glow: false,
             glow: None,
             pipe: None,
             has_overlay_key: false,
-            windows: Vec::new(),
-            around: Vec::new(),
+            windows: Default::default(),
             late: Vec::new(),
+            plays: false,
             is_ending: false,
             players: Arc::default(),
             is_alone: false,
@@ -247,8 +236,8 @@ impl Screen {
             catch_up: CatchUp::default(),
             drawn: None,
             is_shown: false,
+            captures: Captures::default(),
             has_focus: false,
-            ended: None,
             signal: events.get_signal(),
             display: handle,
             protocols,
@@ -261,26 +250,71 @@ impl Screen {
         self.display.clone()
     }
 
-    /// The part of the screen that windows of this one have.
-    pub(crate) fn area(&self, whose: Whose) -> Rectangle<i32, Logical> {
+    /// The part of the screen that windows of this `layer` have.
+    pub(crate) fn area(&self, layer: Layer) -> Rectangle<i32, Logical> {
         let size = self.backend.window_size();
-        let region = match whose {
-            Whose::Player => self.region,
-            Whose::Hub => Region::Whole,
+        let region = match layer {
+            Layer::Player => self.region,
+            Layer::Hub | Layer::Around | Layer::Over => Region::Whole,
         };
         region.on((size.w, size.h).into())
     }
 
-    fn whose(&self, surface: &WlSurface) -> Whose {
+    pub(crate) fn layer_of(&self, surface: &WlSurface) -> Layer {
         let client = surface.client();
-        let connected = client.as_ref().and_then(Client::get_data::<Connected>);
-        connected.map_or(Whose::default(), |connected| connected.whose)
+        client.as_ref().map_or(Layer::default(), layer_of)
+    }
+
+    pub(crate) fn of(&self, layer: Layer) -> &[ToplevelSurface] {
+        &self.windows[layer as usize]
+    }
+
+    /// The windows of this `layer` that have something to show, the last one first.
+    fn seen(&self, layer: Layer) -> impl Iterator<Item = &ToplevelSurface> {
+        let windows = self.of(layer).iter().rev();
+        windows.filter(|window| frame_of(window.wl_surface()).is_some())
+    }
+
+    /// Whether the player shows something now.
+    pub(crate) fn has_player(&self) -> bool {
+        self.seen(Layer::Player).next().is_some()
+    }
+
+    /// Whether the player is between two windows, or is about to end. What it showed stays.
+    pub(crate) fn is_between(&self) -> bool {
+        self.plays && self.is_shown && !self.has_player()
+    }
+
+    /// Does what Hub asks for.
+    pub fn follow(&mut self, asked: Asked) {
+        match asked {
+            Asked::Plays { on, overlay_key } => {
+                if self.plays && !on && self.is_shown {
+                    tracing::info!("the player is over: {}", self.pace);
+                }
+                self.plays = on;
+                self.has_overlay_key = on && overlay_key;
+                (self.is_shown, self.is_ending) = (false, false);
+                (self.pace, self.catch_up) = (Pace::default(), CatchUp::default());
+                self.place(Region::Whole, false);
+                self.is_due = true;
+            }
+            Asked::Ends => self.is_ending = true,
+            Asked::Region { part, glow } => match part {
+                None => self.place(Region::Whole, glow),
+                Some(part) => match Region::part(part.map(f64::from)) {
+                    Some(region) => self.place(region, glow),
+                    None => tracing::warn!(?part, "this is no part of the screen"),
+                },
+            },
+            Asked::Fullscreen { on } => self.backend.window().set_fullscreen(crate::fill(on)),
+        }
     }
 
     /// Takes in how large the window is. The player takes its part for a whole screen.
     pub fn resize(&mut self) {
         self.damage = damage_of(&self.backend);
-        let area = self.area(Whose::Player);
+        let area = self.area(Layer::Player);
         let mode = Mode {
             size: (area.size.w, area.size.h).into(),
             refresh: self.refresh(),
@@ -295,7 +329,8 @@ impl Screen {
                 .change_current_state(Some(mode), None, None, place);
             self.output.set_preferred(mode);
         }
-        for window in self.windows.iter().chain(&self.around) {
+        self.captures.resize(self.backend.window_size());
+        for window in self.windows.iter().flatten() {
             if window.is_initial_configure_sent() {
                 self.fit(window);
             }
@@ -304,7 +339,7 @@ impl Screen {
     }
 
     /// Gives the player another `region`, with a `glow` around it or without.
-    pub fn place(&mut self, region: Region, glow: bool) {
+    fn place(&mut self, region: Region, glow: bool) {
         self.has_glow = glow;
         if region != self.region {
             self.region = region;
@@ -336,10 +371,9 @@ impl Screen {
 
     /// Has `window` fill the part of the player, unless it belongs to another one, and says so.
     fn fit(&self, window: &ToplevelSurface) {
-        let size = window.parent().is_none().then(|| {
-            let whose = self.whose(window.wl_surface());
-            self.area(whose).size
-        });
+        let layer = self.layer_of(window.wl_surface());
+        let fills = window.parent().is_none() && layer != Layer::Over;
+        let size = fills.then(|| self.area(layer).size);
         window.with_pending_state(|state| {
             state.size = size;
             state.states.set(State::Activated);
@@ -359,18 +393,28 @@ impl Screen {
     }
 
     /// The windows that show, from the front to the back, and where they are. That of the player is
-    /// as large as its part of the screen allows, whatever size it has; those that belong to it are
-    /// no larger than they want to be.
+    /// as large as its part of the screen allows, whatever size it has; those that belong to it, and
+    /// those over everything, are no larger than they want to be.
     pub(crate) fn shown(&self) -> impl Iterator<Item = (&WlSurface, Fitted)> {
-        let over = self.around.iter().skip(1).rev();
-        let under = self.around.first();
-        let own = |window| (window, self.area(Whose::Hub));
-        let area = self.area(Whose::Player);
-        let windows = self.windows.iter().rev().map(move |window| (window, area));
-        let windows = over.map(own).chain(windows).chain(under.map(own));
-        windows.filter_map(|(window, area)| {
+        let (under, over) = match self.of(Layer::Around) {
+            [under, over @ ..] => (Some(under), over),
+            [] => (None, &[][..]),
+        };
+        let has_player = self.has_player();
+        let on = |layer| {
+            let area = self.area(layer);
+            move |window| (window, area, layer)
+        };
+        let windows = self.seen(Layer::Over).map(on(Layer::Over));
+        let windows = windows.chain(over.iter().rev().map(on(Layer::Around)));
+        let windows = windows.chain(self.seen(Layer::Player).map(on(Layer::Player)));
+        let under = under.filter(|_| has_player).map(on(Layer::Around));
+        // Hub itself is behind what is played, all over the screen, and draws nothing meanwhile.
+        let hub = self.seen(Layer::Hub).next().filter(|_| !has_player);
+        let windows = windows.chain(under).chain(hub.map(on(Layer::Hub)));
+        windows.filter_map(|(window, area, layer)| {
             let surface = window.wl_surface();
-            let belongs = window.parent().is_some();
+            let belongs = window.parent().is_some() || layer == Layer::Over;
             Some((surface, Fitted::new(frame_of(surface)?, area, belongs)))
         })
     }
@@ -381,37 +425,30 @@ impl Screen {
         if !on {
             self.let_go_of_keys();
         }
-        self.refocus();
     }
 
     /// The window of the player that is in front, if nothing is over it and it has the keyboard.
     pub(crate) fn played(&self) -> Option<&WlSurface> {
-        let is_front = self.has_focus && self.around.len() <= 1;
-        let window = self.windows.last().filter(|_| is_front)?;
-        Some(window.wl_surface())
+        let is_front = self.of(Layer::Around).len() <= 1 && self.of(Layer::Over).is_empty();
+        let window = self.played_window();
+        window.filter(|_| self.has_focus && is_front)
     }
 
     /// The window of the player that is in front of its others.
     pub(crate) fn played_window(&self) -> Option<&WlSurface> {
-        self.windows.last().map(ToplevelSurface::wl_surface)
+        self.seen(Layer::Player)
+            .next()
+            .map(ToplevelSurface::wl_surface)
     }
 
     /// Gives the keyboard to the window in front.
     fn refocus(&mut self) {
-        let over = self.around.iter().skip(1).next_back();
-        let front = over.or(self.windows.last()).filter(|_| self.has_focus);
-        let front = front.map(|window| window.wl_surface().clone());
+        let front = self.shown().next().filter(|_| self.has_focus);
+        let front = front.map(|(surface, _)| surface.clone());
         if let Some(keyboard) = self.seat.get_keyboard()
             && keyboard.current_focus() != front
         {
             keyboard.set_focus(self, front, SERIAL_COUNTER.next_serial());
-        }
-    }
-
-    /// Holds the player where it is, or lets it go on. The window is there all the same.
-    pub fn hold(&self, on: bool) {
-        if let Some(player) = &self.player {
-            player.hold(on);
         }
     }
 
@@ -422,40 +459,28 @@ impl Screen {
         }
     }
 
-    /// Asks the player to end, and with it this. One that somebody else started is theirs to end.
+    /// Ends this, and what is still shown loses its screen.
     pub fn stop(&mut self) {
-        self.is_ending = true;
-        match &self.player {
-            Some(player) => player.stop(),
-            None => self.signal.stop(),
+        if self.is_shown {
+            tracing::info!("the player is left: {}", self.pace);
         }
+        self.signal.stop();
     }
 
     /// Does what closing the window means, which the user did with something of the desktop.
     pub fn close(&mut self) {
-        if self.player.is_some() {
-            return self.stop();
-        }
-        for window in &self.windows {
+        let front = match self.has_player() {
+            true => Layer::Player,
+            false => Layer::Hub,
+        };
+        for window in self.of(front) {
             window.send_close();
         }
     }
 
-    /// Takes in that the player is over.
-    pub fn ended(&mut self, status: ExitStatus) {
-        tracing::info!(%status, "player ended");
-        self.ended = Some(status);
-        self.signal.stop();
-    }
-
-    /// What this is to exit with, once the player is over.
-    pub fn exit_code(&self) -> u8 {
-        let unknown = u8::from(self.player.is_some());
-        self.ended.map_or(unknown, exit_code)
-    }
-
     /// Draws, and has everything told that is waiting to be. To be called after whatever happens.
     pub fn go_on(&mut self) {
+        self.refocus();
         self.look_under_pointer();
         self.follow_lock();
         self.draw();
@@ -463,12 +488,18 @@ impl Screen {
         if let Err(error) = self.display.flush_clients() {
             tracing::warn!(%error, "a program cannot be told");
         }
-        // Nobody will end this when Hub is gone, so it does with the last program that is shown.
-        let has_company = self.players.load(Ordering::Relaxed) > 0;
-        if self.is_alone && self.player.is_none() && !has_company {
+        // Nobody will end this when Hub is gone, so it does with what is played.
+        let goes_on = self.plays && self.players.load(Ordering::Relaxed) > 0;
+        if self.is_alone && !goes_on && self.of(Layer::Player).is_empty() {
             self.signal.stop();
         }
     }
+}
+
+/// The layer that the windows of a program are in.
+pub(crate) fn layer_of(client: &Client) -> Layer {
+    let connected = client.get_data::<Connected>();
+    connected.map_or(Layer::default(), |connected| connected.layer)
 }
 
 fn damage_of(backend: &WinitGraphicsBackend<GlesRenderer>) -> OutputDamageTracker {
@@ -546,26 +577,17 @@ fn hear(events: &LoopHandle<'static, Screen>, display: Display<Screen>) -> Resul
     Ok(())
 }
 
-/// Lets programs connect, whose windows are those of `whose`: at `path`, or else where there is
-/// room. Returns by what name they find this.
-pub fn listen(
-    events: &LoopHandle<'static, Screen>,
-    whose: Whose,
-    path: Option<&Path>,
-) -> Result<OsString> {
-    let socket = match path {
-        // A whole path is taken as it is.
-        Some(path) => ListeningSocketSource::with_name(path.to_str().context("not UTF-8")?)?,
-        None => ListeningSocketSource::new_auto()?,
-    };
-    let name = socket.socket_name().to_os_string();
+/// Lets programs connect at `path`, whose windows are in this `layer`.
+pub fn listen(events: &LoopHandle<'static, Screen>, layer: Layer, path: &Path) -> Result<()> {
+    // A whole path is taken as it is.
+    let socket = ListeningSocketSource::with_name(path.to_str().context("not UTF-8")?)?;
     let connected = events.insert_source(socket, move |stream, (), screen| {
-        let count = match whose {
-            Whose::Player => screen.players.clone(),
-            Whose::Hub => Arc::default(),
+        let count = match layer {
+            Layer::Player => screen.players.clone(),
+            Layer::Hub | Layer::Around | Layer::Over => Arc::default(),
         };
         let data = Connected {
-            whose,
+            layer,
             count: count.clone(),
             ..Connected::default()
         };
@@ -575,7 +597,7 @@ pub fn listen(
         }
     });
     connected.map_err(|error| anyhow!("nobody can connect: {error}"))?;
-    Ok(name)
+    Ok(())
 }
 
 impl CompositorHandler for Screen {
@@ -605,18 +627,26 @@ impl CompositorHandler for Screen {
         {
             tracing::debug!(%error, "a menu cannot open");
         }
-        if self.whose(surface) == Whose::Hub && self.pace.goes_on(Instant::now()) {
-            self.go_along();
-        } else {
+        let layer = self.layer_of(surface);
+        if layer == Layer::Hub && self.has_player() {
+            // Nobody sees it. It is answered once it shows again.
+        } else if layer == Layer::Player {
             self.is_due = true;
+        } else {
+            self.go_along();
         }
     }
 }
 
 impl Screen {
-    /// Has what changed around the player drawn with the next frame of that. By itself it would
-    /// take the place of that frame, which would be seen later.
-    fn go_along(&mut self) {
+    /// Has what changed around the player, or over it, drawn with the next frame of that, if there
+    /// is one soon. By itself it would take the place of that frame, which would be seen later,
+    /// and so would all after it.
+    pub(crate) fn go_along(&mut self) {
+        if !self.pace.goes_on(Instant::now()) {
+            self.is_due = true;
+            return;
+        }
         self.goes_along = true;
         let late = |_, (): &mut (), screen: &mut Self| {
             screen.is_due |= screen.goes_along;
@@ -630,14 +660,14 @@ impl Screen {
 
     /// Takes in that a window that has this surface changed.
     fn committed(&mut self, surface: &WlSurface) {
-        let mut windows = self.windows.iter().chain(&self.around).chain(&self.late);
+        let mut windows = self.windows.iter().flatten().chain(&self.late);
         let Some(window) = windows.find(|window| window.wl_surface() == surface) else {
             return;
         };
         if !window.is_initial_configure_sent() {
             self.fit(window);
-        } else if self.whose(surface) == Whose::Player && frame_of(surface).is_some() {
-            if !self.is_shown {
+        } else if self.layer_of(surface) == Layer::Player && frame_of(surface).is_some() {
+            if self.plays && !self.is_shown {
                 tracing::info!("the player shows its first frame");
                 self.is_shown = true;
                 self.say(&Said::Shown);
@@ -700,19 +730,16 @@ impl XdgShellHandler for Screen {
 
     fn new_toplevel(&mut self, window: ToplevelSurface) {
         // Its size is said when it asks for that; until then it may still get a parent.
-        match self.whose(window.wl_surface()) {
-            Whose::Hub => self.around.push(window),
-            Whose::Player if self.is_ending => self.late.push(window),
-            Whose::Player => self.windows.push(window),
+        match self.layer_of(window.wl_surface()) {
+            Layer::Player if self.is_ending => self.late.push(window),
+            layer => self.windows[layer as usize].push(window),
         }
-        self.refocus();
     }
 
     fn toplevel_destroyed(&mut self, window: ToplevelSurface) {
-        self.windows.retain(|other| *other != window);
-        self.late.retain(|other| *other != window);
-        self.around.retain(|other| *other != window);
-        self.refocus();
+        for windows in self.windows.iter_mut().chain([&mut self.late]) {
+            windows.retain(|other| *other != window);
+        }
         self.is_due = true;
     }
 

@@ -1,8 +1,8 @@
-# hub-compositor — shows a player in a part of the screen (ADR-0088).
+# hub-compositor — the screen of Hub and of all that it opens (ADR-0088, ADR-0091).
 #
-# A small Wayland compositor in a window of the desktop. It starts the player, or waits for one that
-# Hub starts, which then takes a region of that window for the whole screen, and draws what Hub has
-# around and over it. It knows nothing of Hub but the messages of hub-pipe.
+# A small Wayland compositor in a window of the desktop, for as long as Hub runs. A player takes a
+# region of that window for the whole screen, and it draws what Hub has around and over it. Hub can
+# have what shows, to record it. It knows nothing of Hub but the messages of hub-pipe.
 [package]
 name = "hub-compositor"
 version.workspace = true
@@ -27,8 +27,6 @@ wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 # The same as in smithay, with what hears signals.
 calloop = { version = "0.14", features = ["signals"] }
-# As in calloop.
-nix = { version = "0.31", default-features = false, features = ["process", "signal"] }
 
 anyhow = { workspace = true }
 tracing = { workspace = true }

@@ -1,6 +1,6 @@
-# hub-recorder — pictures and videos of the whole screen, whatever is on it (ADR-0064).
+# hub-recorder — pictures and videos of the whole screen of Hub, whatever is on it (ADR-0064, ADR-0091).
 #
-# The only crate of Hub that knows GStreamer and the portal for the screen. It knows nothing
+# The only crate of Hub that knows GStreamer and how the hub-compositor gives what it shows. It knows nothing
 # of what is played, of settings or of Slint: the adapter (hub-desktop) says when, and into
 # which file.
 [package]
@@ -17,8 +17,11 @@ tracing = { workspace = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Takes in the screen and the sound, and writes the files. The music-player has it too.
 gstreamer = "0.25"
-# Asks the desktop for the screen. Slint has it in the build already, for screen readers.
-zbus = "5"
+gstreamer-app = "0.25"
+# Asks the hub-compositor for what it shows.
+rustix = { version = "1", features = ["event", "fs", "time"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [dev-dependencies]
 anyhow = { workspace = true }

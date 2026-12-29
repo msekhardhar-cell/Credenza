@@ -282,8 +282,6 @@ pub struct SettingsTexts {
     pub language: &'static str,
 
     pub fullscreen: &'static str,
-    /// Pictures and videos of the screen.
-    pub captures: &'static str,
     /// Opening the overlay over a player with that key.
     pub overlay_key: &'static str,
     /// How large the interface is.
@@ -730,8 +728,6 @@ pub struct MessageTexts {
     pub ended_badly: fn(&str) -> String,
     /// Why there is no picture or video of the screen.
     pub not_captured: fn(&dyn Display) -> String,
-    /// The same, if it is that the user has not allowed it yet.
-    pub captures_off: &'static str,
     /// The desktop does not let Hub hear the key for the overlay.
     pub no_overlay_key: &'static str,
     /// The environment variable that sets the theme.

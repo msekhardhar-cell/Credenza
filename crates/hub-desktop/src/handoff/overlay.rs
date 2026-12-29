@@ -1,6 +1,6 @@
 //! The overlay over what has the screen (ADR-0084): a small window of Hub's own, with the music and
-//! the browser. Nothing is put into the player. The desktop stacks the windows, or the compositor
-//! where that shows a game (ADR-0088).
+//! the browser. Nothing is put into the player. The [screen of Hub](crate::own_screen) stacks the
+//! windows, or the desktop where there is none.
 //!
 //! The player hears the gamepad as well, so it is set aside meanwhile: a game is held where it is,
 //! and the others, which are ours or have a script of ours, are told not to listen.
@@ -13,17 +13,18 @@ use std::time::Duration;
 use hub_core::{ContentKind, Mode};
 use hub_display::window::front;
 use hub_display::window::overlay::{Choice, Overlay, Shown, Track};
+use hub_players::comic;
+use hub_players::compositor::Layer;
 use hub_players::music::Ask;
 use hub_players::output::play_on;
-use hub_players::{comic, compositor};
 use hub_traits::{NavInput, Report, Running};
 use slint::PhysicalSize;
 
-use super::around::{Around, Framed};
+use super::around::Around;
 use super::{Handoff, reporter};
 use crate::input::SharedInput;
 use crate::overlay_key::OverlayKey;
-use crate::{programs, when};
+use crate::{own_screen, programs, when};
 
 /// How long after the overlay was closed the player goes on: the button is let go by then, and does
 /// nothing there.
@@ -40,9 +41,11 @@ pub(super) struct Over {
     browser: RefCell<Option<OpenBrowser>>,
     /// What hears Shift+Tab, only while there is something to open the overlay over.
     pub(super) key: RefCell<Option<OverlayKey>>,
-    /// What is around a game that the compositor shows. That has an overlay of its own, in place
-    /// of the window here.
+    /// What is around players on the screen of Hub. That has an overlay of its own, in place of the
+    /// window here.
     pub(super) around: RefCell<Option<Around>>,
+    /// Whether that was started before anything was played.
+    pub(super) was_early: Cell<bool>,
     /// Whether the compositor heard the key.
     pub(super) asked: Cell<bool>,
 }
@@ -57,7 +60,11 @@ impl Handoff {
     /// the tools.
     fn under_overlay(&self) -> Option<String> {
         if let Some(playing) = &*self.playing.borrow() {
+            // One that is not on the screen of Hub, if there is that, covers it.
+            let framed = playing.framed.as_ref();
+            let is_seen = framed.is_some_and(|framed| framed.since.is_some());
             let runs = playing.item.is_some() && playing.ticket.is_some();
+            let runs = runs && (is_seen || self.screen.is_none());
             return runs.then(|| playing.title.clone());
         }
         let kind = (self.storage.texts().kinds)(ContentKind::Music);
@@ -75,6 +82,10 @@ impl Handoff {
         };
         tracing::info!(title, "opening the overlay");
         if self.around().is_none() {
+            if self.screen.is_some() {
+                // There is none, which was said when that ended.
+                return;
+            }
             // Without it, nothing could be done about a player that is set aside.
             let Some(overlay) = self.overlay() else {
                 return;
@@ -111,12 +122,6 @@ impl Handoff {
                 // One that cannot be told is held, as a game is.
                 if !on || told != Some(true) {
                     playing.running.hold(on);
-                }
-            }
-            // The compositor goes on, or the desktop would find that it does not respond.
-            _ if playing.framed.as_ref().is_some_and(Framed::holds) => {
-                if let Some(line) = compositor::hold(on) {
-                    playing.running.say(line);
                 }
             }
             _ => playing.running.hold(on),
@@ -232,6 +237,7 @@ impl Handoff {
                     let output = self.storage.settings.borrow().output();
                     let (report, reports) = reporter();
                     let plan = play_on(plan, output.as_ref());
+                    let plan = own_screen::in_layer(plan, Layer::Over);
                     let running = self.supervisor.start(&plan, report);
                     let browser = OpenBrowser { running, reports };
                     self.over.browser.replace(Some(browser));
@@ -247,7 +253,7 @@ impl Handoff {
             }
             Choice::Leave => {
                 if let Some(playing) = &*self.playing.borrow() {
-                    playing.running.stop();
+                    self.end(playing);
                 } else {
                     self.music.stop();
                 }
@@ -296,13 +302,8 @@ impl Handoff {
     /// while there is something `under` it.
     fn asked_for_overlay(&self, under: bool) -> bool {
         let mut key = self.over.key.borrow_mut();
-        // Where there is a compositor, that hears the key.
-        let is_framed = || {
-            let playing = self.playing.borrow();
-            let framed = playing.as_ref().and_then(|it| it.framed.as_ref());
-            framed.is_some_and(Framed::hears_key)
-        };
-        if !under || is_framed() {
+        // Where there is a screen of Hub, that hears the key.
+        if !under || self.screen.is_some() {
             *key = None;
         } else if key.is_none() && self.storage.settings.borrow().overlay_key() {
             *key = Some(OverlayKey::while_playing(self.storage.texts()));
