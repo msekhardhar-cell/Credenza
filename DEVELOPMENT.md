@@ -419,6 +419,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
     the compositor ends as well, and the console is back.
   - *If it cannot start*, Hub says so on the console, and ends. Nothing is tried on a desktop.
   - *Drawing by the processor:* the compositor says whether it has to (`listens`), and only then Hub allows mpv to do so. mpv would turn to X11 otherwise, and end.
+    It is told to draw quickly rather than finely then (`--profile=fast`): as it draws usually, it left out about half of the pictures of a film of 1920×1080 on four cores.
   - *A feature of the crate*, `direct`, which the Flatpak leaves out: its runtime has neither libseat nor libinput.
   - *Tried* in a virtual machine only, drawn by the processor: all four kinds of content, full screen and decorated, recorded and not; the overlay; twenty changes of the console during a game; a program that keeps
     the mouse; no display, at the start and during a game; `kill -9` of Hub, the compositor and a player. *Measured* against a window in the same machine: frames wait as long, and none are lost, but for one or two of 150 in some runs of a decorated video.
@@ -470,7 +471,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Left out:* VPN, a hotspot, proxies, IPv6 by hand, a cable by hand, and sending files.
   - *Tried* in a virtual machine, where the radios are the kernel's (`mac80211_hwsim`, `hci_vhci`): open networks, WPA2, WPA3, hidden ones, wrong passwords, a network that goes away, a cable that is pulled out, wrong addresses, signing in; pairing without
     a code, with one to compare and one to type, saying no, a device that is gone, BlueZ ending in between; WPA3 and pairing with a virtual gamepad only; the crate alone in the sandbox of a Flatpak. *Not tried:* any real
-    radio, network or device, and the Flatpak as a whole.
+    radio, network or device.
 - **0096 — What to show on is chosen in Hub**, in *Settings › Display*: the display, its resolution and its refresh rate. On a desktop only which display Hub fills, and only if there are several.
   *Why:* without a desktop nobody else can, and a television often prefers a mode that is not the best one for games. One display shows; the others are off.
   - *The `hub-compositor` decides*, as displays come and go while Hub is busy or gone. Hub tells it everything that was chosen (`display` in [`docs/PIPE.md`](./docs/PIPE.md)), before its first picture, so that a display is

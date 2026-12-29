@@ -188,9 +188,10 @@ pub struct Files<'a> {
 }
 
 /// Has mpv draw by the processor if nothing else can, which it does not do by itself. Where a graphics card
-/// draws, it could leave that for the processor.
+/// draws, it could leave that for the processor. As it draws usually, that would only be in time for half of
+/// the pictures of a film.
 pub fn may_draw_by_processor(plan: LaunchPlan) -> LaunchPlan {
-    plan.arg("--gpu-sw=yes")
+    plan.arg("--gpu-sw=yes").arg("--profile=fast")
 }
 
 /// Has mpv play the `videos` from the one at the place `start` on.
