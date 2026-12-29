@@ -9,8 +9,14 @@
 
 #![deny(unsafe_code)]
 
+mod arrow;
 mod backend;
 mod capture;
+#[cfg(feature = "direct")]
+mod direct;
+#[cfg(not(feature = "direct"))]
+#[path = "no_direct.rs"]
+mod direct;
 mod draw;
 mod glow;
 mod input;
@@ -35,6 +41,7 @@ use smithay::reexports::winit::window::Window;
 use tracing_subscriber::EnvFilter;
 
 use backend::{Backend, fill};
+use direct::Direct;
 use hub_pipe::compositor::{Layer, Said};
 use hub_pipe::{Heard, Pipe};
 use mouse::Mouse;
@@ -73,7 +80,20 @@ fn run(options: &Options) -> Result<()> {
     let mut events: EventLoop<'static, Screen> = EventLoop::try_new()?;
     let handle = events.handle();
 
-    let mut screen = in_window(&events, options.windowed)?;
+    let screen = match options.direct {
+        true => on_console(&events),
+        false => in_window(&events, options.windowed),
+    };
+    let mut screen = match screen {
+        Ok(screen) => screen,
+        Err(error) => {
+            if let Ok(pipe) = Pipe::open() {
+                let why = format!("{error:#}");
+                pipe.say(&Said::Fails { why });
+            }
+            return Err(error);
+        }
+    };
     let insert = |error: String| anyhow!("cannot follow what happens: {error}");
     handle
         .insert_source(signals, |_, _, screen| screen.stop())
@@ -91,6 +111,8 @@ fn run(options: &Options) -> Result<()> {
         .insert_source(heard, |event, (), screen| match event {
             Event::Msg(Heard::Asked(asked)) => screen.follow(asked),
             Event::Msg(Heard::Quit) => screen.stop(),
+            // Nobody could leave what is played, and Hub could not come back to a screen that is taken.
+            Event::Msg(Heard::Gone) if !screen.backend.is_window() => screen.stop(),
             // What is played goes on without Hub, which finds it when it is back.
             Event::Msg(Heard::Gone) => {
                 screen.pipe = None;
@@ -99,7 +121,8 @@ fn run(options: &Options) -> Result<()> {
             Event::Closed => {}
         })
         .map_err(|error| insert(error.to_string()))?;
-    pipe.say(&Said::Listens);
+    let by_processor = screen.backend.draws_by_processor();
+    pipe.say(&Said::Listens { by_processor });
     screen.pipe = Some(pipe);
     let ended = events
         .run(None, &mut screen, Screen::go_on)
@@ -115,6 +138,15 @@ fn run(options: &Options) -> Result<()> {
         tracing::debug!(%error, "the folder stays");
     }
     ended
+}
+
+/// Has the console, without a desktop.
+fn on_console(events: &EventLoop<'static, Screen>) -> Result<Screen> {
+    let direct = Direct::open(&events.handle())?;
+    let mut screen = Screen::new(Display::new()?, events, Backend::Direct(Box::new(direct)))?;
+    // Nothing else could have the keyboard.
+    screen.focus(true);
+    Ok(screen)
 }
 
 /// Opens a window of the desktop.

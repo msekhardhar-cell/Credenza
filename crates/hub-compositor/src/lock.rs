@@ -133,6 +133,9 @@ impl PointerConstraintsHandler for Screen {
         }
         let place = self.pointer.at.on_screen(location);
         self.backend.put_pointer(place);
+        if !self.backend.draws_pointer() {
+            self.pointer.place = place;
+        }
     }
 }
 

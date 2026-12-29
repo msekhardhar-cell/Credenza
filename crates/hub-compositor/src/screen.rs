@@ -63,6 +63,7 @@ use smithay::wayland::socket::ListeningSocketSource;
 use smithay::wayland::tablet_manager::TabletSeatHandler;
 use smithay::wayland::viewporter::ViewporterState;
 
+use crate::arrow::Arrow;
 use crate::backend::Backend;
 use crate::capture::Captures;
 use crate::glow::Glow;
@@ -107,6 +108,7 @@ pub struct Screen {
     pub(crate) popups: PopupManager,
     pub(crate) seat: Seat<Self>,
     pub(crate) pointer: Pointer,
+    pub(crate) arrow: Arrow,
     /// What keeps the pointer where it is, if something does.
     pub(crate) lock: Option<Lock>,
     /// The key that was kept from the player, while it is held.
@@ -225,6 +227,7 @@ impl Screen {
             popups: PopupManager::default(),
             seat,
             pointer: Pointer::default(),
+            arrow: Arrow::default(),
             lock: None,
             taken_key: None,
             clock,

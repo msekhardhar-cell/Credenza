@@ -187,6 +187,12 @@ pub struct Files<'a> {
     pub socket: Option<&'a Path>,
 }
 
+/// Has mpv draw by the processor if nothing else can, which it does not do by itself. Where a graphics card
+/// draws, it could leave that for the processor.
+pub fn may_draw_by_processor(plan: LaunchPlan) -> LaunchPlan {
+    plan.arg("--gpu-sw=yes")
+}
+
 /// Has mpv play the `videos` from the one at the place `start` on.
 pub fn launch_plan(
     videos: &[Video],

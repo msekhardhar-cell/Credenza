@@ -204,6 +204,10 @@ fn run(started: Instant, start: Start, data: Option<PathBuf>) -> Result<After> {
     // Every window of Hub is on it, so it comes first.
     let screen = match open_screen() {
         Ok(screen) => screen,
+        // Without a desktop there is nothing else to be seen on.
+        Err(error) if own_screen::is_all_there_is() => {
+            return Err(error.context("the screen cannot be had"));
+        }
         Err(error) => {
             tracing::error!("no screen of our own: {error:#}");
             return Ok(After::WithoutScreen);

@@ -8,7 +8,8 @@ It says what holds and why, in short; measurements and what was tried for each d
 ## 1. Prerequisites
 
 - **Rust**, latest stable, with `rustfmt` and `clippy`; a C/C++ toolchain, `cmake` and `pkg-config`.
-- The headers of Wayland and xkbcommon, for the `hub-compositor`.
+- The headers of Wayland and xkbcommon, for the `hub-compositor`; and those of `libseat`, `libinput`, `gbm` and `libudev`, without which it is built
+  for desktops alone, with `--no-default-features`.
 - **GStreamer** with its headers (tried with 1.28). Fedora: `gstreamer1-devel gstreamer1-plugins-base-devel`
   to build, `gstreamer1-plugins-good gstreamer1-plugin-libav` to run.
 - **mpv** in `PATH`, built with `sdl2-gamepad`, which is off by default.
@@ -231,12 +232,12 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0009 — English only in source.** The `mindset` skill and the language files are exempt.
 - **0012 — A launcher with external players.** *Why:* RetroArch and mpv solve the hard part, with isolation
   for free. *Cost:* nothing of Hub can be drawn into a player. Around one and over it, it can, since the
-  `hub-compositor` shows them (ADR-0088, ADR-0091).
+  `hub-compositor` shows them (ADR-0088, ADR-0091). Without a desktop Hub is the session of the machine too (ADR-0092).
 - **0013 — Ports and adapters**: the core knows no platform.
 - **0014 — All four types hand off.** Music and comics are first-party programs. Music alone may play in the background.
 - **0043 — Released as one Flatpak for Bazzite with GNOME**, with mpv and RetroArch in it. Windows is paused; macOS, SteamOS
   and the Steam Gaming Mode are not supported. GPL-3.0-only. Snes9x, Genesis Plus GX and FBNeo forbid commercial use, so it cannot
-  be sold.
+  be sold. The Flatpak is for a desktop: without one (ADR-0092), Credenza is what was built on Fedora, and there is no package of that yet.
 - **0044 — A host, and crates only for a reason** (section 3). A concrete type for each player, not a common trait.
 - **0070 — The product is Credenza, and Hub its name in the code.** What a user sees, types or writes against says
   Credenza; what only developers meet says Hub.
@@ -406,6 +407,22 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Cost:* if the compositor crashes, Hub and what is played are gone too. Videos have no HDR any more, on the full screen either. Programs that only know X11 are still shown by the desktop: without
     the overlay, and not in a recording. `credenza` cannot bring a Hub that runs to the front. Keyboard layouts and input methods of the desktop, and its clipboard, do not reach what is
     inside, which counts for searching and the browser.
+- **0092 — Without a desktop, the `hub-compositor` has the screen itself** ([`docs/CONSOLE.md`](./docs/CONSOLE.md)). Hub looks for a display, and if there is none, neither
+  Wayland nor X11, it starts the compositor with `--direct`. *Why:* a machine for the living room needs no desktop below Credenza, and the compositor had all of its screen already.
+  - *One seam:* `Backend` in the `hub-compositor` is a window or the screen itself (`direct.rs`). Layers, regions, the overlay, recording and the pace know nothing of which it is. libseat gives it the card and
+    the devices, also in a unit of systemd; it draws with OpenGL into GBM and flips pages. `DrmOutputManager` of smithay does more, for several displays, which there are not.
+  - *One display:* the one that is plugged in from outside before the one that is built in, with the mode it prefers. Without any, everything goes on at 60 Hz and shows once there is one.
+  - *The pointer* is drawn by the compositor, as nobody else does. *Ctrl+Alt+F1 to F12* go to other consoles; meanwhile nothing is drawn or heard, and what is played goes on.
+  - *When Hub ends, what is played does too*, unlike on a desktop (ADR-0035): it had the only screen, and a new Hub could not have it. Players are asked to end first, so nothing is lost. If Hub crashes,
+    the compositor ends as well, and the console is back.
+  - *If it cannot start*, Hub says so on the console, and ends. Nothing is tried on a desktop.
+  - *Drawing by the processor:* the compositor says whether it has to (`listens`), and only then Hub allows mpv to do so. mpv would turn to X11 otherwise, and end.
+  - *A feature of the crate*, `direct`, which the Flatpak leaves out: its runtime has neither libseat nor libinput.
+  - *Tried* in a virtual machine only, drawn by the processor: all four kinds of content, full screen and decorated, recorded and not; the overlay; twenty changes of the console during a game; a program that keeps
+    the mouse; no display, at the start and during a game; `kill -9` of Hub, the compositor and a player. *Measured* against a window in the same machine: frames wait as long, and none are lost, but for one or two of 150 in some runs of a decorated video.
+  - *Not tried:* any real graphics card, display, gamepad or notebook.
+  - *Cost:* a program that draws by the processor and starts its next frame only when it is told to, as our windows do, shows every second or third frame if one takes longer than the display does: the visuals of the
+    `music-player` had 25 to 38 frames a second here, and 53 in a window. Telling it earlier made up for that, and had a decorated game wait twice as long, so it is not done.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

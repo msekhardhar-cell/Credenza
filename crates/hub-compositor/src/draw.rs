@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use calloop::timer::{TimeoutAction, Timer};
+use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::backend::renderer::element::render_elements;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
@@ -27,6 +29,7 @@ use smithay::wayland::presentation::Refresh;
 
 use hub_pipe::compositor::Layer;
 
+use crate::backend::Shown;
 use crate::glow::Glow;
 use crate::region::Fitted;
 use crate::screen::{Screen, frame_of};
@@ -37,6 +40,7 @@ render_elements! {
     Element<=GlesRenderer>;
     Window=Window,
     Glow=TextureShaderElement,
+    Arrow=MemoryRenderBufferRenderElement<GlesRenderer>,
 }
 
 /// What there is to draw of a `surface`, which is `at` this place.
@@ -89,6 +93,7 @@ impl Screen {
             self.shine();
         }
         let size = self.backend.size();
+        let draws_pointer = self.backend.draws_pointer();
         let renderer = self.backend.renderer();
         let elements = surfaces.iter().flat_map(|(surface, at, kind)| {
             let elements = elements_of(renderer, surface, *at, *kind);
@@ -98,16 +103,43 @@ impl Screen {
         if let Some(Some(glow)) = self.glow.as_ref().filter(|_| glows) {
             elements.push(Element::Glow(glow.element(renderer, size)));
         }
-        let states = match self.backend.show(&mut self.damage, &elements) {
-            Ok(states) => states,
+        if let Some(at) = self.pointer.arrow_at().filter(|_| !draws_pointer) {
+            match self.arrow.element(renderer, at, size.h) {
+                Ok(arrow) => elements.insert(0, Element::Arrow(arrow)),
+                Err(error) => tracing::warn!(%error, "the pointer cannot be drawn"),
+            }
+        }
+        let shown = match self.backend.show(&mut self.damage, &elements) {
+            Ok(shown) => shown,
             Err(error) => return tracing::error!(error, "a frame is lost"),
         };
         self.is_wanted = false;
+        let states = match shown {
+            Shown::Yes(states) => states,
+            Shown::Nowhere(time) => {
+                self.drawn = Some(RenderElementStates::default());
+                return self.want_after(time);
+            }
+        };
         self.pace.drew(Instant::now());
         if self.captures.is_wanted() {
             self.captures.take(self.backend.renderer(), size, &elements);
         }
         self.drawn = Some(states);
+    }
+
+    /// Has programs go on after this `time`, as nobody else says when to.
+    fn want_after(&mut self, time: Duration) {
+        let timer = Timer::from_duration(time);
+        let wanted = |_, (): &mut (), screen: &mut Self| {
+            screen.wanted();
+            // Something is to be drawn as soon as that can be seen.
+            screen.is_due = true;
+            TimeoutAction::Drop
+        };
+        if let Err(error) = self.events.insert_source(timer, wanted) {
+            tracing::warn!(%error, "there is no timer");
+        }
     }
 
     /// Has the glow take in what the player shows now.

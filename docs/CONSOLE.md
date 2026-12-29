@@ -1,0 +1,38 @@
+# Credenza without a desktop
+
+On a machine without a desktop, log in at the console and start it:
+
+```sh
+hub-desktop
+```
+
+It has the whole screen then, with everything that it opens. If a desktop runs, it is a window there, as always. Quitting leads
+back to the console, and ends what is still played.
+
+## What it needs
+
+- Linux with systemd. It was tried on Fedora 44, in a virtual machine only: no real graphics card, display or gamepad yet.
+- A login at the machine itself. Over SSH nobody gives it the screen.
+- The drivers of the graphics card (`mesa-dri-drivers`), `libseat`, `libinput`, and PipeWire with WirePlumber for sound.
+- A build from the sources, see [`DEVELOPMENT.md`](../DEVELOPMENT.md). The Flatpak is for desktops.
+
+## Displays
+
+It shows on one display: one that is plugged in from outside, or else the one that is built in, with the resolution that the display
+prefers. Displays can be plugged in and out while something is played. If there is none, everything goes on, and shows once there is.
+
+## Keys
+
+| | |
+|---|---|
+| Ctrl+Alt+F1 to F12 | Another console. What is played goes on, and is there when you come back |
+
+## If something goes wrong
+
+- *It does not start:* the reason is on the console.
+- *It hangs:* go to another console, log in, and end it with `pkill hub-desktop`. The first console is back then.
+
+## What does not work
+
+- Programs that only know X11: there is nothing to show them.
+- HDR, and more than one display at a time.

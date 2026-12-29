@@ -24,10 +24,26 @@ pub struct Part {
     pub glow: bool,
 }
 
+/// Where the compositor shows what it does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum On {
+    /// All over the screen of the desktop.
+    Desktop,
+    /// In a window of it.
+    Window,
+    /// On the console, as there is no desktop.
+    Console,
+}
+
 /// How to start the `compositor`, which opens its displays in this `folder`.
-pub fn plan(compositor: &Path, folder: &Path, windowed: bool) -> LaunchPlan {
+pub fn plan(compositor: &Path, folder: &Path, on: On) -> LaunchPlan {
+    let option = match on {
+        On::Desktop => None,
+        On::Window => Some("--windowed"),
+        On::Console => Some("--direct"),
+    };
     let plan = LaunchPlan::new(compositor)
-        .args(windowed.then_some("--windowed"))
+        .args(option)
         .arg("--folder")
         .arg(folder);
     plan.piped(hub_pipe::quit())
@@ -103,7 +119,7 @@ mod tests {
 
     #[test]
     fn it_is_told_where_programs_look_for_it() {
-        let plan = plan("hub-compositor".as_ref(), "/run/a".as_ref(), true);
+        let plan = plan("hub-compositor".as_ref(), "/run/a".as_ref(), On::Window);
         assert_eq!(plan.args_slice(), ["--windowed", "--folder", "/run/a"]);
         assert!(plan.pipe().is_some());
     }

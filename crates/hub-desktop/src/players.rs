@@ -10,13 +10,14 @@ use hub_core::{
 use hub_players::comic::{self, ComicReader};
 use hub_players::emulator::Emulators;
 use hub_players::files;
-use hub_players::mpv::{Begin, VideoPlayer};
+use hub_players::mpv::{self, Begin, VideoPlayer};
 use hub_players::music::{self, Listening, MusicPlayer, Track};
 use hub_players::retroarch::Install;
 use hub_traits::LaunchPlan;
 
 use crate::dirs::Dirs;
 use crate::input::SharedInput;
+use crate::own_screen;
 use crate::programs::own_program;
 
 /// What plays each type of content.
@@ -148,8 +149,10 @@ impl Players {
             (video, settings, state.progress().of(video.id))
         });
         let all = chosen.videos(&Scope::Kind(ContentKind::Video));
-        self.video
-            .launch_plan(episodes, (start, begin), (&all, texts), gamepad_mappings)
+        let plan =
+            self.video
+                .launch_plan(episodes, (start, begin), (&all, texts), gamepad_mappings);
+        drawn(plan)
     }
 
     /// How to play the video of the screen `capture`, as is `chosen` for all videos.
@@ -172,11 +175,19 @@ impl Players {
             ..chosen.videos(&Scope::Kind(ContentKind::Video))
         };
         let videos = std::iter::once((&video, VideoSettings::default(), None));
-        self.video.launch_plan(
+        drawn(self.video.launch_plan(
             videos,
             (0, &Begin::default()),
             (&all, texts),
             gamepad_mappings,
-        )
+        ))
+    }
+}
+
+/// How mpv starts by its `plan` where no graphics card draws.
+fn drawn(plan: LaunchPlan) -> LaunchPlan {
+    match own_screen::is_by_processor() {
+        true => mpv::may_draw_by_processor(plan),
+        false => plan,
     }
 }

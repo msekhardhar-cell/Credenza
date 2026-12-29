@@ -58,7 +58,9 @@ pub(super) struct Framed {
 /// it by its `plan`.
 pub(super) fn frame(title: &str, plan: LaunchPlan, frame: Option<Frame>) -> (LaunchPlan, Framed) {
     let plain = frame.is_some().then(|| plan.clone());
-    let awake = frame.is_some().then(|| Awake::keep(title));
+    // Without a desktop nobody turns the screen off.
+    let has_desktop = !own_screen::is_all_there_is();
+    let awake = (frame.is_some() && has_desktop).then(|| Awake::keep(title));
     let Frame { mode, played } = frame.unwrap_or_else(Frame::whole);
     let plan = match played {
         // It can get another mode while it plays.
@@ -156,7 +158,7 @@ impl Handoff {
         for said in screen.take() {
             tracing::debug!(?said, "the compositor");
             match said {
-                Said::Listens => {}
+                Said::Listens { .. } | Said::Fails { .. } => {}
                 Said::Shown => {
                     let mut playing = self.playing.borrow_mut();
                     if let Some(framed) = playing.as_mut().and_then(|it| it.framed.as_mut()) {

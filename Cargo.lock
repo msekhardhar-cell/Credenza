@@ -2361,7 +2361,7 @@ dependencies = [
  "i-slint-core",
  "i-slint-renderer-femtovg",
  "i-slint-renderer-software",
- "input",
+ "input 0.10.0",
  "libseat",
  "libudev-sys",
  "memmap2",
@@ -2924,6 +2924,18 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.2",
+]
+
+[[package]]
+name = "input"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fbdc09524a91f9cacd26f16734ff63d7dc650daffadd2b6f84d17a285bd875a9"
+dependencies = [
+ "bitflags 2.13.2",
+ "input-sys",
+ "libc",
+ "udev",
 ]
 
 [[package]]
@@ -5220,6 +5232,7 @@ dependencies = [
  "atomic_float",
  "bitflags 2.13.2",
  "calloop 0.14.5",
+ "cc",
  "cgmath",
  "cursor-icon",
  "downcast-rs",
@@ -5227,10 +5240,14 @@ dependencies = [
  "drm-ffi",
  "drm-fourcc",
  "errno",
+ "gbm",
  "gl_generator",
  "indexmap",
+ "input 0.9.1",
  "libc",
  "libloading",
+ "libseat",
+ "pkg-config",
  "profiling",
  "rand",
  "rustix 1.1.7",
@@ -5239,6 +5256,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "udev",
  "wayland-client",
  "wayland-cursor",
  "wayland-egl",

@@ -7,7 +7,7 @@ use calloop::timer::{TimeoutAction, Timer};
 use hub_pipe::compositor::{Layer, Said};
 use smithay::backend::input::{
     AbsolutePositionEvent, Axis, ButtonState, Event, InputBackend, InputEvent, KeyState,
-    KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
+    KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
 };
 use smithay::desktop::utils::under_from_surface_tree;
 use smithay::desktop::{PopupManager, WindowSurfaceType};
@@ -38,7 +38,7 @@ pub struct Pointer {
     /// Until when it shows, if it does.
     pub until: Option<Instant>,
     /// Where on the screen it was last.
-    place: Point<f64, Logical>,
+    pub place: Point<f64, Logical>,
     /// How the window that it is on is drawn. What the player hears of it is said in the pixels of
     /// that.
     pub at: Fitted,
@@ -59,6 +59,12 @@ impl Default for Pointer {
 }
 
 impl Pointer {
+    /// Where an arrow is to be drawn, if the pointer shows and has no picture of its own.
+    pub fn arrow_at(&self) -> Option<Point<f64, Logical>> {
+        let is_named = matches!(self.image, CursorImageStatus::Named(_));
+        (self.until.is_some() && is_named).then_some(self.place)
+    }
+
     /// What is to be drawn for it and where, if that is not up to the desktop.
     pub fn drawn(&self) -> Option<(WlSurface, Fitted)> {
         let (Some(_), CursorImageStatus::Surface(surface)) = (self.until, &self.image) else {
@@ -78,6 +84,16 @@ impl Pointer {
     }
 }
 
+/// The console that `key` goes to, which is Ctrl+Alt+F1 and so on.
+fn console_of(key: Keysym) -> Option<i32> {
+    let first = Keysym::XF86_Switch_VT_1.raw();
+    let last = Keysym::XF86_Switch_VT_12.raw();
+    let number = (first..=last)
+        .contains(&key.raw())
+        .then(|| key.raw() - first + 1)?;
+    i32::try_from(number).ok()
+}
+
 impl Screen {
     /// Passes on what the desktop says of the keyboard and the mouse.
     pub fn input<I: InputBackend>(&mut self, event: InputEvent<I>) {
@@ -89,6 +105,22 @@ impl Screen {
                 let size = self.backend.size();
                 let place = event.position_transformed((size.w, size.h).into());
                 self.move_pointer(place, event.time_msec());
+            }
+            // Without a desktop, nobody else knows where the pointer is.
+            InputEvent::PointerMotion { event } => {
+                self.moved(Moved {
+                    by: event.delta(),
+                    plain: event.delta_unaccel(),
+                    time: Duration::from_micros(event.time()),
+                });
+                let size = self.backend.size().to_f64();
+                let place = self.pointer.place + event.delta();
+                // The last row and column still belong to a window.
+                let place = (
+                    place.x.clamp(0.0, (size.w - 1.0).max(0.0)),
+                    place.y.clamp(0.0, (size.h - 1.0).max(0.0)),
+                );
+                self.move_pointer(place.into(), event.time_msec());
             }
             InputEvent::PointerButton { event } => {
                 if event.state() == ButtonState::Pressed {
@@ -149,10 +181,16 @@ impl Screen {
         let filter = |screen: &mut Self, held: &ModifiersState, key: KeysymHandle<'_>| {
             let only_shift = held.shift && !(held.ctrl || held.alt || held.logo);
             let is_it = matches!(key.modified_sym(), Keysym::Tab | Keysym::ISO_Left_Tab);
+            let console = console_of(key.modified_sym());
             match state {
                 KeyState::Pressed if has_hub && only_shift && is_it => {
                     screen.taken_key = Some(code);
                     FilterResult::Intercept(true)
+                }
+                KeyState::Pressed if console.is_some() && !screen.backend.is_window() => {
+                    screen.taken_key = Some(code);
+                    screen.go_to_console(console.unwrap_or(1));
+                    FilterResult::Intercept(false)
                 }
                 // The player has not heard that it was pressed either.
                 KeyState::Released if screen.taken_key == Some(code) => {
@@ -182,7 +220,8 @@ impl Screen {
             self.show_pointer();
             self.hide_pointer_later();
         }
-        if matches!(self.pointer.image, CursorImageStatus::Surface(_)) {
+        let is_drawn = matches!(self.pointer.image, CursorImageStatus::Surface(_));
+        if is_drawn || !self.backend.draws_pointer() {
             self.go_along();
         }
     }

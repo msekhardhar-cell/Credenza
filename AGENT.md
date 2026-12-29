@@ -52,10 +52,13 @@ These are project laws. Do not violate them without explicit human approval.
    the user added, and is run directly (ADR-0079, ADR-0089); video → external **mpv** (third-party); music → first-party **music-player**, comics → first-party
    **comic-reader** — all launched and supervised as child processes. So is the first-party **file-explorer**, a
    tool for the files of the user and no type of content (ADR-0074), and the third-party **Chromium** that Hub
-   installs, a tool for the web (ADR-0083). Hub never
+   installs, a tool for the web (ADR-0083). Without a desktop, Hub is the session of the machine
+   (ADR-0092): it sets up keyboard, mouse, gamepads, sound, network, Bluetooth and the display through the
+   services of the system, and can turn the machine off. It is no desktop: everything beyond that needs
+   explicit human approval. Hub never
    embeds, wraps, or reimplements a player. The script it passes to mpv draws the
    controls over a video and keeps the position; playing is all done by mpv, and the script
-   only gives it commands. (ADR-0012, ADR-0014, ADR-0039, ADR-0040, ADR-0041, ADR-0079, ADR-0083, ADR-0089)
+   only gives it commands. (ADR-0012, ADR-0014, ADR-0039, ADR-0040, ADR-0041, ADR-0079, ADR-0083, ADR-0089, ADR-0092)
 2. **Handoff is sequential and total — except background audio.** While a game or
    video child runs, it owns the display, input and audio; Hub releases input and
    audio, stays behind it with a question that can stop it, and
@@ -102,7 +105,8 @@ These are project laws. Do not violate them without explicit human approval.
 5. **Slint presents the UI.** The frontend is a single Slint window using Slint's
    standard renderer. Do **not** build a custom wgpu compositor for it and do **not**
    depend on the `wgpu` crate directly. The `hub-compositor` is no part of the frontend: it only
-   places finished windows, that of Hub among them, and gives them to be recorded (ADR-0088, ADR-0091). Below the scene, and only there, `hub-shader`
+   places finished windows, that of Hub among them, in a window of the desktop or on the screen itself, and gives them to be
+   recorded (ADR-0088, ADR-0091, ADR-0092). Below the scene, and only there, `hub-shader`
    draws the backdrop with OpenGL, through Slint's rendering notifier. All GLSL, OpenGL
    and `unsafe` for it stays in that crate. The `music-player` uses it too, for what moves with
    the music. (ADR-0012, ADR-0032, ADR-0038)
@@ -123,7 +127,7 @@ These are project laws. Do not violate them without explicit human approval.
 | UI engine      | Slint (`~1.19`) + `slint_interpreter` for runtime skins; Slint's standard renderer presents the window |
 | Backdrops      | `hub-shader`: GLSL on `glow`, drawings by `resvg`, below the Slint scene; the theme's `backdrop.slint` where that is not possible (ADR-0032) |
 | Games          | **External RetroArch** (child process), built from `vendor/retroarch` with cores and shaders in fixed versions, SDL2 for gamepads; and emulators that Hub installs or the user adds (ADR-0041); programs of the user, run directly (ADR-0079) |
-| The screen     | `hub-compositor`: one Wayland compositor on `smithay` in a window of the desktop (`winit`, OpenGL), without X11, for Hub and all that it opens; started first & supervised like a player (ADR-0088, ADR-0091) |
+| The screen     | `hub-compositor`: one Wayland compositor on `smithay` in a window of the desktop (`winit`, OpenGL), or on the screen itself (DRM, GBM, `libseat`, `libinput`; not in the Flatpak), without X11, for Hub and all that it opens; started first & supervised like a player (ADR-0088, ADR-0091, ADR-0092) |
 | Installing emulators | `hub-installer`: fixed versions, checked by SHA-256, on threads of its own; files come through the `Downloads` port, which the host has on `ureq` (ADR-0081, ADR-0082) |
 | Video          | **External mpv** (child process), with a Lua script for the controls (ADR-0039, ADR-0040) |
 | Comics         | **First-party external app** `comic-reader`: `zip`, `image` (JPEG, PNG, WebP), `fast_image_resize`; its interface is compiled in with `slint-build`; launched & supervised like a player (ADR-0014, ADR-0036) |
@@ -172,7 +176,8 @@ checked.
 
 1. **Code:** `cargo build`, `cargo clippy` (zero warnings), and `cargo test` all
    green.
-2. **Running app:** run it (`cargo run -p hub-desktop`), observe the real behaviour,
+2. **Running app:** run it in the virtual machine of `scripts/vm`, and nowhere else (`scripts/vm/trial.sh`,
+   [`DEVELOPMENT.md`](./DEVELOPMENT.md) section 2), full screen and decorated, observe the real behaviour,
    and capture evidence — a screenshot of the UI and/or the relevant `tracing`
    logs. For a handoff change, confirm the child player (RetroArch/mpv) actually
    launched and that Hub regained control cleanly on exit. Do not trust

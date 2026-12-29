@@ -60,7 +60,13 @@ pub enum Asked {
 #[serde(tag = "method", content = "params", rename_all = "kebab-case")]
 pub enum Said {
     /// Windows can come, to the displays of all [layers](Layer).
-    Listens,
+    Listens {
+        /// Whether there is no graphics card that draws, so that the processor has to.
+        #[serde(default)]
+        by_processor: bool,
+    },
+    /// There is no screen to be had, for this reason. It ends.
+    Fails { why: String },
     /// The player shows something.
     Shown,
     /// Shift+Tab was pressed, which the player does not hear if it was started so.

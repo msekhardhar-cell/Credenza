@@ -83,10 +83,10 @@ Phần cứng giả:
 | Wi-Fi | `mac80211_hwsim` và `hostapd` | Cần gói `kernel-modules-internal` |
 | Bluetooth | `hci_vhci` và `btvirt` | Fedora không đóng gói `btvirt`, phải dựng từ mã nguồn BlueZ |
 
-- [ ] 0.1 Hai script, và container để biên dịch
-- [ ] 0.2 Bản hiện tại của `own-capture` chạy lồng trong máy ảo: Hub, một game toàn màn hình và decorated, một video, quay màn hình
-- [ ] 0.3 Ghi lại số đo gốc của bản đó: số khung bị rớt, thời gian chờ của một nửa số khung. Các giai đoạn sau so với số này
-- [ ] 0.4 Mọi test chạy qua trong máy ảo
+- [x] 0.1 Hai script, và container để biên dịch
+- [x] 0.2 Bản hiện tại của `own-capture` chạy lồng trong máy ảo: Hub, một game toàn màn hình và decorated, một video, quay màn hình
+- [x] 0.3 Ghi lại số đo gốc của bản đó: số khung bị rớt, thời gian chờ của một nửa số khung. Các giai đoạn sau so với số này
+- [x] 0.4 Mọi test chạy qua trong máy ảo
 
 **Xong khi** một lệnh tạo được máy ảo từ đầu, và lệnh khác đưa nó về trạng thái ban đầu.
 
@@ -102,7 +102,7 @@ Phần cứng giả:
 | 5 | Display | 1 | 0096 |
 | 6 | Tắt máy, khởi động lại, về dòng lệnh | 1 | 0097 |
 
-Mỗi giai đoạn là một nhánh và một pull request, người duy trì xem và merge. Làm lần lượt, dừng lại báo kết quả sau mỗi giai đoạn.
+Mỗi giai đoạn là một nhánh, nhánh sau dựa trên nhánh trước: `own-capture`, `session-0-vm`, `session-1-direct`, `session-2-input`, ... Không merge gì vào `main`.
 
 ### Giai đoạn 1: ra màn hình trực tiếp
 
@@ -113,9 +113,9 @@ nếu 1.2 cho kết quả xấu thì vẫn dừng được mà không mất gì.
 
 **Cách làm**
 
-- [ ] 1.1 `hub-compositor/src/backend.rs`: gom khoảng 25 chỗ gọi thẳng cửa sổ winit (trong `capture`, `draw`, `input`, `lock`, `main`, `screen`) sau một
+- [x] 1.1 `hub-compositor/src/backend.rs`: gom khoảng 25 chỗ gọi thẳng cửa sổ winit (trong `capture`, `draw`, `input`, `lock`, `main`, `screen`) sau một
   `enum Backend { Window, Direct }`. Hành vi không đổi, là một commit riêng
-- [ ] 1.2 `hub-compositor/src/direct.rs`, bật bằng `--direct`:
+- [x] 1.2 `hub-compositor/src/direct.rs`, bật bằng `--direct`:
 
   | Việc | Bằng gì của smithay 0.7.1 |
   |---|---|
@@ -125,11 +125,11 @@ nếu 1.2 cho kết quả xấu thì vẫn dừng được mà không mất gì.
   | Bàn phím, chuột | `LibinputInputBackend` |
   | Cắm rút màn hình | `UdevBackend` |
 
-- [ ] 1.3 Con trỏ chuột: không còn desktop vẽ hộ, nên compositor tự vẽ một mũi tên. Chuột chỉ báo đi bao xa, nên compositor tự giữ vị trí
-- [ ] 1.4 Ctrl+Alt+F1 đến F12, và dừng vẽ, dừng nghe khi TTY khác đang hiện
-- [ ] 1.5 Hub: `own_screen.rs` nhận ra không có desktop và báo compositor chạy trực tiếp. Khi compositor không mở được, in lỗi ra dòng lệnh thay vì thử mở qua desktop. Bỏ bước
+- [x] 1.3 Con trỏ chuột: không còn desktop vẽ hộ, nên compositor tự vẽ một mũi tên. Chuột chỉ báo đi bao xa, nên compositor tự giữ vị trí
+- [x] 1.4 Ctrl+Alt+F1 đến F12, và dừng vẽ, dừng nghe khi TTY khác đang hiện
+- [x] 1.5 Hub: `own_screen.rs` nhận ra không có desktop và báo compositor chạy trực tiếp. Khi compositor không mở được, in lỗi ra dòng lệnh thay vì thử mở qua desktop. Bỏ bước
   "để desktop hiển thị" khi trình phát không hiện được
-- [ ] 1.6 Không có màn hình nào thì chương trình vẫn chạy tiếp, theo nhịp 60 Hz
+- [x] 1.6 Không có màn hình nào thì chương trình vẫn chạy tiếp, theo nhịp 60 Hz
 
 **Phải trả lời được trong giai đoạn này**
 
@@ -142,6 +142,13 @@ nếu 1.2 cho kết quả xấu thì vẫn dừng được mà không mất gì.
 **Thử:** Hub, bốn loại nội dung và overlay, mỗi loại ở **toàn màn hình và decorated**; quay màn hình; chuyển TTY 20 lần khi đang chơi; game giữ chuột; chạy lồng vẫn như số đo gốc.
 
 **Xong khi** các mục trên đúng, và khung bị rớt không nhiều hơn khi chạy lồng trong cùng máy ảo.
+
+**Kết quả (2026-12-29, nhánh `session-1-direct`):** cả ba câu hỏi đều trả lời được theo cách đầu tiên: vẽ thẳng vào GBM bằng CPU được, libseat cho phép compositor nằm trong unit
+của systemd, và Hub đủ nhanh. Khung rớt: 0, trừ một hai khung trong vài lần chạy video decorated. Khác với kế hoạch:
+
+- Thoát Hub thì thứ đang chơi cũng kết thúc. Trên desktop nó vẫn sống như cũ, nhưng ở đây nó giữ mất màn hình
+- Runtime của Flatpak không có libseat và libinput, nên phần chạy trực tiếp là một feature mà Flatpak bỏ ra. Chưa dựng thử file Flatpak, chỉ mới dựng compositor không có feature đó
+- Hình chuyển động của nhạc khi vẽ bằng CPU chỉ được 25 đến 38 khung mỗi giây, trong cửa sổ là 53. Lý do và cách đã thử ở ADR-0092
 
 ### Giai đoạn 2: input
 
@@ -362,8 +369,8 @@ Người duy trì đã chấp nhận đổi luật. Câu chữ cụ thể, đưa
 | Phụ thuộc mới làm khó việc dựng Flatpak | Kiểm tra dựng Flatpak ở giai đoạn 1, 3 và 4 |
 | Credenza dần thành một desktop | Luật 1 mới: thêm gì ngoài kế hoạch đều phải duyệt |
 
-## 7. Câu hỏi còn lại
+## 7. Đã quyết định
 
-1. **Giữ code của giai đoạn 1 thay vì bỏ đi?** Đề xuất: giữ, lý do ở đầu giai đoạn đó.
-2. **Mỗi lúc một bố cục bàn phím, không có phím chuyển?** Đề xuất: đúng vậy, theo quy tắc không thêm phím tắt.
-3. **Các giai đoạn dựa trên `own-capture`, hay chờ nhánh đó merge vào `main` trước?** Đề xuất: thử `own-capture` trong máy ảo (bước 0.2), bạn merge, rồi mới bắt đầu giai đoạn 1.
+1. Code của giai đoạn 1 được giữ
+2. Mỗi lúc một bố cục bàn phím, không có phím chuyển
+3. Các giai đoạn dựa trên `own-capture`, và chưa merge vào `main`

@@ -1,0 +1,48 @@
+//! The screen itself, in a build for desktops alone (ADR-0092): there is none.
+
+use std::time::Duration;
+
+use anyhow::{Result, bail};
+use calloop::LoopHandle;
+use smithay::backend::renderer::damage::OutputDamageTracker;
+use smithay::backend::renderer::element::RenderElement;
+use smithay::backend::renderer::gles::GlesRenderer;
+use smithay::utils::{Physical, Size};
+
+use crate::backend::Shown;
+use crate::screen::Screen;
+
+/// Which there cannot be.
+pub enum Direct {}
+
+impl Direct {
+    pub fn open(_: &LoopHandle<'static, Screen>) -> Result<Self> {
+        bail!("this build of Credenza needs a desktop");
+    }
+
+    pub fn renderer(&mut self) -> &mut GlesRenderer {
+        match *self {}
+    }
+
+    pub fn size(&self) -> Size<i32, Physical> {
+        match *self {}
+    }
+
+    pub fn refresh(&self) -> Option<i32> {
+        match *self {}
+    }
+
+    pub fn show<E: RenderElement<GlesRenderer>>(
+        &mut self,
+        _: &mut OutputDamageTracker,
+        _: &[E],
+    ) -> Shown {
+        // Said here too, as nothing else would make one.
+        let _ = Shown::Nowhere(Duration::ZERO);
+        match *self {}
+    }
+}
+
+impl Screen {
+    pub(crate) fn go_to_console(&mut self, _: i32) {}
+}

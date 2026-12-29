@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use hub_core::language::MessageTexts;
 use hub_core::{ContentKind, ItemId, KeptItem, Mode, MusicAction, Reached};
@@ -37,6 +37,8 @@ use overlay::Over;
 
 /// How often to look for what is reported of a player.
 const POLL_EVERY: Duration = Duration::from_millis(50);
+/// How long to wait for what is played to end with Hub. The supervisor ends it by force before that.
+const ENDS_WITHIN: Duration = Duration::from_secs(12);
 /// How often to look what the music does.
 const FOLLOW_MUSIC_EVERY: Duration = Duration::from_millis(100);
 
@@ -433,6 +435,9 @@ impl Handoff {
         }
         self.music_timer.stop();
         self.take_music();
+        if own_screen::is_all_there_is() {
+            self.end_all();
+        }
         if !self.music.is_shown() {
             self.end_music();
         }
@@ -441,6 +446,50 @@ impl Handoff {
             self.end_around();
         }
         is_left
+    }
+
+    /// Ends all that is played, and waits for that: the screen goes with Hub, and there is no other
+    /// (ADR-0092).
+    fn end_all(&self) {
+        let until = Instant::now() + ENDS_WITHIN;
+        if let Some(mut playing) = self.playing.take() {
+            tracing::info!(title = playing.title, "ending the player with Credenza");
+            self.timer.stop();
+            self.end(&playing);
+            let mut lines = Vec::new();
+            loop {
+                let left = until.saturating_duration_since(Instant::now());
+                match playing.reports.recv_timeout(left) {
+                    Ok(Report::Said(line)) => lines.push(line),
+                    Ok(Report::Running { .. }) => {}
+                    Ok(Report::Ended(_) | Report::Failed(_)) => break,
+                    Err(error) => {
+                        tracing::warn!(%error, "the player does not end");
+                        break;
+                    }
+                }
+            }
+            self.follow_comic(&mut playing, &lines);
+            if let Some(ticket) = playing.ticket.take() {
+                self.storage.store.end_session(&ticket, Some(now()));
+            }
+            self.finish_viewing();
+        }
+        if self.music.is_shown() {
+            self.music.stop();
+            while self.take_music().is_none() && Instant::now() < until {
+                std::thread::sleep(POLL_EVERY);
+            }
+        }
+    }
+
+    /// Keeps how far videos were watched, once their player is gone.
+    fn finish_viewing(&self) {
+        if let Some(viewed) = self.viewing.take() {
+            for watched in viewed.viewing.finish() {
+                self.keep(&watched);
+            }
+        }
     }
 
     /// Goes on with what is already `playing`.
@@ -574,7 +623,9 @@ impl Handoff {
         if let Some(ticket) = playing.ticket.take() {
             self.storage.store.end_session(&ticket, Some(now()));
         }
-        if let Some(plan) = playing.framed.take().and_then(|it| it.end(&report)) {
+        let plan = playing.framed.take().and_then(|it| it.end(&report));
+        // Without a desktop there is nothing else to be seen on.
+        if let Some(plan) = plan.filter(|_| !own_screen::is_all_there_is()) {
             tracing::warn!(?report, "it could not be shown here, so the desktop has to");
             let (tell, reports) = reporter();
             let plan = own_screen::on_desktop(plan);
@@ -588,11 +639,7 @@ impl Handoff {
             // It could not say what was read since another Hub had started it.
             self.frontend.scans().catch_up();
         }
-        if let Some(viewed) = self.viewing.take() {
-            for watched in viewed.viewing.finish() {
-                self.keep(&watched);
-            }
-        }
+        self.finish_viewing();
         self.drop_overlay();
         let title = std::mem::take(&mut playing.title);
         let changes_files = playing.changes_files;

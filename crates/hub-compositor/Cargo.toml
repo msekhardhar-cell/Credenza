@@ -1,7 +1,7 @@
 # hub-compositor — the screen of Hub and of all that it opens (ADR-0088, ADR-0091).
 #
-# A small Wayland compositor in a window of the desktop, for as long as Hub runs. A player takes a
-# region of that window for the whole screen, and it draws what Hub has around and over it. Hub can
+# A small Wayland compositor in a window of the desktop, or on the screen itself where there is no
+# desktop, for as long as Hub runs. A player takes a region of that for the whole screen, and it draws what Hub has around and over it. Hub can
 # have what shows, to record it. It knows nothing of Hub but the messages of hub-pipe.
 [package]
 name = "hub-compositor"
@@ -10,14 +10,24 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["direct"]
+# The screen itself, where there is no desktop (ADR-0092). A Flatpak has none of the libraries for that.
+direct = [
+    "smithay/backend_gbm",
+    "smithay/backend_libinput",
+    "smithay/backend_session_libseat",
+    "smithay/backend_udev",
+]
+
 [dependencies]
 hub-pipe = { path = "../hub-pipe" }
 
-# Without what a compositor needs to have the screen for itself, and without Xwayland.
+# Without Xwayland.
 smithay = { version = "0.7.1", default-features = false, features = [
-    # Only to know which graphics card draws.
-    "backend_drm",
     "backend_winit",
+    # Even in a window, to know which graphics card draws.
+    "backend_drm",
     "wayland_frontend",
     "desktop",
 ] }

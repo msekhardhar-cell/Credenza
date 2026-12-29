@@ -78,12 +78,13 @@ It has no messages of its own. Told to end, it stops copying and deletes what is
 | Hub | `plays` | `on`, `overlay_key` | A player is about to come, or is over. What it showed last stays between two of its windows. With `overlay_key`, Shift+Tab is for Hub and the player does not hear it |
 | Hub | `ends` | | The player was asked to end. What it opens from now on is not shown |
 | Hub | `region` | `part`, `glow` | To have the player in this part of the sheet, or on the whole screen if that is `null`: an array with how far from the left and from the top, how wide and how high, in fractions. The sheet is the largest 16:9 in the middle of the screen. With `glow`, the colors of the player are all around it, under the window that Hub has there |
-| Hub | `fullscreen` | `on` | To fill the screen of the desktop, or not |
-| Program | `listens` | | Windows can come |
+| Hub | `fullscreen` | `on` | To fill the screen of the desktop, or not. Without a desktop it always does |
+| Program | `listens` | `by_processor` | Windows can come. `by_processor` if there is no graphics card that draws |
+| Program | `fails` | `why` | There is no screen to be had. It ends |
 | Program | `shown` | | The player shows something, for the first time since `plays` |
 | Program | `overlay` | | Shift+Tab was pressed |
 
-It starts nothing. In the folder that `--folder` names there is a Wayland display for each layer, from the back to the front:
+It starts nothing. With `--direct` it has the screen itself, without a desktop ([`CONSOLE.md`](./CONSOLE.md)). In the folder that `--folder` names there is a Wayland display for each layer, from the back to the front:
 
 | Display | Whose windows |
 |---|---|

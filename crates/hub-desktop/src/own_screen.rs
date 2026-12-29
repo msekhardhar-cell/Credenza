@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow, bail};
-use hub_players::compositor::{self, Layer, Said};
+use hub_players::compositor::{self, Layer, On, Said};
 use hub_supervisor::{PlayerSupervisor, is_in_flatpak};
 use hub_traits::{LaunchPlan, Report, Reporter, Running, Supervisor};
 
@@ -30,11 +30,26 @@ struct Place {
     folder: PathBuf,
     /// The display of the desktop.
     outside: String,
+    /// Whether there is a desktop at all.
+    has_desktop: bool,
+    /// Whether no graphics card draws, once that is known.
+    by_processor: OnceLock<bool>,
 }
 
 /// Whether there is one, which there can be on Linux only.
 pub fn is_on() -> bool {
     PLACE.get().is_some()
+}
+
+/// Whether there is no desktop, so that nothing can be seen but on it (ADR-0092).
+pub fn is_all_there_is() -> bool {
+    PLACE.get().is_some_and(|place| !place.has_desktop)
+}
+
+/// Whether it is known that no graphics card draws here, so that the processor has to.
+pub fn is_by_processor() -> bool {
+    let place = PLACE.get();
+    place.is_some_and(|place| place.by_processor.get() == Some(&true))
 }
 
 /// Where windows for this `layer` go, if there is one.
@@ -50,12 +65,20 @@ pub fn prepare() {
     // Empty on a desktop that only has X11.
     let outside = std::env::var(DISPLAY).unwrap_or_default();
     let has_desktop = !outside.is_empty() || std::env::var_os("DISPLAY").is_some();
-    if is_off || !has_desktop || !cfg!(target_os = "linux") {
+    if is_off || !cfg!(target_os = "linux") {
         return;
     }
     let Some(folder) = new_folder() else { return };
     let hub = folder.join(Layer::Hub.socket());
-    if PLACE.set(Place { folder, outside }).is_ok() {
+    if PLACE
+        .set(Place {
+            folder,
+            outside,
+            has_desktop,
+            by_processor: OnceLock::new(),
+        })
+        .is_ok()
+    {
         // SAFETY: there is no other thread yet that could read the environment.
         #[allow(
             unsafe_code,
@@ -112,7 +135,12 @@ impl OwnScreen {
             return Ok(None);
         };
         let program = own_program(compositor::PROGRAM);
-        let plan = compositor::plan(&program, &place.folder, windowed);
+        let on = match place.has_desktop {
+            false => On::Console,
+            true if windowed => On::Window,
+            true => On::Desktop,
+        };
+        let plan = compositor::plan(&program, &place.folder, on);
         let plan = plan.env(DISPLAY, &place.outside);
         let (sender, reports) = channel();
         // Nobody is left to tell once Hub has ended.
@@ -127,10 +155,15 @@ impl OwnScreen {
             let left = until.saturating_duration_since(Instant::now());
             let report = screen.reports.recv_timeout(left);
             match report.context("it does not say that it is ready")? {
-                Report::Said(line) if compositor::read(&line) == Some(Said::Listens) => {
-                    return Ok(Some(Rc::new(screen)));
-                }
-                Report::Said(_) | Report::Running { .. } => {}
+                Report::Said(line) => match compositor::read(&line) {
+                    Some(Said::Listens { by_processor }) => {
+                        let _ = place.by_processor.set(by_processor);
+                        return Ok(Some(Rc::new(screen)));
+                    }
+                    Some(Said::Fails { why }) => bail!(why),
+                    _ => {}
+                },
+                Report::Running { .. } => {}
                 Report::Ended(ended) => bail!("it ended: {ended:?}"),
                 Report::Failed(error) => return Err(anyhow!("{error}")),
             }
