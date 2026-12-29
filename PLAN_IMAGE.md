@@ -2,7 +2,7 @@
 
 > Viết bằng tiếng Việt theo yêu cầu. Mã, chú thích, commit và tài liệu khác vẫn bằng tiếng Anh.
 
-**Trạng thái (2026-12-30):** đã được duyệt, đang làm giai đoạn 0. Nối tiếp [`PLAN.md`](./PLAN.md), nhánh `session-6-leave`.
+**Trạng thái (2026-12-30):** đã được duyệt, giai đoạn 0 đã xong, đang làm giai đoạn 1. Nối tiếp [`PLAN.md`](./PLAN.md), nhánh `session-6-leave`.
 
 ## 1. Mục tiêu
 
@@ -45,6 +45,7 @@ Vậy image vào khoảng **1 GB khi nén**, chưa tính phân vùng khởi đ�
 ### 4.1 Nền: Fedora tối thiểu, dựng bằng mkosi
 Không dùng bootc. Nó nặng hơn hẳn, và `/usr` chỉ đọc nên gói cài lúc đang chạy sẽ mất khi khởi động lại, trái với quyết định 1. Đánh đổi: không có sẵn cách quay lại cả hệ thống, nên dùng snapshot của btrfs trước mỗi lần cập nhật.
 
+- **Khởi động:** `shim` (Microsoft ký) → `grub2` (Fedora ký) → kernel. Fedora không có `systemd-boot` đã ký. `grub2` đọc thẳng các mục mà `kernel-install` ghi vào phân vùng khởi động, nên kernel cập nhật sau này đi đúng đường đó, và các kernel cũ vẫn còn trong menu (giữ Shift).
 - `packaging/image/`: cấu hình mkosi, danh sách gói, file đặt thêm. Dựng trong container, như `scripts/vm/build.sh`.
 - Một danh sách gói duy nhất, mỗi gói một lý do. Không cài gói "nên có" (`install_weak_deps=False`), không tài liệu.
 - Script dựng báo lỗi khi file nén vượt **1,2 GB**, để image không phình dần.
@@ -71,10 +72,16 @@ Credenza thành một gói RPM trong kho riêng có chữ ký, nên `dnf` cập 
 ## 5. Các giai đoạn
 
 ### Giai đoạn 0: bản Flatpak không bị hỏng
-- [ ] 0.1 Dựng Flatpak trọn vẹn từ `session-6-leave`
-- [ ] 0.2 Thử trong máy ảo có GNOME đầy đủ: bốn loại nội dung, hai chế độ, overlay, quay màn hình
+- [x] 0.1 Dựng Flatpak trọn vẹn từ `session-6-leave`
+- [x] 0.2 Thử trong máy ảo có GNOME đầy đủ: bốn loại nội dung, hai chế độ, overlay, quay màn hình
 
 **Xong khi** bản Flatpak làm được mọi thứ bản hiện tại làm được. Đây là điều kiện để merge các nhánh trước đó.
+
+**Kết quả (2026-12-30):** đạt, trong máy ảo Fedora 44 với GNOME 50.7, vẽ bằng CPU.
+- Bốn loại nội dung, mỗi loại ở cả hai chế độ. Overlay bằng Shift+Tab: đổi chế độ giữa game, mở trình duyệt đè lên game, thoát. Quay màn hình có tiếng.
+- Lần chạy đầu tự tải đủ emulator và trình duyệt. Flycast chạy như một chương trình riêng. Chương trình của hệ thống, cả loại chỉ biết X11, chạy được từ trong Flatpak.
+- **Lỗi tìm được và đã sửa:** khi không có card đồ hoạ, phim 1920×1080 mất khoảng nửa số hình. So với bản `main` hiện tại thì đây là lỗi mới. Trong cùng bài đo, trước và sau khi sửa: trang trí 149 → 247 khung, toàn màn hình 182 → 255 khung, mpv từ khoảng 400% xuống 46–74% CPU.
+- **Chưa thử:** GNOME trên máy thật với card đồ hoạ thật, hai màn hình, ghép Bluetooth.
 
 ### Giai đoạn 1: `.img` khởi động thẳng vào Credenza
 - [ ] 1.1 `packaging/image/`: cấu hình mkosi và script dựng trong container
@@ -83,6 +90,9 @@ Credenza thành một gói RPM trong kho riêng có chữ ký, nên `dnf` cập 
 - [ ] 1.4 Bỏ gói thừa: tìm xem ai kéo theo `gtk3`, `flite`, `iso-codes`, `python3-libs` và có bỏ được không
 - [ ] 1.5 `scripts/vm`: khởi động máy ảo bằng UEFI từ `.img`
 - [ ] 1.6 Codec: H.264, H.265, AV1 phát được bằng gói nào của Fedora
+  - AV1 và VP9 có sẵn. **H.265 không có** trong `ffmpeg` của Fedora.
+  - **H.264 không được đóng sẵn.** Fedora giải mã bằng `openh264` của Cisco, mà Cisco chỉ trả phí bằng sáng chế cho bản do chính máy người dùng tải từ Cisco. Trong image chỉ có gói rỗng `noopenh264`.
+  - Vậy phim H.264 chỉ phát được sau khi máy đã tải codec, xem 2.5.
 - [ ] 1.7 Các emulator tải về ở lần đầu (ADR-0078) có chạy khi không có X11 không
 - [ ] 1.8 Secure Boot: khởi động được khi đang bật không, bằng shim của Fedora
 
@@ -93,6 +103,7 @@ Credenza thành một gói RPM trong kho riêng có chữ ký, nên `dnf` cập 
 - [ ] 2.1 Chuỗi trang: ngôn ngữ, bàn phím, mạng, múi giờ, màn hình, âm thanh. Dùng lại các trang của *Settings*, chỉ thêm múi giờ
 - [ ] 2.2 Đi hết được bằng tay cầm, bỏ qua được từng trang
 - [ ] 2.3 USB và ổ ngoài tự gắn bằng `udisks2`, chép game và phim vào máy bằng *Files*, rút ra an toàn
+- [ ] 2.5 Codec tự tải ở lần đầu có mạng, bằng một service riêng chạy root: `openh264` từ kho của Cisco. H.265 cần `libavcodec-freeworld` của RPM Fusion: **người bảo trì quyết định trước khi phát hành**, vì liên quan bằng sáng chế
 - [ ] 2.4 Trang *Hardware*: cái gì chạy, cái gì thiếu driver, bằng lời dễ hiểu
 
 **Xong khi** một người chỉ có tay cầm đi từ máy mới tới lúc chơi một game chép từ USB.
