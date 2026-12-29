@@ -2,7 +2,7 @@
 
 Hub starts the programs of this workspace with a pipe at their standard input and output. The crate
 `hub-pipe` has both sides of it, and is the place to describe a new message. The `comic-reader`
-and the `file-explorer` (ADR-0075) and the `music-player` (ADR-0076) speak.
+and the `file-explorer` (ADR-0075), the `music-player` (ADR-0076) and the `hub-compositor` (ADR-0088) speak.
 
 | | |
 |---|---|
@@ -68,6 +68,20 @@ The `track` of a `status` is not there if nothing plays. It has `title`, `artist
 ### file-explorer
 
 It has no messages of its own. Told to end, it stops copying and deletes what is not complete.
+
+### hub-compositor
+
+| From | Method | Params | |
+|---|---|---|---|
+| Hub | `hold` | `on` | To hold the player where it is, or let it go on. The window stays and answers the desktop |
+| Program | `listens` | `display` | Hub's own windows can come to the Wayland display of this name. The first is under the player, and any other over it |
+| Program | `shown` | | The player shows something, and with it the window opened |
+| Program | `overlay` | | Shift+Tab was pressed. Only with `--overlay-key`, and then the player does not hear it |
+
+Told to end, it asks the player to, and ends with the exit code of that. When Hub is gone, a player that is held goes on.
+
+What Hub has around a game, `hub-desktop surround`, is Hub itself. It speaks in the same way, but what it says is only
+described in `crates/hub-desktop/src/surround.rs`, as both sides are always of the same build.
 
 ## What a program has to do
 

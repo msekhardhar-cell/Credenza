@@ -8,6 +8,7 @@ It says what holds and why, in short; measurements and what was tried for each d
 ## 1. Prerequisites
 
 - **Rust**, latest stable, with `rustfmt` and `clippy`; a C/C++ toolchain, `cmake` and `pkg-config`.
+- The headers of Wayland and xkbcommon, for the `hub-compositor`.
 - **GStreamer** with its headers (tried with 1.28). Fedora: `gstreamer1-devel gstreamer1-plugins-base-devel`
   to build, `gstreamer1-plugins-good gstreamer1-plugin-libav` to run.
 - **mpv** in `PATH`, built with `sdl2-gamepad`, which is off by default.
@@ -18,7 +19,7 @@ It says what holds and why, in short; measurements and what was tried for each d
 ## 2. Getting started
 
 ```sh
-cargo build                              # Hub and its three programs; "cargo run" alone builds only Hub
+cargo build                              # Hub and its four programs; "cargo run" alone builds only Hub
 vendor/retroarch/build.sh                # into target/retroarch; downloads about 300 MB the first time
 cargo run -p hub-desktop -- --windowed   # without the option it fills the screen
 ```
@@ -100,6 +101,8 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
 - `HUB_DESKTOP_NO_INSTALLS=1` keeps a new data folder from downloading all emulators (ADR-0078), some 500 MB,
   and the browser (ADR-0083), 210 MB.
   To try that as well, keep the data folder out of `/tmp`, where RPCS3 refuses its firmware.
+- `CREDENZA_COMPOSITOR=off` has the desktop show games instead of the `hub-compositor` (ADR-0088), which can also be started by hand:
+  `hub-compositor --windowed --region 0.1,0.1,0.8,0.8 -- <program>`.
 - `CREDENZA_SHADERS=0` has Slint draw the backdrops, to compare them with the shaders.
 - For a handoff without RetroArch, put a script called `retroarch` in a folder `retroarch` beside Hub's program, with an
   empty file for the core in `cores` there. For `mpv`, put a script first in `PATH`.
@@ -120,6 +123,7 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
 | `hub-pipe` | Messages between Hub and its own programs |
 | `hub-recorder` | Pictures and videos of the screen (portal, GStreamer) |
 | `hub-shader` | GLSL and OpenGL: backdrops, and the visuals of the `music-player` |
+| `hub-compositor` | The program that shows a game in a part of the screen (ADR-0088). Knows nothing of Hub but `hub-pipe` |
 | `hub-players` | A module for each player: launch plan, reports, control, BIOS files |
 | `hub-installer` | Installs emulators and gets them BIOS files, on threads of its own |
 | `hub-browser` | All about the browser that comes with Hub: finding, installing, updating, opening, removing |
@@ -204,8 +208,9 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0006 — Slint, with skins loaded at runtime** by `slint_interpreter`. Slint presents the window itself.
 - **0007 — Organizing content is customizing the interface**: a view is a query, a layout and a theme, all of it data.
 - **0009 — English only in source.** The `mindset` skill and the language files are exempt.
-- **0012 — A launcher with external players**, not a compositor. *Why:* RetroArch and mpv solve the hard part, with isolation
-  for free. *Cost:* nothing of Hub can be drawn into a player; the overlay is a window (ADR-0084).
+- **0012 — A launcher with external players.** *Why:* RetroArch and mpv solve the hard part, with isolation
+  for free. *Cost:* nothing of Hub can be drawn into a player. Around a game and over it, it can, since the
+  `hub-compositor` shows those (ADR-0088); over the others the overlay is a window (ADR-0084).
 - **0013 — Ports and adapters**: the core knows no platform.
 - **0014 — All four types hand off.** Music and comics are first-party programs. Music alone may play in the background.
 - **0043 — Released as one Flatpak for Bazzite with GNOME**, with mpv and RetroArch in it. Windows is paused; macOS, SteamOS
@@ -318,6 +323,21 @@ changed it, and add a new number for a new decision. Numbers are never used agai
     programs meanwhile, so only while something is played. In the overlay the keyboard works beside a gamepad, unlike ADR-0033.
   - *Cost:* an online game that is held loses its connection, and a game may see a button that is held when it goes on. Tried on GNOME
     only.
+- **0088 — The `hub-compositor` shows games**, those of RetroArch and of the emulators that Hub installs. It is a small Wayland compositor on
+  [smithay](https://github.com/Smithay/smithay), a program of its own in one window of the desktop, and starts the emulator. *Why:* each emulator
+  fills the screen in its own way, and Hub could show nothing beside one. Now Hub says which part of the screen a game has, and
+  has the rest for itself. It changes ADR-0012 and the overlay of ADR-0084 for games. Nothing is put into an emulator, which finds a screen as large as its part
+  and hands over its finished frames in the memory of the graphics card, as to any desktop. Gamepads never come by there.
+  - *Place on screen* is a setting for all games, a console or a game: the whole screen, the center or the left (`Placement` in `hub-core`). The picture around it is the
+    background of the game, or of its console.
+  - *What is around a game* is `hub-desktop surround`, a program that shows the picture and the overlay as windows of the compositor, because one
+    program can only have windows in one Wayland display. Its display is another one than that of the player, so nobody has to guess whose a window is.
+  - *A held game* stands still while the compositor goes on, so GNOME does not find that it does not respond. The compositor hears Shift+Tab itself, without the portal.
+  - *A frame is drawn as soon as it comes.* Players are answered only when the desktop wants the next one; one that fell a frame behind catches up (`pace.rs`).
+  - *If it ends before the game is seen*, the game starts without it, once. `CREDENZA_COMPOSITOR=off` always does so. After a restart of Hub the pipe is gone, and
+    the overlay is a window of the desktop as before.
+  - *Not there:* X11, so games for the PC stay in gamescope and the user's own emulators with the desktop; scaling and filters of its own;
+    anything but a picture around the game; holding the mouse for shooters; variable refresh rates and HDR.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

@@ -88,10 +88,7 @@ fn a_game_has_a_place_on_the_screen_where_that_can_be() {
         places_games: true,
         ..preferences()
     });
-    open(&mut pages, &["Games", "Emulators"]);
-    press(&mut pages, &[Confirm]);
-    assert_eq!(labels(&pages)[1], "Place on screen Not set · Whole screen");
-    press(&mut pages, &[Down, Confirm]);
+    open(&mut pages, &["Games", "Place on screen"]);
     let all = ["Not set ✓", "Whole screen ", "Center ", "Left "];
     assert_eq!(labels(&pages), all);
     let set = set_up(&mut pages, &[Down, Down, Confirm]);

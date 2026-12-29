@@ -354,7 +354,9 @@ impl SettingsPages {
             counts,
             request: &|settings| self.request(settings),
         };
-        rows.extend(self.placement_row(&set));
+        if !matches!(scopes[0], Scope::Kind(_)) {
+            rows.extend(self.placement_row(&set));
+        }
         rows.push(self.optional(
             names.aspect_ratio,
             &Aspect::ALL,
@@ -390,6 +392,16 @@ impl SettingsPages {
             |frames| (names.frames)(frames),
         ));
         rows
+    }
+
+    /// That row for all games, whatever plays them.
+    pub(super) fn placement_for_all(&self) -> Option<Row> {
+        let own = self.preferences.players.games(&ALL_GAMES[0]);
+        self.placement_row(&Changes {
+            counts: own.clone(),
+            own,
+            request: &|settings| SettingsRequest::Game(ALL_GAMES[0].clone(), settings),
+        })
     }
 
     /// The row for which part of the screen a game has, if it can have one.

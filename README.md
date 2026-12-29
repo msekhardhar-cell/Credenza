@@ -54,6 +54,8 @@ Credenza has two parts:
   a gamepad. See [`docs/FILE_EXPLORER.md`](./docs/FILE_EXPLORER.md).
 - **A browser of its own**, for the web and its videos, in *Settings › Utilities*. It is Chromium in the build of
   ungoogled-chromium, is downloaded at the first start (210 MB, 800 MB on the disk) and stays up to date. It takes a mouse and a keyboard.
+- **A place on the screen for games.** The whole screen, the center or the left, with a picture of the game around it:
+  *Settings › Games › Place on screen*, or in the menu of a console or a game.
 - **An overlay over whatever plays**, with the browser and your music: the Guide button, or Shift+Tab once
   it is on in *Settings › Interface*. A game or video waits meanwhile.
 - **Pictures and videos of the screen** from the gamepad, of anything that plays. See
@@ -71,7 +73,7 @@ amd64 is paused, and macOS is not supported.
 
 
 ```sh
-cargo build                  # Credenza, the music-player, the comic-reader and the file-explorer
+cargo build                  # Credenza, the music-player, the comic-reader, the file-explorer and the hub-compositor
 vendor/retroarch/build.sh    # RetroArch with its cores and shaders, for games
 cargo run -p hub-desktop     # add "-- --windowed" for a window
 ```

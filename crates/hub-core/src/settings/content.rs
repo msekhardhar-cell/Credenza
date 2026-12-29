@@ -24,6 +24,7 @@ impl SettingsPages {
             ContentKind::Game => {
                 let emulators = self.texts().player.emulators;
                 rows.push(Row::new(emulators, Action::Open(Page::Emulators)));
+                rows.extend(self.placement_for_all());
                 let pc_games = self.texts().player.pc_games;
                 rows.push(Row::new(pc_games, Action::Open(Page::PcGames)));
                 if !self.consoles_with_games().is_empty() {
