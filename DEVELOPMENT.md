@@ -10,6 +10,7 @@ It says what holds and why, in short; measurements and what was tried for each d
 - **Rust**, latest stable, with `rustfmt` and `clippy`; a C/C++ toolchain, `cmake` and `pkg-config`.
 - The headers of Wayland and xkbcommon, for the `hub-compositor`; and those of `libseat`, `libinput`, `gbm` and `libudev`, without which it is built
   for desktops alone, with `--no-default-features`.
+- **libpulse**, for the sound of the system; its headers are used if they are there.
 - **GStreamer** with its headers (tried with 1.28). Fedora: `gstreamer1-devel gstreamer1-plugins-base-devel`
   to build, `gstreamer1-plugins-good gstreamer1-plugin-libav` to run.
 - **mpv** in `PATH`, built with `sdl2-gamepad`, which is off by default.
@@ -139,7 +140,7 @@ There is no graphics card in it, so the processor draws. That tells nothing abou
 | `hub-metadata` | Online metadata, through ports; off by default |
 | `hub-store` | The database: schema and all SQL |
 | `hub-input` | Gamepads (SDL3), and which device is in use |
-| `hub-audio` | Sounds of the interface and background music |
+| `hub-audio` | Sounds of the interface and background music, and the sound of the system: devices, volume, microphones |
 | `hub-supervisor` | Starts players and follows them to their end; the only one that starts them |
 | `hub-pipe` | Messages between Hub and its own programs |
 | `hub-recorder` | Pictures and videos of the screen of Hub (from the `hub-compositor`, GStreamer) |
@@ -318,7 +319,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 
 - **0033 — `hub-input`, on SDL3 with the community database**, as `gilrs` does not know many clones. Buttons go by their place. One
   combo at a time, a gamepad first; one with a guessed layout counts from its first press. The user can assign buttons.
-- **0046 — One device for all sound.** Players are told by `PIPEWIRE_NODE` and `PULSE_SINK`, the `music-player` by an option.
+- **0046 — One device for all sound.** Players are told by `PIPEWIRE_NODE` and `PULSE_SINK`, the `music-player` by `hub-pipe`. What there is to choose from is ADR-0094.
 - **0064 — `hub-recorder` takes in the whole screen**, whatever is on it: first through the ScreenCast portal, now from the `hub-compositor` (ADR-0091). Select with West is a picture,
   with North a video, which only the graphics card encodes. The files are all there is; the tab *Captures* lists them.
 
@@ -434,6 +435,22 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Not told:* other emulators, of which Hub writes only the first configuration and the keys, and games for the PC. A console without sticks gets the left stick as directions, where the dead zone does nothing.
   - *Tried* in a virtual machine: American, French and German layouts in the search, a program that is played and the browser, over a game too; two mice, one plugged in later; a gamepad whose stick
     drifts by 15 %, which a core got as 14 % without a dead zone and as nothing with one; vibration as that gamepad got it. *Not tried:* any real mouse, touchpad or gamepad, and so the charge of a battery.
+- **0094 — Hub sees to the sound of the system**, in *Settings › Sound*: everything that sound can come out of, volume, mute, and microphones. It changes ADR-0046, where the `music-player` was asked for the devices.
+  *Why:* PipeWire has devices only for how each card is set up now. A television on HDMI often needs another profile, and so was not to be seen; and without a desktop nobody else sees to any of it.
+  - *What is chosen is a place*, a port of a card, and not a device: Hub sets up the card and the port for it, and shows only ports where something is plugged in or may be. A profile that also has a microphone comes first.
+    It is named after the television or the headphones, if those say what they are.
+  - *`libpulse`*, and not PipeWire itself: a Flatpak only gets the socket of PulseAudio. On a thread of its own; after each change everything is asked for again, which is little, so that nothing is missed.
+  - *Without a desktop* what is chosen becomes the usual device of the system, and nobody is told anything. It is made that again when it is plugged in again, and at the start; plugging in something else is heard meanwhile.
+  - *On a desktop* the usual device stays as it is. Players are told as before, and what Hub and its players have playing is moved, a recording too. When the device is back, that goes back to it, but no card is set up
+    in another way for that. The microphone is up to the desktop.
+  - *In a Flatpak* PipeWire lets nobody change a volume, a profile, or what others play. So there are only the devices to choose from that are there already, for what is opened from then on.
+  - *The system keeps* volume, mute and the microphone. Hub has them in no database, and does not export them.
+  - *Hub itself* always opens the device that it is told, never "the usual one" of SDL, which stays with a device that is gone if the profile of its card changes.
+  - *Left out:* keys for the volume on keyboards, as there are no new keys; microphones of Bluetooth headphones, which need another profile with bad sound.
+  - *Music pauses* when what it plays on is pulled out. That is WirePlumber (`linking.pause-playback`), which asks players for it over MPRIS.
+  - *Tried* in a virtual machine with two cards, one on USB: chosen, pulled out and plugged in again during a game, a video and music, in a window and without a desktop, full screen and decorated, with recordings
+    that have the sound of each device; thirty changes one after the other between three places, of which two are profiles of one card; kept after a restart. *Not tried:* HDMI, Bluetooth and a real microphone. For HDMI there is a
+    test with what a real notebook says about its cards.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

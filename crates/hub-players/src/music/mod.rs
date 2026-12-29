@@ -12,7 +12,6 @@ pub use background::{Music, Over, Turn, Update};
 pub use hub_pipe::music::{Asked as Ask, Track};
 pub use launch::{Listening, track};
 pub use player::MusicPlayer;
-pub use said::outputs;
 
 /// The file name of the player, without what the platform adds to it.
 pub const PROGRAM: &str = "music-player";

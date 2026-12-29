@@ -48,6 +48,7 @@ whether the last page was seen, and `time` is in seconds since the Unix epoch.
 | Hub | `play`, `pause`, `toggle`, `previous`, `next` | | |
 | Hub | `show` | | To show the window |
 | Hub | `aside` | `on` | As for the comic-reader |
+| Hub | `device` | `device` | To play on this one from the next time that a device is opened, or on the usual one if it is `null`. What plays now is brought there by Hub (ADR-0094) |
 | Hub | `decorated` | `on` | The window is to show the record with what is playing beside it, or the cover on the full screen (ADR-0090) |
 | Program | `status` | `shown`, `track` | Something is other than before, or the track went on from another place |
 | Program | `marked` | `path`, `on` | The user made a file a favorite in the player, or it is none any more |

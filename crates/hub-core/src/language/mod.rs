@@ -304,6 +304,11 @@ pub struct SettingsTexts {
     /// What all sound is played on, and that it is what the system says.
     pub output: &'static str,
     pub system_output: &'static str,
+    /// How loud that is, and that it is silent.
+    pub system_volume: &'static str,
+    pub mute: &'static str,
+    pub microphone: &'static str,
+    pub microphone_volume: &'static str,
     /// How loud the sounds of the interface are.
     pub sound_volume: &'static str,
     /// How loud background music is.

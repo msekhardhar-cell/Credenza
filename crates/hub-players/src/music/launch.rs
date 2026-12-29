@@ -49,6 +49,12 @@ pub(super) fn can_be_said(path: &Path) -> bool {
     path.to_str().is_some()
 }
 
+/// What the player is told of `output`: what the system calls it, if that is known.
+pub fn device(output: &Output) -> String {
+    let Output { name, node, .. } = output;
+    node.as_ref().unwrap_or(name).clone()
+}
+
 /// To play the `tracks` from the one at the place `start` on, on the device `output`, with what
 /// is set for `all`. Those whose names are not text are left out.
 pub fn opening(
@@ -64,7 +70,7 @@ pub fn opening(
         start,
         replay_gain: all.replay_gain.map(gain),
         gapless: all.gapless,
-        device: output.map(|output| output.name.clone()),
+        device: output.map(device),
         decorated: all.mode == Some(Mode::Decorated),
     }
 }
@@ -76,13 +82,6 @@ pub fn launch_plan(program: &Path, gamepad_mappings: &[String]) -> LaunchPlan {
     LaunchPlan::new(program)
         .arg("--stdio")
         .args(mappings.flat_map(|mapping| ["--gamepad-mapping", mapping]))
-        .piped(hub_pipe::quit())
-}
-
-/// Has `program`, a music-player, say what it can play on.
-pub fn devices_plan(program: &Path) -> LaunchPlan {
-    LaunchPlan::new(program)
-        .arg("devices")
         .piped(hub_pipe::quit())
 }
 
@@ -114,7 +113,8 @@ mod tests {
         };
         let output = Output {
             name: "Loa 1".into(),
-            node: None,
+            node: Some("alsa.1".into()),
+            port: None,
         };
         let tracks = vec![at("/m/0.mp3"), at("/m/1.mp3")];
         let expected = Opening {
@@ -122,7 +122,7 @@ mod tests {
             start: 1,
             replay_gain: Some(music::ReplayGain::Off),
             gapless: Some(true),
-            device: Some("Loa 1".into()),
+            device: Some("alsa.1".into()),
             decorated: true,
         };
         assert_eq!(opening(tracks, 1, (&all, Some(&output))), expected);

@@ -256,6 +256,10 @@ pub(super) const TEXTS: Texts = Texts {
         system_zone: "Same as the system",
         output: "Sound output",
         system_output: "Same as the system",
+        system_volume: "Volume",
+        mute: "Mute",
+        microphone: "Microphone",
+        microphone_volume: "Microphone volume",
         sound_volume: "Interface sounds",
         music_volume: "Background music volume",
 

@@ -14,8 +14,8 @@ use hub_browser::Browser;
 use hub_core::language::MessageTexts;
 use hub_core::{
     BiosQuestion, BiosStage, ContentKind, Core, Edit, Emulator, Field, Files, GameSettings, Group,
-    InputStyle, KeptItem, Lack, Layout, Match, Output, Preferences, RETROARCH, Scope, Secret,
-    Service, SettingsRequest, Target, Upkeep,
+    InputStyle, KeptItem, Lack, Layout, Match, Preferences, RETROARCH, Scope, Secret, Service,
+    SettingsRequest, Target, Upkeep,
 };
 use hub_display::images::own::OwnImages;
 use hub_display::theme::look::default_theme;
@@ -39,13 +39,18 @@ use crate::http::DesktopHttp;
 use crate::input::SharedInput;
 use crate::key_and_mouse::KeysAndMouse;
 use crate::lookups::Lookups;
-use crate::outputs::Outputs;
 use crate::overlay_key::OverlayKey;
 use crate::own_screen::{self, OwnScreen};
 use crate::scans::Scans;
 use crate::session::{Scan, Session};
 use crate::setup::Setup;
 use crate::storage::Storage;
+use crate::system_sound::{self, SystemSound};
+
+thread_local! {
+    /// The one there is, for what another thread has to say to it.
+    static FRONTEND: RefCell<Weak<Frontend>> = const { RefCell::new(Weak::new()) };
+}
 
 /// Does what the settings tab asks for, mostly by handing it on to the part it is about.
 pub struct Frontend {
@@ -67,7 +72,7 @@ pub struct Frontend {
     screen: Option<Rc<OwnScreen>>,
     scans: Rc<Scans>,
     lookups: Rc<Lookups>,
-    outputs: Rc<Outputs>,
+    sound: SystemSound,
     keys_and_mouse: Rc<KeysAndMouse>,
     installer: Installer,
     /// Looks what the installer did, while it does something.
@@ -100,8 +105,15 @@ impl Frontend {
     ) -> Rc<Self> {
         let lookups = Lookups::new(session.clone(), storage.clone(), dirs.artwork.clone());
         let covers = dirs.comic_covers.clone();
-        let scans = Scans::new(session.clone(), lookups.clone(), supervisor.clone(), covers);
-        let outputs = Outputs::new(session.clone(), supervisor);
+        let scans = Scans::new(session.clone(), lookups.clone(), supervisor, covers);
+        let sound = SystemSound::open(own_screen::is_all_there_is(), || {
+            let _ = slint::invoke_from_event_loop(|| {
+                if let Some(frontend) = FRONTEND.with_borrow(Weak::upgrade) {
+                    frontend.follow_sound();
+                }
+            });
+        });
+        sound.keep(storage.settings.borrow().output());
         let emulators = session.players().emulators.clone();
         let http = Arc::new(DesktopHttp::new());
         let browser = Browser::new(dirs.browser.clone(), http.clone());
@@ -128,7 +140,7 @@ impl Frontend {
             screen,
             scans,
             lookups,
-            outputs,
+            sound,
             installer,
             installs_timer: slint::Timer::default(),
             first_installs,
@@ -161,11 +173,7 @@ impl Frontend {
         frontend.appearance.on_reloaded(frontend.refresher());
         frontend.refresh();
         frontend.keys_and_mouse.look(frontend.refresher());
-        let output = frontend.storage.settings.borrow().output();
-        if output.is_some_and(|output| output.node.is_none()) {
-            // It was chosen when only its name was kept, which is not enough for games.
-            frontend.look_for_outputs();
-        }
+        FRONTEND.set(frontend.this.clone());
         frontend
     }
 
@@ -431,12 +439,27 @@ impl Frontend {
                 }
                 String::new()
             }
-            SettingsRequest::Outputs => {
-                self.look_for_outputs();
-                String::new()
-            }
             SettingsRequest::Output(output) => {
                 settings().set_output(output);
+                self.play_at_chosen();
+                String::new()
+            }
+            SettingsRequest::SystemVolume(percent) => {
+                let output = settings().output();
+                self.sound.set_volume(output.as_ref(), percent);
+                String::new()
+            }
+            SettingsRequest::SystemMuted(on) => {
+                let output = settings().output();
+                self.sound.set_muted(output.as_ref(), on);
+                String::new()
+            }
+            SettingsRequest::Microphone(node) => {
+                self.sound.record_from(&node);
+                String::new()
+            }
+            SettingsRequest::MicrophoneVolume(percent) => {
+                self.sound.set_record_volume(percent);
                 String::new()
             }
             SettingsRequest::Keyboard(style) => {
@@ -503,6 +526,7 @@ impl Frontend {
         let config = Config {
             storage: &self.storage,
             dirs: &self.dirs,
+            sound: &self.sound,
         };
         let done = config.run(command)?;
         let mut failures = Vec::new();
@@ -511,7 +535,7 @@ impl Frontend {
             match setting {
                 Setting::Folders(_) => scans = true,
                 Setting::Online | Setting::Key(_) => looks_up = true,
-                Setting::Output => self.look_for_outputs(),
+                Setting::Output => self.play_at_chosen(),
                 Setting::Fullscreen => {
                     let fullscreen = self.setup().display.fullscreen;
                     self.fill(fullscreen);
@@ -637,24 +661,28 @@ impl Frontend {
         }
     }
 
-    /// Looks what there is to play on, and what the system calls the one that is chosen.
-    fn look_for_outputs(&self) {
-        let this = self.this.clone();
-        self.outputs.look(move || {
-            let Some(frontend) = this.upgrade() else {
-                return;
-            };
-            let chosen = frontend.storage.settings.borrow().output();
-            let mut found = frontend.outputs.found().into_iter().flatten();
-            let found = found.find(|found| {
-                let is_new = |chosen: &Output| chosen.name == found.name && chosen != found;
-                chosen.as_ref().is_some_and(is_new)
-            });
-            if found.is_some() {
-                frontend.storage.settings.borrow_mut().set_output(found);
-            }
-            frontend.refresh();
-        });
+    /// Has everything come out where the user wants it now.
+    fn play_at_chosen(&self) {
+        let chosen = self.storage.settings.borrow().output();
+        // A command only says what it is called.
+        let known = chosen.as_ref().and_then(|one| self.sound.renewed(one));
+        if known.is_some() {
+            self.storage.settings.borrow_mut().set_output(known.clone());
+        }
+        self.sound.play_at(known.or(chosen));
+        self.session.follow_output();
+    }
+
+    /// Goes by what is new about the sound of the system.
+    fn follow_sound(&self) {
+        let chosen = self.storage.settings.borrow().output();
+        let known = chosen.and_then(|chosen| self.sound.renewed(&chosen));
+        if known.is_some() {
+            self.storage.settings.borrow_mut().set_output(known.clone());
+            self.sound.keep(known);
+            self.session.follow_output();
+        }
+        self.refresh();
     }
 
     /// The emulator with this id, if there is one.
@@ -1074,7 +1102,8 @@ impl Frontend {
             .follow(setup.keyboard.clone(), &setup.mouse);
         let sounds = self.session.sounds();
         sounds.set_volumes(setup.volumes);
-        sounds.set_output(setup.output.clone());
+        let told = system_sound::told(&self.storage);
+        sounds.set_speaker(self.sound.speaker(told));
         sounds.set_music(setup.music.clone());
         let keys = [
             (Service::Tmdb, &setup.lookups.tmdb_key),
@@ -1132,7 +1161,8 @@ impl Frontend {
             },
             consoles: self.session.systems().into_iter().collect(),
             retroarch: self.upkeep(RETROARCH),
-            outputs: self.outputs.found(),
+            outputs: self.sound.outputs(),
+            sound: self.sound.shown(setup.output.as_ref()),
             output: setup.output,
             hidden: self.storage.hidden.borrow().clone(),
         });

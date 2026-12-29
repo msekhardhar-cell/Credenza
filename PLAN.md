@@ -216,18 +216,27 @@ Mỗi lúc một bố cục, đổi trong Settings. Không có phím chuyển b�
 
 **Cách làm**
 
-- [ ] 3.1 Kiểm tra trước: từ một Flatpak chỉ có quyền `pulseaudio`, đổi được âm lượng, thiết bị mặc định và profile không? Nếu không, các mục đó không hiện trong Flatpak
-- [ ] 3.2 `hub-audio/src/system.rs`: nói chuyện với `pipewire-pulse` bằng `libpulse`, trên một luồng riêng. Có thiết bị, card, profile, cổng, âm lượng, và báo khi có thay đổi.
+- [x] 3.1 Kiểm tra trước: từ một Flatpak chỉ có quyền `pulseaudio`, đổi được âm lượng, thiết bị mặc định và profile không? Nếu không, các mục đó không hiện trong Flatpak
+- [x] 3.2 `hub-audio/src/system.rs`: nói chuyện với `pipewire-pulse` bằng `libpulse`, trên một luồng riêng. Có thiết bị, card, profile, cổng, âm lượng, và báo khi có thay đổi.
   *Vì sao không dùng thẳng PipeWire:* Flatpak hiện chỉ có quyền `pulseaudio`
-- [ ] 3.3 Hàm thuần: từ card, profile và cổng ra danh sách "nơi phát được tiếng", và từ một nơi ra profile cần bật. Test bằng dữ liệu ghi lại từ máy có HDMI
-- [ ] 3.4 Trang và yêu cầu ở `hub-core`; `config.rs` có `sound.volume`, `sound.mute`, `sound.microphone`
-- [ ] 3.5 Bỏ `hub-desktop/src/outputs.rs`. Lệnh `music-player devices` vẫn còn cho người dùng riêng chương trình đó
-- [ ] 3.6 **Lồng:** như ADR-0046, chỉ báo cho trình phát và không đổi thiết bị mặc định của desktop. **Trực tiếp:** đặt thiết bị mặc định của hệ thống, để chương trình nào cũng theo
-- [ ] 3.7 Mất thiết bị khi đang phát thì chuyển sang thiết bị khác, và về lại khi nó có trở lại
+- [x] 3.3 Hàm thuần: từ card, profile và cổng ra danh sách "nơi phát được tiếng", và từ một nơi ra profile cần bật. Test bằng dữ liệu ghi lại từ máy có HDMI
+- [x] 3.4 Trang và yêu cầu ở `hub-core`; `config.rs` có `sound.volume`, `sound.mute`, `sound.microphone`
+- [x] 3.5 Bỏ `hub-desktop/src/outputs.rs`. Lệnh `music-player devices` vẫn còn cho người dùng riêng chương trình đó
+- [x] 3.6 **Lồng:** như ADR-0046, chỉ báo cho trình phát và không đổi thiết bị mặc định của desktop. **Trực tiếp:** đặt thiết bị mặc định của hệ thống, để chương trình nào cũng theo
+- [x] 3.7 Mất thiết bị khi đang phát thì chuyển sang thiết bị khác, và về lại khi nó có trở lại
 
 **Thử:** hai card trong máy ảo; rút card USB khi đang chơi game, nghe nhạc và xem video; đổi thiết bị khi đang chơi; video quay màn hình có tiếng của thiết bị mới.
 
 **Xong khi** chọn thiết bị khác, và game đang chơi phát tiếng ra đó mà không phải mở lại. HDMI thật không thử được trong máy ảo, chỉ có test ở 3.3.
+
+**Kết quả** (2026-12-29, chỉ trong máy ảo; ADR-0094): xong 3.1 đến 3.7.
+
+- 3.1: Flatpak chỉ đọc được. Đổi âm lượng, profile hay thiết bị mặc định đều bị từ chối, nên trong Flatpak chỉ còn chọn trong những thiết bị đang có.
+- Đang chơi game, xem phim, nghe nhạc thì đổi thiết bị, rút card USB rồi cắm lại: âm thanh đi theo, không phải mở lại, ở cả bốn cách chạy. Video quay được có tiếng của từng thiết bị, liền mạch.
+- Nhạc tạm dừng khi rút thiết bị đang dùng. Đó là WirePlumber gửi lệnh qua MPRIS, giống điện thoại khi rút tai nghe, nên giữ nguyên.
+- Trên desktop, Hub chỉ dời âm thanh của chính nó và trình phát. Chương trình khác và thiết bị mặc định của desktop không đổi. Micro cũng để desktop lo.
+- Tìm ra khi thử: SDL kẹt lại ở thiết bị đã mất khi card đổi profile, nên Hub luôn mở đúng thiết bị mà nó biết.
+- Chưa thử: HDMI, Bluetooth và micro thật. Micro của tai nghe Bluetooth không có trong danh sách, vì cần một profile nghe rất tệ.
 
 ### Giai đoạn 4: `hub-netmgr`
 

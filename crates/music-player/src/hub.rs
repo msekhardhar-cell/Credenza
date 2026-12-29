@@ -78,6 +78,7 @@ fn answer(app: &App, asked: Asked) {
         Asked::Next => app.act(Action::Next),
         Asked::Show => app.show_or_log(),
         Asked::Decorated { on } => app.act(Action::Decorate(on)),
+        Asked::Device { device } => app.act(Action::Device(device)),
         Asked::Aside { on } => app.input.borrow_mut().set_away(on),
     }
 }

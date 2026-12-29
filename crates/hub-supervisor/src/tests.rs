@@ -423,6 +423,23 @@ fn systemd_is_used_where_it_is_there() {
     assert!(started.elapsed() >= Duration::from_secs(1));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn hub_knows_its_own_processes() {
+    assert!(crate::is_of_hub(std::process::id()));
+    assert!(!crate::is_of_hub(1));
+    let mut shell = std::process::Command::new("sh");
+    let shell = shell.args(["-c", "sleep 5 & echo $!; wait"]);
+    let mut shell = shell.stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let mut said = String::new();
+    let output = shell.stdout.take().unwrap();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(output), &mut said).unwrap();
+    let inner: u32 = said.trim().parse().unwrap();
+    assert!(crate::is_of_hub(shell.id()) && crate::is_of_hub(inner));
+    shell.kill().unwrap();
+    shell.wait().unwrap();
+}
+
 #[test]
 fn whose_program_it_is_says_how_it_starts() {
     use Backend::{Best, Processes};

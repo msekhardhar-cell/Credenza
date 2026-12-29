@@ -30,3 +30,8 @@ symphonia = { version = "0.6", default-features = false, features = [
 ] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Says what there is to play on, and changes it: PipeWire, spoken to as PulseAudio, which is all that a
+# Flatpak may do.
+libpulse-binding = "2.30"

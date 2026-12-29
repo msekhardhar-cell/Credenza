@@ -88,6 +88,9 @@ enum StoredMusic {
 struct StoredOutput {
     name: String,
     node: Option<String>,
+    /// Older ones do not have it.
+    #[serde(default)]
+    port: Option<(String, String)>,
 }
 
 /// How the keyboard is written. What is not there is as usual, here and below.
@@ -347,13 +350,13 @@ impl Settings {
 
     /// What everything is played on, unless that is up to the system.
     pub fn output(&self) -> Option<Output> {
-        let StoredOutput { name, node } = self.json(OUTPUT)?;
-        Some(Output { name, node })
+        let StoredOutput { name, node, port } = self.json(OUTPUT)?;
+        Some(Output { name, node, port })
     }
 
     /// Stores what everything is played on.
     pub fn set_output(&mut self, output: Option<Output>) {
-        let output = output.map(|Output { name, node }| StoredOutput { name, node });
+        let output = output.map(|Output { name, node, port }| StoredOutput { name, node, port });
         self.put_json(OUTPUT, output);
     }
 

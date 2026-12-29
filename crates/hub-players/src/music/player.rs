@@ -4,9 +4,8 @@ use std::path::PathBuf;
 
 use hub_core::{MusicSettings, Output};
 use hub_pipe::music::Track;
-use hub_traits::LaunchPlan;
 
-use super::launch::{Listening, devices_plan, launch_plan, opening};
+use super::launch::{Listening, launch_plan, opening};
 
 /// What plays music.
 pub struct MusicPlayer {
@@ -33,10 +32,5 @@ impl MusicPlayer {
             plan: launch_plan(&self.program, gamepad_mappings),
             opening: opening(tracks, start, (all, output)),
         }
-    }
-
-    /// How to have it say what it can play on; see [`outputs`](super::outputs).
-    pub fn devices_plan(&self) -> LaunchPlan {
-        devices_plan(&self.program)
     }
 }

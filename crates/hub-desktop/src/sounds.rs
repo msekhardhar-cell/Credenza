@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::time::Instant;
 
 use hub_audio::{Audio, Speaker};
-use hub_core::{ContentKind, Output, Soundtrack, Volumes};
+use hub_core::{ContentKind, Soundtrack, Volumes};
 use hub_traits::Cue;
 
 /// Everything that can be heard, on the thread of the event loop.
@@ -38,9 +38,8 @@ impl Sounds {
         audio.set_volumes(volumes.sounds, volumes.music);
     }
 
-    /// Plays on `output`, or on the default device.
-    pub fn set_output(&self, output: Option<Output>) {
-        let speaker = output.map(|Output { name, node }| Speaker { name, node });
+    /// Plays on `speaker`, or on the default device.
+    pub fn set_speaker(&self, speaker: Option<Speaker>) {
         self.speaker.replace(speaker.clone());
         self.audio.borrow_mut().set_speaker(speaker);
     }

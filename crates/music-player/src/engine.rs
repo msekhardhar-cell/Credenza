@@ -131,6 +131,8 @@ struct Shared {
     pipeline: gst::Element,
     state: Mutex<State>,
     tap: Mutex<Tap>,
+    /// What to play on once there is nothing open, if that is something else.
+    device: Mutex<Option<Option<String>>>,
     report: Box<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -139,6 +141,22 @@ impl Shared {
     /// want it.
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn device(&self) -> MutexGuard<'_, Option<Option<String>>> {
+        self.device.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Opens the device called `device` from now on, or the usual one. Not while one is open.
+    fn play_on(&self, device: Option<&str>) {
+        let sink = device.and_then(|device| {
+            let sink = element_of(device);
+            if sink.is_none() {
+                tracing::warn!(device, "there is no such device; playing on the usual one");
+            }
+            sink
+        });
+        self.pipeline.set_property("audio-sink", sink);
     }
 
     fn tap(&self) -> MutexGuard<'_, Tap> {
@@ -173,6 +191,10 @@ impl Shared {
     fn start(&self, source: Source, at: Duration) {
         // Also takes messages back that nobody has seen yet.
         self.set_state(gst::State::Null);
+        let device = self.device().take();
+        if let Some(device) = device {
+            self.play_on(device.as_deref());
+        }
         let uri = uri(&source.path);
         let plays = {
             let mut state = self.state();
@@ -414,6 +436,7 @@ impl Engine {
             pipeline,
             state: Mutex::default(),
             tap: Mutex::default(),
+            device: Mutex::default(),
             report: Box::new(report),
         });
         connect(&shared, &filter)?;
@@ -445,14 +468,15 @@ impl Engine {
             return;
         }
         self.stop();
-        let sink = device.and_then(|device| {
-            let sink = element_of(device);
-            if sink.is_none() {
-                tracing::warn!(device, "there is no such device; playing on the usual one");
-            }
-            sink
-        });
-        self.shared.pipeline.set_property("audio-sink", sink);
+        self.shared.device().take();
+        self.shared.play_on(device);
+    }
+
+    /// Plays through `device` from the next time on that it opens one. What plays goes on.
+    pub fn go_on_with(&self, device: Option<String>) {
+        if self.has_device {
+            self.shared.device().replace(device);
+        }
     }
 
     /// What to go on with without a gap after the track `after`. Nothing if the queue is to
@@ -644,8 +668,7 @@ fn connect(shared: &Arc<Shared>, filter: &gst::Bin) -> Result<()> {
 pub fn devices() -> Vec<(String, Option<String>)> {
     let devices = found_devices().into_iter();
     let named = devices.map(|(name, device)| {
-        let node = device.properties();
-        let node = node.and_then(|properties| properties.get("node.name").ok());
+        let node = node_of(&device);
         (name, node)
     });
     let mut named: Vec<_> = named.collect();
@@ -676,9 +699,15 @@ fn found_devices() -> Vec<(String, gst::Device)> {
     named
 }
 
+fn node_of(device: &gst::Device) -> Option<String> {
+    device.properties()?.get("node.name").ok()
+}
+
+/// What plays on `device`, which is either of its names.
 fn element_of(device: &str) -> Option<gst::Element> {
     let mut devices = found_devices().into_iter();
-    let (_, device) = devices.find(|(name, _)| name == device)?;
+    let (_, device) = devices
+        .find(|(name, found)| name == device || node_of(found).as_deref() == Some(device))?;
     let element = device.create_element(None);
     element
         .inspect_err(|error| tracing::warn!(%error, "cannot use a device"))

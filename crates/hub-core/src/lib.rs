@@ -78,7 +78,7 @@ pub use library::{
 };
 pub use matches::{Candidate, Entry, Match, Matches, Question, Service};
 pub use music::{Adding, Music, MusicAction, MusicPlace, NowPlaying, Place, Soundtrack};
-pub use output::Output;
+pub use output::{Level, Microphone, Output, SystemSound};
 pub use pc::PcGame;
 pub use player::{
     Aspect, ComicSettings, Core, FAST_FORWARD, GameSettings, Graphics, Installed, LANGUAGES,

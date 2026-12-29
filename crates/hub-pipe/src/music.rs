@@ -29,6 +29,11 @@ pub enum Asked {
     Decorated {
         on: bool,
     },
+    /// To play on this device from the next time that it opens one, or on the usual one. What plays now
+    /// is brought there by Hub.
+    Device {
+        device: Option<String>,
+    },
     /// Something of Hub is over the window, or not any more. Gamepads are not for the player until
     /// then, which hears them all the same.
     Aside {
@@ -203,6 +208,12 @@ mod tests {
                 r#"{"jsonrpc":"2.0","method":"favorites","params":{"paths":["/m/2.mp3"]}}"#,
             ),
             (Asked::Toggle, r#"{"jsonrpc":"2.0","method":"toggle"}"#),
+            (
+                Asked::Device {
+                    device: Some("alsa.1".into()),
+                },
+                r#"{"jsonrpc":"2.0","method":"device","params":{"device":"alsa.1"}}"#,
+            ),
             (
                 Asked::Aside { on: true },
                 r#"{"jsonrpc":"2.0","method":"aside","params":{"on":true}}"#,

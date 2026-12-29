@@ -14,7 +14,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use hub_core::language::MessageTexts;
-use hub_core::{ContentKind, ItemId, KeptItem, Mode, MusicAction, Reached};
+use hub_core::{ContentKind, ItemId, KeptItem, Mode, MusicAction, Output, Reached};
 use hub_players::mpv::{Viewing, Watched};
 use hub_players::music::{self, Ask, Listening, Music, Turn};
 use hub_players::{comic, compositor};
@@ -80,6 +80,8 @@ pub enum PlayerRequest {
     },
     /// To let the music-player know that these files are favorites.
     Favorites(Vec<PathBuf>),
+    /// To have the music go on at this one, or on the usual device.
+    Output(Option<Output>),
 }
 
 /// Does the handoffs, one at a time, and follows the music.
@@ -250,6 +252,7 @@ impl Handoff {
         let music = &self.music;
         match request {
             PlayerRequest::Favorites(paths) => music.set_favorites(paths),
+            PlayerRequest::Output(output) => music.play_on(output.as_ref()),
             PlayerRequest::Add {
                 next, listening, ..
             } if music.add(&listening.opening.tracks, next) => {}

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use hub_core::{NowPlaying, Output, Place};
+use hub_core::{NowPlaying, Place};
 use hub_pipe::music::{Playing, Said};
 
 /// What the music-player does.
@@ -56,24 +56,9 @@ fn playing(track: Playing, now: Instant) -> NowPlaying {
     }
 }
 
-/// What it can play on, if one of these `lines` says that.
-pub fn outputs<'a>(lines: impl IntoIterator<Item = &'a str>) -> Option<Vec<Output>> {
-    let mut said = lines.into_iter().filter_map(hub_pipe::read);
-    said.find_map(|said| match said {
-        Said::Devices { devices } => {
-            let outputs = devices.into_iter().map(|device| Output {
-                name: device.name,
-                node: device.node,
-            });
-            Some(outputs.collect())
-        }
-        _ => None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
-    use hub_pipe::music::{Device, Status as Does};
+    use hub_pipe::music::Status as Does;
 
     use super::*;
 
@@ -109,22 +94,5 @@ mod tests {
         let line = hub_pipe::line(&said).unwrap();
         assert_eq!(read(&line, now), Some(News::Status(status)));
         assert_eq!(read("GStreamer says something", now), None);
-    }
-
-    #[test]
-    fn devices_are_outputs() {
-        let device = Device {
-            name: "Loa".into(),
-            node: Some("alsa.1".into()),
-        };
-        let line = hub_pipe::line(&Said::Devices {
-            devices: vec![device],
-        });
-        let output = Output {
-            name: "Loa".into(),
-            node: Some("alsa.1".into()),
-        };
-        assert_eq!(outputs(["", &*line.unwrap()]), Some(vec![output]));
-        assert_eq!(outputs([]), None);
     }
 }

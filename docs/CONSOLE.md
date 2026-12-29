@@ -26,6 +26,11 @@ prefers. Displays can be plugged in and out while something is played. If there 
 *Settings › Input* has the layout of the keyboard, which is that of the system at first, how keys repeat, and how the mouse is. The dead zone and
 the vibration of a gamepad count from the next game that RetroArch plays; other emulators have settings of their own, and so do games for the PC.
 
+## Sound
+
+*Settings › Sound* is that of the whole machine here: what everything is played on, how loud it is, and the microphone. Everything that sound can come out of is in the list, a television
+too that is plugged in just now. What you choose is used again whenever it is plugged in. If it is pulled out, everything goes on with what is left, but music pauses, as PipeWire asks it to.
+
 ## Keys
 
 | | |

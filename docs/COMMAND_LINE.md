@@ -63,7 +63,10 @@ set, and the player decides.
 | `time.date-format` | `iso`, `day-first`, `month-first` |
 | `time.zone` | `system`, or a name such as `Europe/Paris` |
 | `volume.sounds`, `volume.music` | 0 to 100: sounds of the interface, and background music |
-| `output` | `system`, or the name of a device for sound |
+| `output` | `system`, or the name of a device for sound, as in *Settings › Sound* |
+| `sound.volume`, `sound.microphone-volume` | 0 to 100. The system keeps these four, so they are not exported and cannot be unset |
+| `sound.mute` | `on`, `off` |
+| `sound.microphone` | The name of a device to record from. Without a desktop only, as its volume |
 | `keyboard.layout` | `system`, or a layout such as `us`, `fr` and `de+nodeadkeys` |
 | `keyboard.delay` | `200` to `1000`: after how many milliseconds a key repeats |
 | `keyboard.rate` | `10` to `60`: how often it does so in a second |

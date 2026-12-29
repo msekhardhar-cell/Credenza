@@ -24,7 +24,7 @@ use super::around::Around;
 use super::{Handoff, reporter};
 use crate::input::SharedInput;
 use crate::overlay_key::OverlayKey;
-use crate::{own_screen, programs, when};
+use crate::{own_screen, programs, system_sound, when};
 
 /// How long after the overlay was closed the player goes on: the button is let go by then, and does
 /// nothing there.
@@ -234,7 +234,7 @@ impl Handoff {
             Choice::Browser if self.over.browser.borrow().is_some() => {}
             Choice::Browser => {
                 if let Some(plan) = self.frontend.small_browser_plan() {
-                    let output = self.storage.settings.borrow().output();
+                    let output = system_sound::told(&self.storage);
                     let (report, reports) = reporter();
                     let plan = play_on(plan, output.as_ref());
                     let plan = own_screen::in_layer(plan, Layer::Over);

@@ -27,6 +27,7 @@ mod tests {
         let output = |node: Option<&str>| Output {
             name: "Headphones".into(),
             node: node.map(Into::into),
+            port: None,
         };
         let told = |output: Option<&Output>| {
             let plan = play_on(LaunchPlan::new("/bin/true"), output);

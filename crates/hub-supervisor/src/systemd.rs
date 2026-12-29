@@ -18,7 +18,7 @@ use zbus::{MatchRule, message};
 
 use crate::pipe::{self, Ends, QUIT_WITHIN, Talk};
 use crate::scripts::SHELL;
-use crate::{Event, GRACE, Way};
+use crate::{Event, GRACE, UNIT, Way};
 
 const SERVICE: &str = "org.freedesktop.systemd1";
 const MANAGER: &str = "/org/freedesktop/systemd1";
@@ -368,7 +368,7 @@ fn ended(code: i32, status: i32) -> Ended {
 fn unit_name() -> String {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.unwrap_or_default().as_nanos();
-    format!("app-hub-player-{}-{now}.service", std::process::id())
+    format!("{UNIT}{}-{now}.service", std::process::id())
 }
 
 /// What `program` is started with, itself first, or `None` if D-Bus cannot carry it.

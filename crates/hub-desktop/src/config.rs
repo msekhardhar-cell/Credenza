@@ -22,6 +22,7 @@ use crate::key_layouts;
 use crate::programs;
 use crate::setup::Setup;
 use crate::storage::Storage;
+use crate::system_sound::SystemSound;
 
 /// What to do with the settings. Not to be logged: there can be a key in it.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -64,6 +65,11 @@ pub enum Setting {
     MouseNatural,
     MouseLeftHanded,
     Vibration,
+    /// How loud the system is, and what it records from. It keeps that itself.
+    SystemVolume,
+    SystemMuted,
+    Microphone,
+    MicrophoneVolume,
     Background(MusicPlace),
     Online,
     Key(Service),
@@ -79,6 +85,8 @@ const OFF: &str = "off";
 const NONE: &str = "none";
 /// What is up to the system.
 const SYSTEM: &str = "system";
+/// Why the sound of the system stays as it is.
+const FIXED: &str = "it is not up to Credenza here";
 /// The music that comes with Hub.
 const DEFAULT: &str = "default";
 
@@ -114,6 +122,10 @@ impl Setting {
             Self::Sounds,
             Self::MusicVolume,
             Self::Output,
+            Self::SystemVolume,
+            Self::SystemMuted,
+            Self::Microphone,
+            Self::MicrophoneVolume,
             Self::KeyLayout,
             Self::KeyDelay,
             Self::KeyRate,
@@ -161,6 +173,10 @@ impl Setting {
             Self::Sounds => "volume.sounds".into(),
             Self::MusicVolume => "volume.music".into(),
             Self::Output => "output".into(),
+            Self::SystemVolume => "sound.volume".into(),
+            Self::SystemMuted => "sound.mute".into(),
+            Self::Microphone => "sound.microphone".into(),
+            Self::MicrophoneVolume => "sound.microphone-volume".into(),
             Self::KeyLayout => "keyboard.layout".into(),
             Self::KeyDelay => "keyboard.delay".into(),
             Self::KeyRate => "keyboard.rate".into(),
@@ -216,6 +232,15 @@ impl Setting {
         matches!(self, Self::Folders(_) | Self::Background(_))
     }
 
+    /// Whether it is kept by the system, and not by Hub.
+    pub fn is_of_system(&self) -> bool {
+        use Setting::{Microphone, MicrophoneVolume, SystemMuted, SystemVolume};
+        matches!(
+            self,
+            SystemVolume | SystemMuted | Microphone | MicrophoneVolume
+        )
+    }
+
     /// Whether nobody is to see its value.
     pub fn is_secret(&self) -> bool {
         matches!(self, Self::Key(_))
@@ -253,10 +278,11 @@ pub struct Done {
 pub struct Config<'a> {
     pub storage: &'a Storage,
     pub dirs: &'a Dirs,
+    pub sound: &'a SystemSound,
 }
 
 /// Stores a value that was found to be right.
-type Change = Box<dyn FnOnce(&Storage) -> Result<()>>;
+type Change<'a> = Box<dyn FnOnce(&Storage) -> Result<()> + 'a>;
 
 impl Config<'_> {
     /// Does what `command` says. What was set is stored, but not in effect yet.
@@ -291,9 +317,11 @@ impl Config<'_> {
                 let usual = Config {
                     storage: &storage,
                     dirs: self.dirs,
+                    sound: self.sound,
                 };
                 let own = self.list().into_iter().filter(|setting| {
-                    !setting.is_secret() && self.value(setting) != usual.value(setting)
+                    let is_ours = !setting.is_secret() && !setting.is_of_system();
+                    is_ours && self.value(setting) != usual.value(setting)
                 });
                 let own = own.map(|setting| (setting.name(), self.value(&setting)));
                 Ok(Done::saying(pretty(own)?))
@@ -323,6 +351,7 @@ impl Config<'_> {
     fn value(&self, setting: &Setting) -> Value {
         let settings = self.storage.settings.borrow();
         let setup = Setup::new(&settings, &self.dirs.default_roots);
+        let sound = self.sound.shown(setup.output.as_ref());
         let switch = |on| Value::from(if on { ON } else { OFF });
         let number = |number: u32| Value::from(number.to_string());
         let path = |path: &Path| Value::from(path.to_string_lossy());
@@ -340,6 +369,23 @@ impl Config<'_> {
             Setting::Output => {
                 let output = setup.output.map(|output| output.name);
                 output.unwrap_or_else(|| SYSTEM.into()).into()
+            }
+            Setting::SystemVolume => sound.level.map(|level| level.volume.to_string()).into(),
+            Setting::SystemMuted => {
+                let is_muted = sound.level.map(|level| switch(level.is_muted));
+                is_muted.unwrap_or_default()
+            }
+            Setting::Microphone => {
+                let microphone = sound.microphone.and_then(|microphone| {
+                    let mut all = microphone.all.into_iter();
+                    let used = all.find(|(_, node)| *node == microphone.chosen);
+                    used.map(|(name, _)| name)
+                });
+                microphone.into()
+            }
+            Setting::MicrophoneVolume => {
+                let volume = sound.microphone.map(|microphone| microphone.volume);
+                volume.map(|volume| volume.to_string()).into()
             }
             Setting::KeyLayout => {
                 let layout = setup.keyboard.layout.as_ref().map(key_layouts::text);
@@ -401,7 +447,7 @@ impl Config<'_> {
     }
 
     /// What sets `setting` to `values`, if it can have those.
-    fn change(&self, setting: &Setting, values: Option<&[String]>) -> Result<Change> {
+    fn change(&self, setting: &Setting, values: Option<&[String]>) -> Result<Change<'_>> {
         if let Setting::Folders(of) = *setting {
             let folders = values.map(folders).transpose()?;
             return Ok(Box::new(move |storage| {
@@ -480,8 +526,16 @@ impl Config<'_> {
                 let output = value.filter(|value| *value != SYSTEM).map(|name| Output {
                     name: name.into(),
                     node: None,
+                    port: None,
                 });
                 change(move |storage| storage.settings.borrow_mut().set_output(output))
+            }
+            Setting::SystemVolume
+            | Setting::SystemMuted
+            | Setting::Microphone
+            | Setting::MicrophoneVolume => {
+                let value = value.context("the system keeps it, and has no usual value for it")?;
+                self.change_system(setting, value)?
             }
             Setting::KeyLayout => {
                 let layout = value.filter(|value| *value != SYSTEM);
@@ -581,6 +635,50 @@ impl Config<'_> {
         })
     }
 
+    /// What changes the sound of the system, if it can be changed.
+    fn change_system(&self, setting: &Setting, value: &str) -> Result<Change<'_>> {
+        let sound = self.sound;
+        let shown = sound.shown(self.storage.settings.borrow().output().as_ref());
+        Ok(match setting {
+            Setting::SystemVolume => {
+                let percent = percent(value)?;
+                shown.level.context(FIXED)?;
+                Box::new(move |storage| {
+                    let output = storage.settings.borrow().output();
+                    sound.set_volume(output.as_ref(), percent);
+                    Ok(())
+                })
+            }
+            Setting::SystemMuted => {
+                let on = switch(value)?;
+                shown.level.context(FIXED)?;
+                Box::new(move |storage| {
+                    let output = storage.settings.borrow().output();
+                    sound.set_muted(output.as_ref(), on);
+                    Ok(())
+                })
+            }
+            Setting::Microphone => {
+                let all = shown.microphone.context(FIXED)?.all;
+                let names = all.iter().map(|(name, _)| name.clone());
+                let found = all.iter().find(|(name, _)| name == value);
+                let (_, node) = found.ok_or_else(|| wrong(value, names))?.clone();
+                Box::new(move |_| {
+                    sound.record_from(&node);
+                    Ok(())
+                })
+            }
+            _ => {
+                let percent = percent(value)?;
+                shown.microphone.context(FIXED)?;
+                Box::new(move |_| {
+                    sound.set_record_volume(percent);
+                    Ok(())
+                })
+            }
+        })
+    }
+
     fn check_theme(&self, kind: ContentKind, theme: &str) -> Result<()> {
         let Dirs {
             themes, unpacked, ..
@@ -610,7 +708,7 @@ impl Done {
 }
 
 /// A change that cannot fail.
-fn change(then: impl FnOnce(&Storage) + 'static) -> Change {
+fn change(then: impl FnOnce(&Storage) + 'static) -> Change<'static> {
     Box::new(move |storage| {
         then(storage);
         Ok(())
@@ -618,7 +716,7 @@ fn change(then: impl FnOnce(&Storage) + 'static) -> Change {
 }
 
 /// A change of how dates and times are shown, from how they are by then.
-fn time(then: impl FnOnce(TimeStyle) -> TimeStyle + 'static) -> Change {
+fn time(then: impl FnOnce(TimeStyle) -> TimeStyle + 'static) -> Change<'static> {
     change(move |storage| {
         let mut settings = storage.settings.borrow_mut();
         let time = then(settings.time());
@@ -627,7 +725,7 @@ fn time(then: impl FnOnce(TimeStyle) -> TimeStyle + 'static) -> Change {
 }
 
 /// The same for how loud it is.
-fn volumes(then: impl FnOnce(Volumes) -> Volumes + 'static) -> Change {
+fn volumes(then: impl FnOnce(Volumes) -> Volumes + 'static) -> Change<'static> {
     change(move |storage| {
         let mut settings = storage.settings.borrow_mut();
         let usual = Volumes::default();
@@ -640,7 +738,7 @@ fn volumes(then: impl FnOnce(Volumes) -> Volumes + 'static) -> Change {
 }
 
 /// The same for the keyboard.
-fn keyboard(then: impl FnOnce(KeyboardStyle) -> KeyboardStyle + 'static) -> Change {
+fn keyboard(then: impl FnOnce(KeyboardStyle) -> KeyboardStyle + 'static) -> Change<'static> {
     change(move |storage| {
         let mut settings = storage.settings.borrow_mut();
         let keyboard = then(settings.keyboard());
@@ -649,7 +747,7 @@ fn keyboard(then: impl FnOnce(KeyboardStyle) -> KeyboardStyle + 'static) -> Chan
 }
 
 /// The same for the mouse.
-fn mouse(then: impl FnOnce(MouseStyle) -> MouseStyle + 'static) -> Change {
+fn mouse(then: impl FnOnce(MouseStyle) -> MouseStyle + 'static) -> Change<'static> {
     change(move |storage| {
         let mut settings = storage.settings.borrow_mut();
         let mouse = then(settings.mouse());
@@ -778,6 +876,7 @@ mod tests {
         let config = Config {
             storage,
             dirs: &dirs,
+            sound: &SystemSound::none(),
         };
         config.run(command).map(|done| done.text)
     }

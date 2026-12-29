@@ -146,6 +146,7 @@ These are project laws. Do not violate them without explicit human approval.
 | Screen         | Full screen by default; laid out for 1280x720 and scaled to the screen with Slint's scale factor (ADR-0028) |
 | Startup        | A boot screen, `boot.slint`, while themes compile and the library is scanned (ADR-0023) |
 | Input          | `hub-input`: gamepads through SDL3 (`sdl3`, built from source, static) with the community mapping database; keyboard and mouse as Slint reports them. One combo at a time, a gamepad first (ADR-0033). The `hub-compositor` reads keys by a layout of XKB and sets up mice through libinput, as Hub tells it (ADR-0093) |
+| Sound of the system | `hub-audio`: devices, volume and microphones through `libpulse` (`libpulse-binding`), which PipeWire answers; on a thread of its own. The sounds of Hub itself are SDL3 (ADR-0094) |
 | Screen capture | `hub-recorder`: `ext-image-copy-capture` from the `hub-compositor` (`wayland-client`), GStreamer (`gstreamer`, `appsrc`), H.264 by the graphics card (NVENC, VA-API), in threads of Hub (ADR-0064, ADR-0091) |
 | Async I/O      | `tokio` (I/O only)                                    |
 | Errors         | `thiserror` in libraries, `anyhow` in the binary      |

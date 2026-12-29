@@ -12,6 +12,7 @@ mod decode;
 mod device;
 mod music;
 mod sound;
+mod system;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -24,6 +25,7 @@ use device::{Device, DeviceError, System, Voice};
 pub use device::{Speaker, can_be_heard};
 use music::Music;
 use sound::Sound;
+pub use system::{Level, Place, Reach, Source, State, SystemSound};
 
 /// How long nothing is played before the device is closed. Open, it keeps the system busy
 /// even in silence.

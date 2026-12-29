@@ -22,6 +22,7 @@ use crate::input::SharedInput;
 use crate::own_screen;
 use crate::session::Session;
 use crate::storage::Storage;
+use crate::system_sound;
 
 /// The folder for these files, among the pictures and among the videos of the user.
 pub const FOLDER: &str = "Credenza";
@@ -204,7 +205,7 @@ impl Captures {
             Capture::Video => {
                 self.stage.set(Stage::Begins);
                 self.play(Cue::Recording);
-                let output = self.storage.settings.borrow().output();
+                let output = system_sound::told(&self.storage);
                 let to = new_file(&folders.videos, shown.as_ref(), "mkv");
                 let video = Video {
                     cover: gallery::cover(folders, &to),

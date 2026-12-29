@@ -67,6 +67,8 @@ pub enum Action {
     Favorite,
     /// Whether there is something around what is playing (ADR-0090).
     Decorate(bool),
+    /// Plays through this one from the next time on that it opens one, or through the usual one.
+    Device(Option<String>),
 }
 
 /// Something that whoever keeps the library wants to know.
@@ -414,6 +416,10 @@ impl Playback {
             }
             Action::Favorites(favorites) => self.favorites = favorites,
             Action::Decorate(on) => self.decorated = on,
+            Action::Device(device) => {
+                self.device = device.clone();
+                self.engine.go_on_with(device);
+            }
             Action::Favorite => {
                 let path = self.track().map(|track| track.path.clone());
                 if let (Some(path), Some(favorites)) = (path, &mut self.favorites) {

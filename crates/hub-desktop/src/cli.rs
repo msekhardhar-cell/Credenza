@@ -14,8 +14,10 @@ use serde_json::json;
 
 use crate::config::{Config, ConfigCommand, Setting, absolute};
 use crate::dirs::Dirs;
+use crate::own_screen;
 use crate::remote::{self, Asked};
 use crate::storage::Storage;
+use crate::system_sound::SystemSound;
 
 /// How to use it.
 pub const USAGE: &str = "\
@@ -322,11 +324,15 @@ fn ask_or_do(command: &Command, dirs: &Dirs) -> Result<String> {
     match command {
         Command::Config(command) => {
             let storage = open(dirs)?;
-            let done = Config {
+            let sound = SystemSound::open(!own_screen::has_desktop(), || {});
+            sound.wait();
+            let config = Config {
                 storage: &storage,
                 dirs,
+                sound: &sound,
             };
-            let done = done.run(command);
+            let done = config.run(command);
+            sound.finish();
             storage.store.close();
             if let Some(error) = storage.failure() {
                 bail!("nothing was kept: {error}");

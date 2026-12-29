@@ -10,11 +10,11 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
-use hub_core::{Mode, NowPlaying};
+use hub_core::{Mode, NowPlaying, Output};
 use hub_pipe::music::{Asked as Ask, Track};
 use hub_traits::{Ended, Report, Running, Supervisor};
 
-use super::launch::{Listening, can_be_said};
+use super::launch::{Listening, can_be_said, device};
 use super::said::{self, News, Status};
 
 /// How long to wait for the window of the player.
@@ -161,6 +161,12 @@ impl Music {
         self.ask(&Ask::Decorated {
             on: mode == Mode::Decorated,
         });
+    }
+
+    /// Has what is played from now on come out at `output`, or on the usual device.
+    pub fn play_on(&self, output: Option<&Output>) {
+        let device = output.map(device);
+        self.ask(&Ask::Device { device });
     }
 
     /// Has the player show which `files` are favorites, also one that comes later.

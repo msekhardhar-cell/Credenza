@@ -38,6 +38,7 @@ use crate::own_screen;
 use crate::players::Players;
 use crate::sounds::Sounds;
 use crate::storage::Storage;
+use crate::system_sound;
 
 /// How large a screen is taken to be if the system does not say.
 const USUAL_SCREEN: (u32, u32) = (1920, 1080);
@@ -430,6 +431,13 @@ impl Session {
         }
     }
 
+    /// Has the music go on where everything is to be played now.
+    pub fn follow_output(&self) {
+        if let Some(handler) = self.on_player.get() {
+            handler(PlayerRequest::Output(system_sound::told(&self.storage)));
+        }
+    }
+
     /// Stores and shows a change of the user's collections. Returns which of them are gone.
     pub fn change_own(&self, change: &CollectionChange) -> Vec<Group> {
         let before = self.hub.borrow().state().own().clone();
@@ -544,7 +552,7 @@ impl Session {
         let mappings = self
             .players
             .gamepad_mappings(ContentKind::Music, self.gamepads());
-        let output = self.storage.settings.borrow().output();
+        let output = system_sound::told(&self.storage);
         let by = (&**chosen, output.as_ref());
         Some((item, self.players.play(tracks, 0, by, &mappings)))
     }
@@ -784,7 +792,7 @@ impl Session {
     fn open_with(&self, name: &str, plan: LaunchPlan, frame: Option<Frame>) {
         self.set_notice("");
         if let Some(handler) = self.on_player.get() {
-            let output = self.storage.settings.borrow().output();
+            let output = system_sound::told(&self.storage);
             let plan = play_on(plan, output.as_ref());
             let name = name.into();
             handler(PlayerRequest::Open { name, plan, frame });
@@ -809,7 +817,7 @@ impl Session {
             let chosen = self.storage.players.borrow();
             let texts = self.storage.texts();
             let plan = self.players.watch_capture(video, &chosen, texts, mappings);
-            let output = self.storage.settings.borrow().output();
+            let output = system_sound::told(&self.storage);
             handler(PlayerRequest::Open {
                 name: video.title.clone(),
                 plan: play_on(plan, output.as_ref()),
@@ -928,7 +936,7 @@ impl Session {
         if item.kind() != ContentKind::Game {
             self.set_notice("");
         }
-        let output = self.storage.settings.borrow().output();
+        let output = system_sound::told(&self.storage);
         let output = output.as_ref();
         let plan = {
             let chosen = &self.storage.players.borrow();

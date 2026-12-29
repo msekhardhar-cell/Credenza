@@ -36,6 +36,12 @@ struct Place {
     by_processor: OnceLock<bool>,
 }
 
+/// Whether this was started on a desktop. Only true to that before [`prepare`].
+pub fn has_desktop() -> bool {
+    let is_set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    is_set(DISPLAY) || is_set("DISPLAY")
+}
+
 /// Whether there is one, which there can be on Linux only.
 pub fn is_on() -> bool {
     PLACE.get().is_some()
@@ -64,7 +70,7 @@ pub fn prepare() {
     let is_off = std::env::var_os(VARIABLE).is_some_and(|value| value == "off");
     // Empty on a desktop that only has X11.
     let outside = std::env::var(DISPLAY).unwrap_or_default();
-    let has_desktop = !outside.is_empty() || std::env::var_os("DISPLAY").is_some();
+    let has_desktop = has_desktop();
     if is_off || !cfg!(target_os = "linux") {
         return;
     }

@@ -54,10 +54,29 @@ impl Backend {
     }
 }
 
+/// What the units of players begin with, for the user's systemd.
+const UNIT: &str = "app-hub-player-";
+
 /// Whether this Hub is in the sandbox of a Flatpak, where the programs and most folders of the
 /// system are not to be seen, or others are in their place.
 pub fn is_in_flatpak() -> bool {
     Path::new("/.flatpak-info").exists()
+}
+
+/// Whether `process` is this Hub, or belongs to something that a Hub started.
+pub fn is_of_hub(process: u32) -> bool {
+    let unit = std::fs::read_to_string(format!("/proc/{process}/cgroup"));
+    if unit.is_ok_and(|unit| unit.contains(UNIT)) {
+        return true;
+    }
+    // Without the user's systemd they come from this very process.
+    let parent = |process: &u32| {
+        let about = std::fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
+        // The name before it can have anything in it.
+        let (_, about) = about.rsplit_once(')')?;
+        about.split_whitespace().nth(1)?.parse().ok()
+    };
+    std::iter::successors(Some(process), parent).any(|one| one == std::process::id())
 }
 
 /// How a player is started.

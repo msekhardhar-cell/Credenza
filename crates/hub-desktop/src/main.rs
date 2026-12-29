@@ -48,7 +48,6 @@ mod input;
 mod key_and_mouse;
 mod key_layouts;
 mod lookups;
-mod outputs;
 mod overlay_key;
 mod own_screen;
 mod players;
@@ -63,6 +62,7 @@ mod setup;
 mod sounds;
 mod storage;
 mod surround;
+mod system_sound;
 mod trial;
 mod when;
 

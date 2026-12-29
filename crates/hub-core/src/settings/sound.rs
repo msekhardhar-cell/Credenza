@@ -2,7 +2,7 @@
 
 use crate::library::ContentKind;
 use crate::music::{Music, MusicPlace};
-use crate::output::Output;
+use crate::output::{Microphone, Output};
 
 use super::files::Browse;
 use super::{Action, Page, Row, SettingsPages, SettingsRequest, Step, ViewControl, Volumes};
@@ -13,21 +13,29 @@ const VOLUME_STEP: u32 = 10;
 impl SettingsPages {
     pub(super) fn sound(&self) -> Vec<Row> {
         let texts = &self.texts().settings;
-        let output = self.preferences.output.as_ref();
-        let output = output.map_or(texts.system_output, |output| &output.name);
-        let output = Row::new(texts.output, Action::Open(Page::Outputs)).value(output);
+        let system = &self.preferences.sound;
+        let mut rows = vec![self.output_row()];
+        if let Some(level) = system.level {
+            let volume = SettingsRequest::SystemVolume;
+            rows.push(self.volume(rows.len(), texts.system_volume, level.volume, volume));
+            let other = Action::Request(SettingsRequest::SystemMuted(!level.is_muted));
+            let mute = Row::new(texts.mute, other).control(ViewControl::Switch(level.is_muted));
+            rows.push(mute);
+        }
+        if let Some(microphone) = &system.microphone {
+            rows.push(self.microphone_row(microphone));
+            let volume = SettingsRequest::MicrophoneVolume;
+            let label = texts.microphone_volume;
+            rows.push(self.volume(rows.len(), label, microphone.volume, volume));
+        }
         let volumes = self.preferences.volumes;
-        let sounds = self.volume(1, texts.sound_volume, volumes.sounds, |sounds| Volumes {
-            sounds,
-            ..volumes
-        });
-        let music = self.volume(2, texts.music_volume, volumes.music, |music| Volumes {
-            music,
-            ..volumes
-        });
-        let background = Row::new(texts.music, Action::Open(Page::Soundtrack))
-            .value(self.music_of(MusicPlace::Everywhere));
-        vec![output, sounds, music, background]
+        let sounds = |sounds| SettingsRequest::Volumes(Volumes { sounds, ..volumes });
+        rows.push(self.volume(rows.len(), texts.sound_volume, volumes.sounds, sounds));
+        let music = |music| SettingsRequest::Volumes(Volumes { music, ..volumes });
+        rows.push(self.volume(rows.len(), texts.music_volume, volumes.music, music));
+        let background = Row::new(texts.music, Action::Open(Page::Soundtrack));
+        rows.push(background.value(self.music_of(MusicPlace::Everywhere)));
+        rows
     }
 
     /// The places that background music can be chosen for.
@@ -77,19 +85,34 @@ impl SettingsPages {
         ]
     }
 
-    /// The devices to choose from for all sound.
-    pub(super) fn output_rows(&self) -> Vec<Row> {
+    /// What all sound is played on.
+    fn output_row(&self) -> Row {
         let texts = &self.texts().settings;
-        let choice = |label: &str, output: Option<&Output>| {
-            let in_use = self.preferences.output.as_ref() == output;
+        let used = self.preferences.output.as_ref();
+        let choice = |label: &str, output: Option<&Output>, is_used| {
             let request = SettingsRequest::Output(output.cloned());
-            Row::new(label, Action::Finish(request)).chosen(in_use)
+            Row::new(label, Action::Finish(request)).chosen(is_used)
         };
-        let outputs = self.preferences.outputs.iter().flatten();
-        let outputs = outputs.map(|output| choice(&output.name, Some(output)));
-        std::iter::once(choice(texts.system_output, None))
-            .chain(outputs)
-            .collect()
+        let outputs = self.preferences.outputs.iter().map(|output| {
+            let is_used = used.is_some_and(|used| used.is(output));
+            choice(&output.name, Some(output), is_used)
+        });
+        let system = choice(texts.system_output, None, used.is_none());
+        let all = std::iter::once(system).chain(outputs).collect();
+        let name = used.map_or(texts.system_output, |output| &output.name);
+        Row::new(texts.output, Action::Choose(all)).value(name)
+    }
+
+    fn microphone_row(&self, microphone: &Microphone) -> Row {
+        let choices = microphone.all.iter().map(|(name, node)| {
+            let request = SettingsRequest::Microphone(node.clone());
+            Row::new(name.as_str(), Action::Finish(request)).chosen(*node == microphone.chosen)
+        });
+        let mut all = microphone.all.iter();
+        let used = all.find(|(_, node)| *node == microphone.chosen);
+        let name = used.map(|(name, _)| name.clone()).unwrap_or_default();
+        let choices = Action::Choose(choices.collect());
+        Row::new(self.texts().settings.microphone, choices).value(name)
     }
 
     /// The setting for a volume, which is row `index` of its page. Left and right stop at its
@@ -99,9 +122,8 @@ impl SettingsPages {
         index: usize,
         label: &str,
         volume: u32,
-        change: impl Fn(u32) -> Volumes,
+        request: impl Fn(u32) -> SettingsRequest,
     ) -> Row {
-        let request = |volume| SettingsRequest::Volumes(change(volume));
         let step = |volume| {
             Some(Step {
                 request: request(volume),

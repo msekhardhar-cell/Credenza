@@ -50,7 +50,7 @@ use crate::library::{ContentKind, ItemId};
 use crate::matches::{Match, Question, Service};
 use crate::music::{Adding, Music, MusicPlace, Soundtrack};
 use crate::names::Names;
-use crate::output::Output;
+use crate::output::{Output, SystemSound};
 use crate::pc::PcGame;
 use crate::player::{
     ComicSettings, Core, GameSettings, Installed, MusicSettings, Players, Scope, VideoSettings,
@@ -153,10 +153,11 @@ pub struct Preferences {
     pub consoles: Vec<System>,
     /// How it is with the RetroArch that comes with Hub.
     pub retroarch: Upkeep,
-    /// The devices that sound can be played on, once somebody has looked.
-    pub outputs: Option<Vec<Output>>,
+    /// Everywhere that sound can come out now.
+    pub outputs: Vec<Output>,
     /// The one that is chosen, and none if it is up to the system.
     pub output: Option<Output>,
+    pub sound: SystemSound,
     /// What is chosen for players but not installed.
     pub gone: Vec<Installed>,
     /// The items the user does not want to see.
@@ -385,8 +386,14 @@ pub enum SettingsRequest {
     Watching(Vec<Scope>, VideoSettings),
     /// Play on this device, or on what the system says.
     Output(Option<Output>),
-    /// Look what devices there are to play on; see [`Preferences::outputs`].
-    Outputs,
+    /// Make what is played on so loud, in percent.
+    SystemVolume(u32),
+    /// Have it be silent, or not any more.
+    SystemMuted(bool),
+    /// Record from this one, by what the system calls it.
+    Microphone(String),
+    /// Make it so loud, in percent.
+    MicrophoneVolume(u32),
     /// Take this for a field, or what was found. An image is to be copied.
     Edit(Target, Field, Option<Edit>),
     /// Supply the [`Candidate`](crate::Candidate)s for this.
@@ -505,8 +512,6 @@ enum Page {
     PcGame(PathBuf),
     /// Choosing a core.
     Cores,
-    /// Choosing what to play music on.
-    Outputs,
     /// Choosing the language of this.
     Languages(Spoken),
     /// The shelves of the home tab.
@@ -541,12 +546,7 @@ impl Page {
     fn is_choice(&self) -> bool {
         matches!(
             self,
-            Self::Choices
-                | Self::Themes(_)
-                | Self::PlayedBy
-                | Self::Cores
-                | Self::Outputs
-                | Self::Languages(_)
+            Self::Choices | Self::Themes(_) | Self::PlayedBy | Self::Cores | Self::Languages(_)
         )
     }
 }
@@ -933,9 +933,6 @@ impl SettingsPages {
                 Some(Page::Input) if self.input().is_empty() => {
                     self.texts().settings.no_gamepad.into()
                 }
-                Some(Page::Outputs) if self.preferences.outputs.is_none() => {
-                    self.texts().matching.searching.into()
-                }
                 _ => String::new(),
             }
         } else {
@@ -1083,10 +1080,7 @@ impl SettingsPages {
             }
             Action::Open(page) => {
                 self.typing = Typing::new(&self.text_of(&page));
-                let request = match page {
-                    Page::Outputs => SettingsRequest::Outputs,
-                    _ => SettingsRequest::Refresh,
-                };
+                let request = SettingsRequest::Refresh;
                 // Among so many, the one that is chosen is where to begin.
                 let at = match page {
                     Page::Zones(region) => self.zone_in(region),
@@ -1268,7 +1262,6 @@ impl SettingsPages {
             Page::Details => self.detail_rows(),
             Page::Detail(field) => self.detail_actions(*field),
             Page::Cores => self.core_rows(),
-            Page::Outputs => self.output_rows(),
             Page::Languages(of) => self.language_rows(*of),
             Page::Matches => self.matching_rows(),
             Page::Match(service) => self.match_rows(*service),
