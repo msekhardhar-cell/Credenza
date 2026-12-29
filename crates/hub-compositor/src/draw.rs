@@ -7,6 +7,7 @@ use smithay::backend::renderer::damage::Error as DamageError;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
 };
+use smithay::backend::renderer::element::utils::RescaleRenderElement;
 use smithay::backend::renderer::element::{Kind, RenderElementStates};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::desktop::PopupManager;
@@ -18,14 +19,14 @@ use smithay::desktop::utils::{
 use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback;
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Logical, Point};
 use smithay::wayland::compositor::CompositorHandler;
 use smithay::wayland::fifo::FifoBarrierCachedState;
 use smithay::wayland::presentation::Refresh;
 
+use crate::region::Fitted;
 use crate::screen::Screen;
 
-type Element = WaylandSurfaceRenderElement<GlesRenderer>;
+type Element = RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>;
 
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
@@ -57,11 +58,13 @@ impl Screen {
             return;
         }
         let renderer = self.backend.renderer();
-        let elements = surfaces.iter().flat_map(|(surface, place, kind)| {
-            // A pixel is a pixel.
-            let place = place.to_physical(1);
-            let kind = *kind;
-            render_elements_from_surface_tree(renderer, surface, place, 1.0, 1.0, kind)
+        let elements = surfaces.iter().flat_map(|(surface, at, kind)| {
+            // A pixel is a pixel, but for the scale.
+            let place = at.origin.to_i32_round().to_physical(1);
+            let elements: Vec<WaylandSurfaceRenderElement<_>> =
+                render_elements_from_surface_tree(renderer, surface, place, 1.0, 1.0, *kind);
+            let scaled = move |element| Element::from_element(element, place, at.scale);
+            elements.into_iter().map(scaled)
         });
         let elements: Vec<Element> = elements.collect();
         let drawn = self.backend.bind().map_err(|error| error.to_string());
@@ -93,17 +96,19 @@ impl Screen {
     }
 
     /// All that shows, from the front to the back, and where.
-    fn surfaces(&self) -> Vec<(WlSurface, Point<i32, Logical>, Kind)> {
+    fn surfaces(&self) -> Vec<(WlSurface, Fitted, Kind)> {
         let mut surfaces = Vec::new();
-        if let Some((surface, place)) = self.pointer.drawn(&self.seat) {
-            surfaces.push((surface, place, Kind::Cursor));
+        if let Some((surface, at)) = self.pointer.drawn() {
+            surfaces.push((surface, at, Kind::Cursor));
         }
-        for (window, place) in self.shown() {
+        for (window, at) in self.shown() {
             for (popup, offset) in PopupManager::popups_for_surface(window) {
-                let place = place + offset - popup.geometry().loc;
-                surfaces.push((popup.wl_surface().clone(), place, Kind::Unspecified));
+                let place = (offset - popup.geometry().loc).to_f64();
+                let origin = at.on_screen(place);
+                let at = Fitted { origin, ..at };
+                surfaces.push((popup.wl_surface().clone(), at, Kind::Unspecified));
             }
-            surfaces.push((window.clone(), place, Kind::Unspecified));
+            surfaces.push((window.clone(), at, Kind::Unspecified));
         }
         surfaces
     }

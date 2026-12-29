@@ -30,7 +30,7 @@ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::Sta
 use smithay::reexports::wayland_server::backend::{ClientData, ClientId, DisconnectReason};
 use smithay::reexports::wayland_server::protocol::{wl_buffer, wl_output::WlOutput, wl_seat, wl_surface::WlSurface};
 use smithay::reexports::wayland_server::{Client, Display, DisplayHandle, Resource};
-use smithay::utils::{Clock, Logical, Monotonic, Point, Rectangle, SERIAL_COUNTER, Serial, Size};
+use smithay::utils::{Clock, Logical, Monotonic, Rectangle, SERIAL_COUNTER, Serial, Size};
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::compositor::{
     CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface,
@@ -43,7 +43,9 @@ use smithay::wayland::dmabuf::{
 use smithay::wayland::fifo::FifoManagerState;
 use smithay::wayland::idle_inhibit::{IdleInhibitHandler, IdleInhibitManagerState};
 use smithay::wayland::output::{OutputHandler, OutputManagerState};
+use smithay::wayland::pointer_constraints::PointerConstraintsState;
 use smithay::wayland::presentation::PresentationState;
+use smithay::wayland::relative_pointer::RelativePointerManagerState;
 use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::selection::data_device::{
     ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
@@ -62,8 +64,9 @@ use smithay::wayland::viewporter::ViewporterState;
 
 use crate::child::{Player, exit_code};
 use crate::input::Pointer;
+use crate::lock::Lock;
 use crate::pace::{CatchUp, Pace};
-use crate::region::{Region, centered};
+use crate::region::{Fitted, Region};
 
 /// What the screen is taken to do, if nobody says, in thousandths of a hertz.
 const USUAL_REFRESH: i32 = 60_000;
@@ -102,6 +105,8 @@ pub struct Screen {
     pub(crate) popups: PopupManager,
     pub(crate) seat: Seat<Self>,
     pub(crate) pointer: Pointer,
+    /// What keeps the pointer where it is, if something does.
+    pub(crate) lock: Option<Lock>,
     /// The key that was kept from the player, while it is held.
     pub(crate) taken_key: Option<Keycode>,
     pub(crate) clock: Clock<Monotonic>,
@@ -179,6 +184,8 @@ impl Screen {
         SinglePixelBufferState::new::<Self>(&handle);
         CursorShapeManagerState::new::<Self>(&handle);
         IdleInhibitManagerState::new::<Self>(&handle);
+        PointerConstraintsState::new::<Self>(&handle);
+        RelativePointerManagerState::new::<Self>(&handle);
 
         let properties = PhysicalProperties {
             size: (0, 0).into(),
@@ -206,6 +213,7 @@ impl Screen {
             popups: PopupManager::default(),
             seat,
             pointer: Pointer::default(),
+            lock: None,
             taken_key: None,
             clock,
             events: events.handle(),
@@ -229,7 +237,7 @@ impl Screen {
     }
 
     /// The part of the screen that windows of this one have.
-    fn area(&self, whose: Whose) -> Rectangle<i32, Logical> {
+    pub(crate) fn area(&self, whose: Whose) -> Rectangle<i32, Logical> {
         let size = self.backend.window_size();
         let region = match whose {
             Whose::Player => self.region,
@@ -311,9 +319,10 @@ impl Screen {
         }
     }
 
-    /// The windows that show, from the front to the back, and where they are. One that is no larger
-    /// than it wants to be is in the middle.
-    pub(crate) fn shown(&self) -> impl Iterator<Item = (&WlSurface, Point<i32, Logical>)> {
+    /// The windows that show, from the front to the back, and where they are. That of the player is
+    /// as large as its part of the screen allows, whatever size it has; those that belong to it are
+    /// no larger than they want to be.
+    pub(crate) fn shown(&self) -> impl Iterator<Item = (&WlSurface, Fitted)> {
         let over = self.around.iter().skip(1).rev();
         let under = self.around.first();
         let own = |window| (window, self.area(Whose::Hub));
@@ -322,8 +331,8 @@ impl Screen {
         let windows = over.map(own).chain(windows).chain(under.map(own));
         windows.filter_map(|(window, area)| {
             let surface = window.wl_surface();
-            let frame = frame_of(surface)?;
-            Some((surface, centered(frame.size, area) - frame.loc))
+            let belongs = window.parent().is_some();
+            Some((surface, Fitted::new(frame_of(surface)?, area, belongs)))
         })
     }
 
@@ -334,6 +343,13 @@ impl Screen {
             self.let_go_of_keys();
         }
         self.refocus();
+    }
+
+    /// The window of the player that is in front, if nothing is over it and it has the keyboard.
+    pub(crate) fn played(&self) -> Option<&WlSurface> {
+        let is_front = self.has_focus && self.around.len() <= 1;
+        let window = self.windows.last().filter(|_| is_front)?;
+        Some(window.wl_surface())
     }
 
     /// Gives the keyboard to the window in front.
@@ -384,6 +400,8 @@ impl Screen {
 
     /// Draws, and has everything told that is waiting to be. To be called after whatever happens.
     pub fn go_on(&mut self) {
+        self.look_under_pointer();
+        self.follow_lock();
         self.draw();
         self.popups.cleanup();
         if let Err(error) = self.display.flush_clients() {
@@ -399,7 +417,7 @@ fn damage_of(backend: &WinitGraphicsBackend<GlesRenderer>) -> OutputDamageTracke
 }
 
 /// What a window is of its surface, without shadows, once it has drawn anything.
-fn frame_of(surface: &WlSurface) -> Option<Rectangle<i32, Logical>> {
+pub(crate) fn frame_of(surface: &WlSurface) -> Option<Rectangle<i32, Logical>> {
     let size: Size<i32, Logical> =
         with_renderer_surface_state(surface, |state| state.surface_size())??;
     let said = with_states(surface, |states| {
@@ -695,3 +713,4 @@ smithay::delegate_presentation!(Screen);
 smithay::delegate_fifo!(Screen);
 smithay::delegate_single_pixel_buffer!(Screen);
 smithay::delegate_idle_inhibit!(Screen);
+smithay::delegate_relative_pointer!(Screen);

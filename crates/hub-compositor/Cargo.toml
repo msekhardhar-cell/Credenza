@@ -21,6 +21,10 @@ smithay = { version = "0.7.1", default-features = false, features = [
     "wayland_frontend",
     "desktop",
 ] }
+# How the mouse moves, which smithay does not pass on. The same as in smithay and winit.
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 # The same as in smithay, with what hears signals.
 calloop = { version = "0.14", features = ["signals"] }
 # As in calloop.

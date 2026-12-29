@@ -11,29 +11,36 @@ use smithay::backend::input::{
 };
 use smithay::desktop::utils::under_from_surface_tree;
 use smithay::desktop::{PopupManager, WindowSurfaceType};
-use smithay::input::Seat;
 use smithay::input::keyboard::{FilterResult, Keycode, Keysym, KeysymHandle, ModifiersState};
 use smithay::input::pointer::{
     AxisFrame, ButtonEvent, CursorImageAttributes, CursorImageStatus, MotionEvent,
+    RelativeMotionEvent,
 };
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
 use smithay::wayland::compositor::with_states;
 
-use crate::screen::Screen;
+use crate::mouse::Moved;
+use crate::region::Fitted;
+use crate::screen::{Screen, frame_of};
 
 /// How long the pointer shows after it was moved last.
 const POINTER_FOR: Duration = Duration::from_secs(2);
 /// What a wheel scrolls by with each click, in pixels.
 const CLICK: f64 = 15.0;
 
-/// How the pointer looks.
+/// How the pointer looks, and where it is.
 pub struct Pointer {
     /// What the player wants it to be.
     pub image: CursorImageStatus,
     /// Until when it shows, if it does.
-    until: Option<Instant>,
+    pub until: Option<Instant>,
+    /// Where on the screen it was last.
+    place: Point<f64, Logical>,
+    /// How the window that it is on is drawn. What the player hears of it is said in the pixels of
+    /// that.
+    pub at: Fitted,
 }
 
 impl Default for Pointer {
@@ -41,23 +48,32 @@ impl Default for Pointer {
         Self {
             image: CursorImageStatus::default_named(),
             until: None,
+            place: Point::default(),
+            at: Fitted {
+                origin: Point::default(),
+                scale: 1.0,
+            },
         }
     }
 }
 
 impl Pointer {
     /// What is to be drawn for it and where, if that is not up to the desktop.
-    pub fn drawn(&self, seat: &Seat<Screen>) -> Option<(WlSurface, Point<i32, Logical>)> {
+    pub fn drawn(&self) -> Option<(WlSurface, Fitted)> {
         let (Some(_), CursorImageStatus::Surface(surface)) = (self.until, &self.image) else {
             return None;
         };
-        let place = seat.get_pointer()?.current_location().to_i32_round();
+        if !surface.is_alive() {
+            return None;
+        }
         let hotspot = with_states(surface, |states| {
             let attributes = states.data_map.get::<Mutex<CursorImageAttributes>>()?;
             Some(attributes.lock().ok()?.hotspot)
         });
-        let is_there = surface.is_alive();
-        is_there.then(|| (surface.clone(), place - hotspot.unwrap_or_default()))
+        let hotspot = hotspot.unwrap_or_default().to_f64();
+        let scale = self.at.scale;
+        let origin = self.place - hotspot.upscale(scale);
+        Some((surface.clone(), Fitted { origin, scale }))
     }
 }
 
@@ -136,16 +152,14 @@ impl Screen {
     }
 
     fn move_pointer(&mut self, place: Point<f64, Logical>, time: u32) {
-        let Some(pointer) = self.seat.get_pointer() else {
-            return;
+        let place = match &self.lock {
+            // It is not where the desktop has it.
+            Some(lock) if lock.is_total() => return,
+            // The desktop only keeps it in the whole window.
+            Some(_) => self.nearest_played(place),
+            None => place,
         };
-        let event = MotionEvent {
-            location: place,
-            serial: SERIAL_COUNTER.next_serial(),
-            time,
-        };
-        pointer.motion(self, self.under(place), &event);
-        pointer.frame(self);
+        self.put_pointer(place, time);
         let was_shown = self.pointer.until.is_some();
         self.pointer.until = Some(Instant::now() + POINTER_FOR);
         if !was_shown {
@@ -157,20 +171,92 @@ impl Screen {
         }
     }
 
-    /// What is at `place`, and where that begins.
-    fn under(&self, place: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
-        let at = |surface: &WlSurface, origin| {
-            under_from_surface_tree(surface, place, origin, WindowSurfaceType::ALL)
+    /// What is closest to `place` of the window that is played in.
+    fn nearest_played(&self, place: Point<f64, Logical>) -> Point<f64, Logical> {
+        let played = self.played();
+        let mut shown = self.shown();
+        let window = shown.find(|(window, _)| Some(*window) == played);
+        let nearest = window.and_then(|(window, at)| Some(at.nearest(frame_of(window)?, place)));
+        nearest.unwrap_or(place)
+    }
+
+    /// Says to the player that the pointer is at this `place` of the screen.
+    pub(crate) fn put_pointer(&mut self, place: Point<f64, Logical>, time: u32) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
         };
-        let found = self.shown().find_map(|(window, origin)| {
+        let under = self.under(place);
+        self.pointer.place = place;
+        // While a button is held, all belongs to the window where it was pressed.
+        if let Some((.., at)) = &under
+            && !pointer.is_grabbed()
+        {
+            self.pointer.at = *at;
+        }
+        let event = MotionEvent {
+            location: self.pointer.at.within(place),
+            serial: SERIAL_COUNTER.next_serial(),
+            time,
+        };
+        let focus = under.map(|(surface, origin, _)| (surface, origin));
+        pointer.motion(self, focus, &event);
+        pointer.frame(self);
+    }
+
+    /// Says where the pointer is once more, if there is something else under it now.
+    pub(crate) fn look_under_pointer(&mut self) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        if self.lock.is_some() || pointer.is_grabbed() {
+            return;
+        }
+        let place = self.pointer.place;
+        let under = self.under(place);
+        let is_same = match &under {
+            Some((surface, _, at)) => {
+                pointer.current_focus().as_ref() == Some(surface) && self.pointer.at == *at
+            }
+            None => pointer.current_focus().is_none(),
+        };
+        if !is_same {
+            self.put_pointer(place, self.clock.now().as_millis());
+        }
+    }
+
+    /// Passes on by how much the mouse moved.
+    pub fn moved(&mut self, moved: Moved) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        // The desktop counts in larger pixels, and the player in its own.
+        let scale = self.backend.scale_factor() / self.pointer.at.scale;
+        let event = RelativeMotionEvent {
+            delta: moved.by.upscale(scale),
+            delta_unaccel: moved.plain,
+            utime: moved.time.as_micros() as u64,
+        };
+        pointer.relative_motion(self, None, &event);
+        pointer.frame(self);
+    }
+
+    /// What is at `place`, where that begins in the pixels of its window, and how that is drawn.
+    fn under(
+        &self,
+        place: Point<f64, Logical>,
+    ) -> Option<(WlSurface, Point<f64, Logical>, Fitted)> {
+        self.shown().find_map(|(window, at)| {
+            let place = at.within(place);
+            let find = |surface: &WlSurface, origin: Point<i32, Logical>| {
+                under_from_surface_tree(surface, place, origin, WindowSurfaceType::ALL)
+            };
             let mut popups = PopupManager::popups_for_surface(window);
             let popup = popups.find_map(|(popup, offset)| {
-                let origin = origin + offset - popup.geometry().loc;
-                at(popup.wl_surface(), origin)
+                find(popup.wl_surface(), offset - popup.geometry().loc)
             });
-            popup.or_else(|| at(window, origin))
-        });
-        found.map(|(surface, origin)| (surface, origin.to_f64()))
+            let (surface, origin) = popup.or_else(|| find(window, Point::default()))?;
+            Some((surface, origin.to_f64(), at))
+        })
     }
 
     /// Hides the pointer once it was not moved for a while.

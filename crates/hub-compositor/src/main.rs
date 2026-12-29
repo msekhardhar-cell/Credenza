@@ -3,14 +3,16 @@
 //! It is what the screen is to the player: a Wayland compositor, itself in a window of the desktop.
 //! Players hand it their finished frames in the memory of the graphics card, as they would to the
 //! desktop, so nothing is put into them. [`screen`] is what they speak to, [`draw`] puts their windows
-//! where [`region`] says, [`input`] passes on the keyboard and the mouse, and [`child`] is the player
-//! itself. Gamepads are read by the player from the system, and never come by here.
+//! where [`region`] says, [`input`] passes on the keyboard and the mouse, whose pointer a game can
+//! [`lock`], and [`child`] is the player itself. Gamepads are read by the player from the system, and never come by here.
 
 #![deny(unsafe_code)]
 
 mod child;
 mod draw;
 mod input;
+mod lock;
+mod mouse;
 mod options;
 mod pace;
 mod region;
@@ -30,6 +32,7 @@ use tracing_subscriber::EnvFilter;
 use child::Player;
 use hub_pipe::compositor::{Asked, Said};
 use hub_pipe::{Heard, Pipe};
+use mouse::Mouse;
 use options::{Options, USAGE};
 use screen::{Screen, Whose};
 
@@ -69,6 +72,7 @@ fn run(options: &Options) -> Result<u8> {
     // It shows once something is drawn, so not before the player does.
     let (backend, window) = winit::init_from_attributes(attributes)
         .map_err(|error| anyhow!("there can be no window: {error}"))?;
+    let mouse = Mouse::of(backend.window());
     let display = Display::new()?;
     let mut screen = Screen::new(display, &events, backend, options.region)?;
     let socket = screen::listen(&handle, Whose::Player)?;
@@ -83,6 +87,15 @@ fn run(options: &Options) -> Result<u8> {
             WinitEvent::Redraw => screen.wanted(),
         })
         .map_err(|error| insert(error.to_string()))?;
+    match mouse {
+        // After the window, which reads what comes for both.
+        Ok(mouse) => {
+            handle
+                .insert_source(mouse, |moved, (), screen| screen.moved(moved))
+                .map_err(|error| insert(error.to_string()))?;
+        }
+        Err(error) => tracing::warn!("how the mouse moves is not known: {error:#}"),
+    }
     handle
         .insert_source(signals, |_, _, screen| screen.stop())
         .map_err(|error| insert(error.to_string()))?;
