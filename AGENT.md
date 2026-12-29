@@ -33,9 +33,9 @@ external child processes (ADR-0014):** games → external **RetroArch**, video �
 external **mpv** (third-party); music → a first-party **music-player**, comics → a
 first-party **comic-reader** (apps we ship in this workspace but run as
 independent processes, launched like RetroArch/mpv). Hub renders no content
-itself. Target: Linux amd64, released as a Flatpak for Bazzite (ADR-0043); Windows
-amd64 is paused, and macOS is not supported. Long-term goal: boot
-straight into the launcher as a kiosk ("second system") on a handheld.
+itself. Target: Linux amd64, released as a Flatpak for Bazzite (ADR-0043), and as an
+image of a whole machine that boots straight into it, without a desktop (ADR-0098,
+ADR-0103). Windows amd64 is paused, and macOS is not supported.
 
 The value is **not** emulating a console or decoding video — mature apps already
 do that, with process isolation for free. It is a fast, consistent, skinnable

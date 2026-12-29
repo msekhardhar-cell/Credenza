@@ -69,8 +69,8 @@ Credenza has two parts:
 
 ## Platforms
 
-Linux amd64. It will be released as a Flatpak, for [Bazzite](https://bazzite.gg) with GNOME. Windows
-amd64 is paused, and macOS is not supported.
+Linux amd64. It will be released as a Flatpak, for [Bazzite](https://bazzite.gg) with GNOME, and as an image of a whole
+machine that starts into Credenza: see [`docs/IMAGE.md`](./docs/IMAGE.md). Windows amd64 is paused, and macOS is not supported.
 
 ## Getting started
 

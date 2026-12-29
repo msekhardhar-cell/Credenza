@@ -159,13 +159,17 @@ Những tình huống đã thử trong máy ảo, từ một máy mới:
 | Cập nhật từ *Settings*, chỉ có Credenza mới | 13 giây, khởi động lại là xong |
 | Kernel mới | 2 phút |
 | `grub`, `shim`, chính sách SELinux mới, rồi ngắt điện ngay sau khi xong | Chạy bản mới, nhãn SELinux sạch |
-| Rút dây mạng | Báo lỗi, không đổi gì |
+| Không có mạng | Báo lỗi, không đổi gì |
 | Ngắt điện giữa lúc cài | Chạy bản cũ, cập nhật lại được |
 | Bản mới có Credenza hỏng | Máy tự khởi động lại, về bản cũ, có thông báo |
 | Bản mới có kernel không khởi động được | Máy tự khởi động lại sau 10 giây, về bản cũ |
 | *Undo the last update* trong *Settings* | Khởi động lại là về bản cũ, cập nhật lại được |
 | *Before the last update* trong menu của `grub` (F4) | Về bản cũ. Lần đầu bị lỗi, đã sửa |
 | Người dùng máy khởi động dịch vụ khác của hệ thống | Bị từ chối |
+| Rút mạng giữa lúc tải | Sau 35 giây báo lỗi, không đổi gì, cập nhật lại được |
+| Có Secure Boot: bản tốt rồi bản hỏng | Như trên |
+
+Image đầy đủ: 1106 MB nén, 542 gói, 2,4 GB trên ổ. Flatpak dựng lại từ cùng mã (151 MB) vẫn chạy trong GNOME, và không có những mục chỉ dành cho máy không có desktop.
 
 **Chưa thử:** lên Fedora 45 (bỏ lại, xem ADR-0103); kho thật trên GitHub Pages.
 
