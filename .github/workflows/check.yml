@@ -22,8 +22,9 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
   # To build with.
   PACKAGES: >-
-    cmake libasound2-dev libfontconfig-dev libgstreamer1.0-dev
-    libgstreamer-plugins-base1.0-dev libudev-dev libwayland-dev libxkbcommon-dev pkg-config
+    cmake libasound2-dev libfontconfig-dev libgbm-dev libgstreamer1.0-dev
+    libgstreamer-plugins-base1.0-dev libinput-dev libpulse-dev libseat-dev libudev-dev
+    libwayland-dev libxkbcommon-dev pkg-config
 
 jobs:
   lint:
