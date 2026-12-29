@@ -11,6 +11,9 @@ const KEYFRAMES: u32 = 120;
 /// How long a graphics card has to show that it can do it.
 const TRIAL: gst::ClockTime = gst::ClockTime::from_seconds(4);
 
+/// Has an encoder with what it is set to, for trying things where no graphics card is.
+const NAMED: &str = "HUB_RECORDER_ENCODER";
+
 /// How an encoder is written in a pipeline, with what it is set to.
 pub(crate) type Encoder = String;
 
@@ -46,6 +49,10 @@ fn in_order(names: impl IntoIterator<Item = String>) -> Vec<String> {
 
 /// The first that works. That there is one says nothing: drivers may do less than they say.
 pub(crate) fn find() -> Option<Encoder> {
+    if let Ok(named) = std::env::var(NAMED) {
+        tracing::warn!(encoder = named, "this encoder is for trials");
+        return Some(named);
+    }
     let kind = gst::ElementFactoryType::VIDEO_ENCODER;
     let factories = gst::ElementFactory::factories_with_type(kind, gst::Rank::NONE);
     let names = factories.iter().map(|factory| factory.name().to_string());

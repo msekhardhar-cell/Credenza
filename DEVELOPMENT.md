@@ -104,10 +104,29 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
 - `CREDENZA_COMPOSITOR=off` has the desktop show Hub and all players instead of the `hub-compositor` (ADR-0091). Then there are no pictures or videos of
   the screen. By hand: `hub-compositor --windowed --folder /run/user/$UID/try`, and a program with `WAYLAND_DISPLAY=/run/user/$UID/try/player`;
   `cargo run -p hub-recorder --example record -- /run/user/$UID/try/hub <folder> <seconds>` records it.
+- `HUB_RECORDER_ENCODER="videoconvert ! openh264enc"` records with that, where no graphics card encodes, as in a virtual machine.
 - `CREDENZA_SHADERS=0` has Slint draw the backdrops, to compare them with the shaders.
 - For a handoff without RetroArch, put a script called `retroarch` in a folder `retroarch` beside Hub's program, with an
   empty file for the core in `cores` there. For `mpv`, put a script first in `PATH`.
 - The first-party programs have variables like these; see their pages in `docs/`.
+
+### In a virtual machine
+
+`scripts/vm` tries Credenza where no trial can touch the machine of whoever works on it: Fedora without a desktop, in QEMU with KVM. Everything of it is in
+`target/vm`. It takes `podman`, `qemu`, `xorriso` and some 10 GB.
+
+```sh
+scripts/vm/vm.sh create                      # once; "vm.sh" alone says what else there is
+scripts/vm/build.sh build --release          # cargo in a container that has the libraries of the machine
+scripts/vm/vm.sh install                     # what was built, to ~/credenza there
+scripts/vm/test.sh                           # all tests, built in the container and run in the machine
+scripts/vm/trial.sh direct decorated <file in the machine> 9 record
+```
+
+A trial starts Hub at the console, plays the file, and leaves pictures, the log and the video in `target/vm/trials`. `nested` in place of `direct` has a small
+compositor stand in for a desktop. The data folder there is `~/data`, and `scripts/vm/inside/setup.sh` says where the content is.
+
+There is no graphics card in it, so the processor draws. That tells nothing about speed, except of two trials next to each other, and nothing about drivers.
 
 ## 3. Repository layout
 

@@ -22,7 +22,7 @@ for line in open(sys.argv[1]):
         print(kind, os.path.dirname(made["manifest_path"]), made["executable"], sep="\t")
 PY
 rm -f "$list.json"
-"$vm" root "mkdir -p '$main' && chown tester: '$main' && chown -h tester: $(dirname "$main")"
+"$vm" root "mkdir -p '$root' '$main/target/vm/build' && chown tester: '$main' && chown -R tester: '$main'"
 (cd "$root" && git ls-files -co --exclude-standard | grep -v '^scripts/vm/' >"$list.files" && "$vm" sync "$list.files" "$root")
 cut -f3 "$list" >"$list.files"
 "$vm" sync "$list.files" /
@@ -35,7 +35,7 @@ passed=0 failed=0
 while IFS=$'\t' read -r kind crate program; do
     [ "$kind" = test ] || continue
     cd "$crate" || exit 1
-    if out=$(CARGO_MANIFEST_DIR=$crate "$program" 2>&1 </dev/null); then :; else
+    if out=$(CARGO_MANIFEST_DIR=$crate CARGO_PKG_NAME=${crate##*/} "$program" 2>&1 </dev/null); then :; else
         failed=$((failed + 1))
         printf '%s\n' "== $program" "$out" | tail -n 60
     fi

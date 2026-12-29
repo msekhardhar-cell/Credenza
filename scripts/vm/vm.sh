@@ -15,7 +15,8 @@
 #   vm.sh key <keys>...       presses keys, by the names of QEMU, such as ret or ctrl-alt-f2
 #   vm.sh type <text>         types small letters, digits and a few signs
 #   vm.sh qmp <json>          asks QEMU itself
-#   vm.sh fresh               forgets all that was done since "create"
+#   vm.sh keep                has "fresh" come back to how it is now
+#   vm.sh fresh               forgets all that was done since "create" or "keep"
 #
 # VM_GPU has another graphics card than the usual one, which can only be drawn on by the processor.
 set -euo pipefail
@@ -30,9 +31,10 @@ port=${VM_PORT:-22044}
 gpu=${VM_GPU:-virtio-gpu-pci,id=gpu,max_outputs=2,xres=1280,yres=720}
 packages=(mesa-dri-drivers mesa-libEGL mesa-libgbm mesa-libGL mesa-libGLES libseat libinput fontconfig dejavu-sans-fonts google-noto-sans-fonts
     gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugin-libav gstreamer1-plugins-bad-free pipewire pipewire-pulseaudio pipewire-alsa
-    pipewire-gstreamer pipewire-utils pulseaudio-utils wireplumber alsa-lib libXinerama libXi libXrandr libXcursor libX11-xcb libxkbcommon-x11 mpv labwc
+    pipewire-gstreamer pipewire-utils pulseaudio-utils wireplumber alsa-lib xorg-x11-server-Xwayland libXinerama libXi libXrandr libXcursor libX11-xcb libxkbcommon-x11 mpv labwc
     NetworkManager-wifi wpa_supplicant iw bluez hostapd dnsmasq kernel-modules kernel-modules-extra kernel-modules-internal rsync python3-evdev
-    python3-dbusmock python3-gobject libdrm drm-utils polkit xkeyboard-config ffmpeg-free grim wtype usbutils pciutils psmisc)
+    python3-dbusmock python3-gobject libdrm drm-utils polkit xkeyboard-config ffmpeg-free grim wtype usbutils pciutils psmisc
+    --enablerepo=fedora-cisco-openh264 gstreamer1-plugin-openh264)
 
 say() { python3 "$root/scripts/vm/qmp.py" "$here/qmp" "$@"; }
 remote() {
@@ -100,8 +102,14 @@ DATA
     qemu-img create -q -f qcow2 -b $image -F qcow2 disk.qcow2 30G
     start
     remote root "cloud-init status --wait >/dev/null; dnf -y -q upgrade --setopt=install_weak_deps=False; dnf -y -q install --setopt=install_weak_deps=False ${packages[*]}"
+    # As a login would find it: sound starts when it is asked for.
+    remote tester 'systemctl --user preset-all' 2>/dev/null
+    keep
+}
+keep() {
     stop
-    qemu-img snapshot -c created disk.qcow2
+    qemu-img snapshot -d created "$here/disk.qcow2" 2>/dev/null || true
+    qemu-img snapshot -c created "$here/disk.qcow2"
 }
 copy() { rsync -a -e "ssh -q -i $here/key -p $port -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" "$@"; }
 install() {
@@ -111,7 +119,7 @@ install() {
     if [ -d "$main/target/retroarch" ]; then copy "$main/target/retroarch" tester@127.0.0.1:credenza/; fi
 }
 case ${1:-} in
-create | start | stop) "$1" ;;
+create | start | stop | keep) "$1" ;;
 install) install "${2:-}" ;;
 run) shift; remote tester "$@" ;;
 root) shift; remote root "$@" ;;
