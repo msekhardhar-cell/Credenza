@@ -21,6 +21,8 @@ pub struct Roots {
     pub playlists: Vec<PathBuf>,
     /// RetroArch thumbnail directories.
     pub thumbnails: Vec<PathBuf>,
+    /// What comes with Hub about consoles ([`about::source`](crate::about::source)).
+    pub consoles: PathBuf,
     /// Directories without movies and shows, even where they are in one of the others.
     pub not_video: Vec<PathBuf>,
 }

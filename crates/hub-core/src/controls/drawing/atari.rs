@@ -4,6 +4,11 @@ use hub_traits::Control::*;
 
 use super::*;
 
+/// One on the console itself.
+const fn switch(place: Control, at: (i16, i16)) -> Spot {
+    bar(place, at, (154, 32), 8).colored(DARK)
+}
+
 pub(super) static JOYSTICK: Drawing = Drawing {
     body: include_str!("../bodies/joystick.svg"),
     spots: &[
@@ -14,14 +19,14 @@ pub(super) static JOYSTICK: Drawing = Drawing {
             extra(East, (144, 372), 90),
             extra(West, (246, 372), 90),
             // What is on the console.
-            extra(Select, (481, 124), 154).colored(DARK),
-            extra(Start, (649, 124), 154).colored(DARK),
-            extra(LeftStick, (481, 176), 154).colored(DARK),
-            extra(RightStick, (649, 176), 154).colored(DARK),
-            extra(LeftShoulder, (481, 228), 154).colored(DARK),
-            extra(RightShoulder, (649, 228), 154).colored(DARK),
-            extra(LeftTrigger, (481, 280), 154).colored(DARK),
-            extra(RightTrigger, (649, 280), 154).colored(DARK),
+            switch(Select, (481, 124)),
+            switch(Start, (649, 124)),
+            switch(LeftStick, (481, 176)),
+            switch(RightStick, (649, 176)),
+            switch(LeftShoulder, (481, 228)),
+            switch(RightShoulder, (649, 228)),
+            switch(LeftTrigger, (481, 280)),
+            switch(RightTrigger, (649, 280)),
         ],
     ],
 };

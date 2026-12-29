@@ -241,6 +241,12 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   from the user, so layouts, favorites and edits stay with the collection. Consoles and movies are only shown by theirs:
   emulators, BIOS files and buttons keep to the console. Year and publisher are for consoles alone, as the items of any other say
   it. The user's own collections have no folder, and so no files.
+- **0087 — What comes with Hub about consoles is files too**, in `crates/hub-library/consoles`, one folder each with an `info.xml`,
+  a `cover.jpg` and a `fanart.jpg` as a user could have them (ADR-0086), and beside Hub in the Flatpak. They count over what the games give a
+  console, and under the user's files, value by value. *Why:* one format and one reader; the images of whichever game came first said
+  nothing about the console, and its texts got in the way of ours. They are our own, drawn from the gamepads of ADR-0065 by
+  `cargo run -p hub-desktop --example console-images`: no logos, photos or names of others. A new `System` needs all three, which a
+  test checks. The name stays in the code. The descriptions are English, as those of services are.
 - **0071 — `Progress` in `hub-core` alone knows how far the user is and what comes next**, for all types. One shelf, *Continue*.
   Starting over is said to the player, as each keeps its own position. Tabs stay as they were left; going back leads to Home,
   and only there out of Hub.

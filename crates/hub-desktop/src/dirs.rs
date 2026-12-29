@@ -12,7 +12,7 @@ use hub_library::Roots;
 
 use crate::APP_ID;
 use crate::captures::{self, Folders};
-use crate::programs::own_folder;
+use crate::programs::{consoles_folder, own_folder};
 
 /// Names the data folder. Without it, that is the platform's usual place.
 pub const DATA_VARIABLE: &str = "CREDENZA_DATA_DIR";
@@ -117,6 +117,7 @@ impl Dirs {
                 comics: existing(["Comics", "Documents/Comics"].map(|dir| home.join(dir))),
                 playlists: existing([retroarch.join("playlists"), flatpak.join("playlists")]),
                 thumbnails: existing([retroarch.join("thumbnails"), flatpak.join("thumbnails")]),
+                consoles: consoles_folder(),
                 not_video: vec![captures.videos.clone()],
             },
             captures: Some(captures),

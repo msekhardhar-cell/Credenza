@@ -453,6 +453,12 @@ impl Layers {
             said.year.take_if(|_| !has(Field::Year));
             said.publisher.take_if(|_| !has(Field::Publisher));
             overview.follow(&said);
+            // Of what is not one work, only the images are from its items, and to be credited.
+            let has_other_images = said.cover.is_none()
+                || (said.background.is_none() && overview.background.is_some());
+            if !group.is_one_work() && !has_other_images {
+                overview.credit = None;
+            }
         }
     }
 

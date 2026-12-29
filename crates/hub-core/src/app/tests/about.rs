@@ -146,3 +146,29 @@ fn an_artist_is_called_what_the_tracks_say() {
     let detail = app.view().detail.unwrap();
     assert_eq!((&*detail.title, &*detail.description), ("Queen", "A band"));
 }
+
+#[test]
+fn a_service_is_credited_for_images_that_are_shown() {
+    let credit_with = |cover: &str, background: Option<&str>| {
+        let game = game("Zelda", "SNES").with(&Metadata {
+            cover: Some("/zelda.png".into()),
+            background: background.map(Into::into),
+            credit: Some("Service".into()),
+            ..Metadata::default()
+        });
+        let about = Metadata {
+            cover: (!cover.is_empty()).then(|| cover.into()),
+            description: Some("Sixteen bits".into()),
+            ..Metadata::default()
+        };
+        let library = Library::from_items(vec![game]);
+        let mut app = AppState::new(Library::new());
+        app.replace_library(library.with_about([(console("SNES"), about)].into()));
+        to_tab(&mut app, ContentKind::Game);
+        press(&mut app, &[Right]);
+        app.view().detail.unwrap().credit
+    };
+    assert_eq!(credit_with("", None), "Service");
+    assert_eq!(credit_with("/snes.png", Some("/castle.png")), "Service");
+    assert_eq!(credit_with("/snes.png", None), "");
+}

@@ -39,6 +39,8 @@ pub struct Spot {
     pub ink: u32,
     /// Where the middle of that is, and `None` if nothing is.
     pub sign_at: Option<(i16, i16)>,
+    /// Whether it is only beside the gamepad, as that does not have it.
+    is_extra: bool,
 }
 
 #[derive(PartialEq, Eq, Debug)]
@@ -86,6 +88,7 @@ const fn shaped(place: Control, at: (i16, i16), size: (i16, i16), shape: Shape) 
         color: BUTTON,
         ink: INK,
         sign_at: Some(at),
+        is_extra: false,
     }
 }
 
@@ -105,7 +108,9 @@ const fn path(place: Control, at: (i16, i16), size: (i16, i16), commands: &'stat
 
 /// What the gamepad does not have, or not where it can be seen, beside it.
 const fn extra(place: Control, at: (i16, i16), width: i16) -> Spot {
-    bar(place, at, (width, 32), 8)
+    let mut spot = bar(place, at, (width, 32), 8);
+    spot.is_extra = true;
+    spot
 }
 
 /// A D-pad as a cross, whose arms are this wide and reach so far from its middle. That is on the
@@ -283,7 +288,7 @@ impl Drawing {
     pub const HEIGHT: i16 = 420;
 
     /// That of `system`.
-    pub(crate) fn of(system: System) -> &'static Self {
+    pub fn of(system: System) -> &'static Self {
         match system {
             System::Atari2600 => &atari::JOYSTICK,
             System::Atari5200 => &atari::ATARI_5200,
@@ -326,8 +331,17 @@ impl Drawing {
 
     /// The whole of it as an SVG, but for what is written on it.
     pub fn svg(&self) -> String {
+        self.svg_with(|_| true)
+    }
+
+    /// The gamepad alone as an SVG, as it really is.
+    pub fn gamepad(&self) -> String {
+        self.svg_with(|spot| !spot.is_extra)
+    }
+
+    fn svg_with(&self, wanted: impl Fn(&Spot) -> bool) -> String {
         let mut svg = self.body.trim_end().trim_end_matches("</svg>").to_string();
-        for spot in self.spots() {
+        for spot in self.spots().filter(|spot| wanted(spot)) {
             let _ = write!(
                 svg,
                 r##"<path d="{}" fill="#{:06x}"/>"##,

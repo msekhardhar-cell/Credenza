@@ -6,9 +6,10 @@ what you enter in Credenza counts over both:
 
 1. what you change in the menu of the collection, under *Details*
 2. the files described here
-3. what the games, videos, tracks and comics in it say
+3. for consoles, what comes with Credenza: a cover, a background, the year, the maker and a description
+4. what the games, videos, tracks and comics in it say
 
-Credenza only reads these files. *As found* in *Details* goes back from 1 to 2. After changing a file, scan the
+Credenza only reads these files. *As found* in *Details* goes back from 1 to what is below it. After changing a file, scan the
 library again in *Settings › Library*, or start Credenza anew.
 
 ## The files
@@ -40,7 +41,8 @@ ROMs/snes/
 | Cover | `poster`, `cover`, `folder`, `thumb` |
 | Background | `fanart`, `backdrop`, `background` |
 
-They are `.jpg`, `.jpeg` or `.png`. Each file is optional: a cover alone is enough.
+They are `.jpg`, `.jpeg` or `.png`. Each file is optional: a cover alone is enough, and
+what it does not say comes from below.
 
 ## Where they go
 

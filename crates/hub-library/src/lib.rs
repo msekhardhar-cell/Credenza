@@ -56,6 +56,7 @@ pub fn scan(fs: &dyn FileSystem, roots: &Roots, begin: &dyn Fn(ContentKind)) -> 
         &roots.thumbnails,
         &mut about,
     ));
+    about.add_consoles(fs, &roots.consoles, &items);
     begin(ContentKind::Video);
     items.extend(video::scan(fs, &roots.video, &roots.not_video, &mut about));
     begin(ContentKind::Music);

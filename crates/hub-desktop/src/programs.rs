@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use hub_display::theme::ui;
+use hub_library::about;
 
 /// The program called `name`, without what the platform adds to that: the one beside Hub, or
 /// else the one that the system finds by its name.
@@ -22,6 +23,13 @@ pub fn ui_folder() -> PathBuf {
         .map(PathBuf::from)
         .or_else(|| Some(own_folder("ui")).filter(|ui| ui.is_dir()))
         .unwrap_or_else(ui::source)
+}
+
+/// The directory of what Hub has to say about consoles: the folder `consoles` that comes with a
+/// packaged Hub, or else that of the source.
+pub fn consoles_folder() -> PathBuf {
+    let own = own_folder("consoles");
+    if own.is_dir() { own } else { about::source() }
 }
 
 /// The folder called `name` that comes with Hub: beside Hub, or in the folder above, where

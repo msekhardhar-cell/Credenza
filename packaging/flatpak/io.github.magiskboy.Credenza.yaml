@@ -1,7 +1,7 @@
 # Hub as a Flatpak (ADR-0043). See build.sh, which makes the file to install.
 #
 # Hub, its two players, the file-explorer and RetroArch are in lib/credenza, each beside the
-# others, which is where Hub looks for them. mpv is in bin.
+# others, which is where Hub looks for them, and so are its folders ui and consoles. mpv is in bin.
 id: io.github.magiskboy.Credenza
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'
@@ -160,6 +160,7 @@ modules:
         install -D -t "$to" target/release/hub-desktop target/release/music-player \
             target/release/comic-reader target/release/file-explorer
         cp -r crates/hub-display/ui "$to/ui"
+        cp -r crates/hub-library/consoles "$to/consoles"
         mkdir -p "$FLATPAK_DEST/bin"
         ln -s ../lib/credenza/hub-desktop "$FLATPAK_DEST/bin/credenza"
         cd packaging/flatpak

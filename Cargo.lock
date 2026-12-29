@@ -2007,6 +2007,7 @@ dependencies = [
  "hub-supervisor",
  "hub-traits",
  "image",
+ "resvg",
  "serde",
  "serde_json",
  "slint",

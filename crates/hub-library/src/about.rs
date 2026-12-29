@@ -4,19 +4,25 @@
 //! `info.xml` and images for it. Which collection that is, each scanner knows; what the files
 //! say is read here, the same way for all.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use hub_core::{Group, Metadata};
+use hub_core::{Group, ItemDetails, LibraryItem, Metadata, System};
 use hub_traits::FileSystem;
 
-use crate::art::named;
+use crate::art::{files_in, named};
 use crate::names::parse_year;
 use crate::walk::{extension, file_name, stem};
 use crate::xml::records;
 
 const COVERS: [&str; 4] = ["poster", "cover", "folder", "thumb"];
 const BACKGROUNDS: [&str; 3] = ["fanart", "backdrop", "background"];
+
+/// What comes with Hub about consoles, in the source, for a Hub that Cargo has built: a folder for
+/// each, called [`System::folder`], with the files that the user's can have too.
+pub fn source() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("consoles")
+}
 
 /// What is said about collections, by the names their items give them.
 #[derive(Default)]
@@ -26,6 +32,29 @@ impl About {
     /// Notes what a file says about `group`. What was said before counts first.
     pub(crate) fn add(&mut self, group: Group, said: &Metadata) {
         self.0.entry(group).or_default().fill(said);
+    }
+
+    /// Notes what comes with Hub, in the folder `consoles`, about those that `items` are for.
+    /// Like the rest it only adds what is not said yet, so it has to be the last.
+    pub(crate) fn add_consoles(
+        &mut self,
+        fs: &dyn FileSystem,
+        consoles: &Path,
+        items: &[LibraryItem],
+    ) {
+        let labels: BTreeSet<_> = items
+            .iter()
+            .filter_map(|item| match &item.details {
+                ItemDetails::Game { system, .. } => Some(system.as_str()),
+                _ => None,
+            })
+            .collect();
+        for system in labels.into_iter().filter_map(System::from_label) {
+            let dir = consoles.join(system.folder());
+            if let Some(folder) = Folder::read(fs, &dir, &files_in(fs, &dir)) {
+                self.add(Group::System(system.label().into()), &folder.said);
+            }
+        }
     }
 
     /// All of it.
@@ -202,6 +231,65 @@ mod tests {
                 Some("/games/Super Nintendo/cover.png")
             )
         );
+    }
+
+    #[test]
+    fn what_comes_with_hub_is_below_the_files_of_the_user() {
+        let own = "<info><year>1990</year><description>Ours</description></info>";
+        let fs = MemoryFs::new([
+            (
+                "/hub/Nintendo - Super Nintendo Entertainment System/info.xml",
+                own,
+            ),
+            (
+                "/hub/Nintendo - Super Nintendo Entertainment System/cover.jpg",
+                "",
+            ),
+            ("/hub/Sega - Saturn/info.xml", own),
+            (
+                "/games/snes/info.xml",
+                "<info><description>Mine</description></info>",
+            ),
+            ("/games/snes/a.sfc", ""),
+        ]);
+        let roots = Roots {
+            games: vec!["/games".into()],
+            consoles: "/hub".into(),
+            ..Roots::default()
+        };
+        let library = crate::scan(&fs, &roots, &|_| {});
+        let snes = Metadata {
+            year: Some(1990),
+            description: Some("Mine".into()),
+            cover: Some("/hub/Nintendo - Super Nintendo Entertainment System/cover.jpg".into()),
+            ..Metadata::default()
+        };
+        // Nothing about a console without games.
+        let console = Group::System(System::Snes.label().into());
+        assert_eq!(library.about(), &[(console, snes)].into());
+    }
+
+    #[test]
+    fn something_comes_with_hub_about_each_console() {
+        let folders = std::fs::read_dir(source()).unwrap();
+        assert_eq!(folders.count(), System::ALL.len(), "and about nothing else");
+        for system in System::ALL {
+            let dir = source().join(system.folder());
+            let info = std::fs::read_to_string(dir.join("info.xml")).unwrap();
+            let fs = MemoryFs::new([("/s/info.xml", &*info)]);
+            let said = read_info(&fs, Path::new("/s/info.xml")).unwrap();
+            assert!(said.description.is_some(), "{system:?}");
+            // Its name is that in the code.
+            assert_eq!(said.title, None, "{system:?}");
+            // These were made by many, over many years.
+            let is_one = !matches!(system, System::Arcade | System::Pc);
+            let (year, publisher) = (said.year.is_some(), said.publisher.is_some());
+            assert_eq!((year, publisher), (is_one, is_one), "{system:?}");
+            // `cargo run -p hub-desktop --example console-images` draws them.
+            for image in ["cover.jpg", "fanart.jpg"] {
+                assert!(dir.join(image).is_file(), "{system:?}");
+            }
+        }
     }
 
     #[test]
