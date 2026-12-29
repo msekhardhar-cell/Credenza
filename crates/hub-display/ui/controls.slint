@@ -80,9 +80,6 @@ export component Control inherits HorizontalLayout {
             ink: root.ink;
         }
     }
-    if root.kind == "steps" && root.lit: Middle {
-        Arrow { back: true; stroke: root.ink; }
-    }
     if root.entry.value != "": ShellText {
         // The bar before it stays in place whatever the number is.
         min-width: root.kind == "level" ? 56px : 0px;
@@ -95,8 +92,17 @@ export component Control inherits HorizontalLayout {
         vertical-alignment: center;
         overflow: elide;
     }
-    if root.kind == "steps" && root.lit: Middle {
-        Arrow { stroke: root.ink; }
+    // A list opens below the row.
+    if root.kind == "choice": Middle {
+        Path {
+            width: 14px;
+            height: 8px;
+            viewbox-width: 14;
+            viewbox-height: 8;
+            commands: "M 1 1 L 7 7 L 13 1";
+            stroke: root.lit ? root.ink : Glass.quiet;
+            stroke-width: 2px;
+        }
     }
     if root.kind == "switch": Middle {
         Switch {

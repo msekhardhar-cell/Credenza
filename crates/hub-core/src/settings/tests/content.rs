@@ -7,12 +7,13 @@ fn a_theme_is_chosen_from_the_list() {
     assert_eq!(games, Some(SettingsRequest::Refresh));
     assert_eq!(pages.view().rows[0].value, "DEFAULT");
     press(&mut pages, &[Confirm]);
-    assert_eq!(pages.view().rows[0].control, ViewControl::Chosen);
+    assert_eq!(labels(&pages), ["DEFAULT ✓", "OLD ", "LIGHT "]);
     assert_eq!(
         press(&mut pages, &[Down, Down, Down, Confirm]),
         Some(SettingsRequest::Theme(ContentKind::Game, "light".into()))
     );
-    press(&mut pages, &[Back, Back]);
+    assert_eq!(pages.view().choices, None);
+    press(&mut pages, &[Back]);
     assert!(pages.view().in_sections);
     press(&mut pages, &[Up; 5]);
     assert!(matches!(pages.handle_input(Back), Outcome::Leave));
@@ -25,7 +26,7 @@ fn what_cannot_be_chosen_says_why() {
     open(&mut themes, &["Games", "Theme"]);
     assert_eq!(press(&mut themes, &[Down, Confirm]), None);
     assert_eq!(themes.view().note, "too old");
-    assert!(!themes.view().rows[1].enabled);
+    assert!(!themes.view().choices.unwrap().rows[1].enabled);
     press(&mut themes, &[Down]);
     assert_ne!(themes.view().note, "too old");
 
@@ -60,21 +61,29 @@ fn games_are_set_up_on_the_page_of_retroarch() {
         ]
     );
     press(&mut pages, &[Down]);
-    assert_eq!(set_up(&mut pages, &[Right]).aspect, Some(Aspect::Core));
-    assert_eq!(set_up(&mut pages, &[Down, Right]).integer_scale, Some(true));
-    assert_eq!(set_up(&mut pages, &[Right]).integer_scale, Some(false));
+    let aspect = set_up(&mut pages, &[Confirm, Down, Confirm]).aspect;
+    assert_eq!(aspect, Some(Aspect::Core));
+    let scaled = set_up(&mut pages, &[Down, Confirm, Down, Confirm]);
+    assert_eq!(scaled.integer_scale, Some(true));
+    press(&mut pages, &[Confirm]);
+    assert_eq!(labels(&pages), ["Not set ", "On ✓", "Off "]);
+    let scaled = set_up(&mut pages, &[Down, Confirm]);
+    assert_eq!(scaled.integer_scale, Some(false));
     assert_eq!(pages.view().focused, 2, "focus stays");
     assert_eq!(labels(&pages)[2], "Integer scaling Off");
-    assert_eq!(set_up(&mut pages, &[Right]).integer_scale, None);
-    let lag = set_up(&mut pages, &[Down, Down, Right]);
+    let scaled = set_up(&mut pages, &[Confirm, Up, Up, Confirm]);
+    assert_eq!(scaled.integer_scale, None);
+    let lag = set_up(&mut pages, &[Down, Down, Confirm, Down, Confirm]);
     assert_eq!(lag.scale, Some(1));
-    let lag = set_up(&mut pages, &[Down, Down, Down, Down, Down, Left]);
+    press(&mut pages, &[Down; 5]);
+    press(&mut pages, &[Confirm]);
+    let lag = set_up(&mut pages, &[&[Down; 20][..], &[Confirm]].concat());
     assert_eq!(lag.run_ahead, Some(MOST_RUN_AHEAD));
     assert_eq!(lag.aspect, Some(Aspect::Core), "the others stay");
 }
 
 #[test]
-fn what_a_theme_lets_users_change_is_stepped_through() {
+fn what_a_theme_lets_users_change_has_a_control_of_its_kind() {
     let option = |value: &str| FieldOption {
         value: value.into(),
         label: value.to_uppercase(),
@@ -108,19 +117,26 @@ fn what_a_theme_lets_users_change_is_stepped_through() {
         field("gap", &["1", "2"], true, "1"),
         field("tint", &["blue", "red"], false, "blue"),
         field("blur", &["false", "true"], false, "true"),
+        field("font", &["thin", "bold"], false, "thin"),
     ];
     pages.set_preferences(preferences.clone());
     press(&mut pages, &[Down, Confirm]);
     assert_eq!(pages.view().page, "ThemeFields(Game)");
     assert_eq!(
         labels(&pages),
-        ["GAP 1", "TINT BLUE", "BLUR On", "Reset to the theme's own "]
+        [
+            "GAP 1",
+            "TINT BLUE",
+            "BLUR On",
+            "FONT THIN",
+            "Reset to the theme's own "
+        ]
     );
     let to = |name: &str, value: &str| {
         let kind = ContentKind::Game;
         Some(SettingsRequest::ThemeField(kind, name.into(), value.into()))
     };
-    // A range has ends, a choice goes around.
+    // A range has ends, colors go around.
     assert_eq!(press(&mut pages, &[Left]), None);
     assert_eq!(press(&mut pages, &[Right]), to("gap", "2"));
     assert_eq!(press(&mut pages, &[Down, Left]), to("tint", "red"));
@@ -139,9 +155,12 @@ fn what_a_theme_lets_users_change_is_stepped_through() {
         at: 1,
     };
     let gap = ViewControl::Level { at: 1, last: 1 };
-    let expected = [gap, tints, ViewControl::Switch(true), ViewControl::None];
+    let blur = ViewControl::Switch(true);
+    let expected = [gap, tints, blur, ViewControl::Choice, ViewControl::None];
     assert_eq!(controls, expected);
     assert_eq!(press(&mut pages, &[Up, Right]), None);
-    let reset = press(&mut pages, &[Down, Down, Down, Confirm]);
+    let font = press(&mut pages, &[Down, Down, Down, Confirm, Down, Confirm]);
+    assert_eq!(font, to("font", "bold"));
+    let reset = press(&mut pages, &[Down, Confirm]);
     assert_eq!(reset, Some(SettingsRequest::ResetTheme(ContentKind::Game)));
 }

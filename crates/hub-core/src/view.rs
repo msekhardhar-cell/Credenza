@@ -268,8 +268,8 @@ pub enum ViewControl {
     Switch(bool),
     /// One of several levels from the least to the most: which one, and which is the last.
     Level { at: usize, last: usize },
-    /// Stepping through values, of which one shows.
-    Steps,
+    /// One of several values, of which it shows the one in use. Confirming opens a list of them.
+    Choice,
     /// One of these colors, in red, green and blue, which can all be seen.
     Colors { all: Vec<[u8; 3]>, at: usize },
     /// Being chosen, among others of which only one is.
@@ -295,6 +295,15 @@ pub struct ViewSettingsRow {
     pub spot: Option<&'static Spot>,
     /// What is pressed for it on the keyboard and on a gamepad.
     pub cells: Vec<ViewCell>,
+}
+
+/// The values to choose from for a row of the settings, as a list that is open at it.
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
+pub struct ViewChoices {
+    /// The values, top to bottom.
+    pub rows: Vec<ViewSettingsRow>,
+    /// Index of the focused one.
+    pub focused: usize,
 }
 
 /// What a button of a console has on one device.
@@ -332,6 +341,9 @@ pub struct ViewSettings {
     pub rows: Vec<ViewSettingsRow>,
     /// Index of the focused row; none is while focus is on the sections.
     pub focused: usize,
+    /// What there is to choose from for that row, or for the current section, while that is open.
+    /// Focus is on it then.
+    pub choices: Option<ViewChoices>,
     /// Index of the cell with focus, if the row has any.
     pub column: usize,
     /// The gamepad whose buttons the rows are, if it is drawn.

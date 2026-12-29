@@ -255,6 +255,7 @@ fn target_of(args: &[Value]) -> Option<Target> {
             row: index,
             column: shelf,
         },
+        "choice" => Target::Choice(index),
         "panel-row" => Target::PanelRow(index),
         "answer" => Target::Answer(index),
         "music" => Target::Music(index),

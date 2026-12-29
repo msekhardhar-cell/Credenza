@@ -19,17 +19,23 @@ fn tabs_and_shelves_are_arranged() {
     });
     open(&mut pages, &["Video", "Customize theme"]);
     assert_eq!(labels(&pages), ["Layout Grid"]);
-    arrange(&mut pages, &[Left]);
+    arrange(
+        &mut pages,
+        &[&[Confirm][..], &[Down; 9], &[Confirm]].concat(),
+    );
     let changed = ["Layout Carousel", "Reset to the theme's own "];
     assert_eq!(labels(&pages), changed);
     assert_eq!(
         press(&mut pages, &[Down, Confirm]),
         Some(SettingsRequest::ResetTheme(ContentKind::Video))
     );
-    arrange(&mut pages, &[Up, Confirm]);
+    arrange(
+        &mut pages,
+        &[&[Up, Confirm][..], &[Up; 9], &[Confirm]].concat(),
+    );
     assert_eq!(labels(&pages), ["Layout Grid"], "as it was");
     open(&mut pages, &["Games", "Customize theme"]);
-    arrange(&mut pages, &[Right]);
+    arrange(&mut pages, &[Confirm, Down, Confirm]);
     assert_eq!(labels(&pages)[0], "Layout List");
     assert_eq!(pages.view().focused, 0);
 

@@ -2,9 +2,7 @@
 
 use crate::library::ContentKind;
 
-use super::{
-    Action, Page, Row, SettingsPages, SettingsRequest, Step, ThemeField, ViewControl, around,
-};
+use super::{Action, Page, Row, SettingsPages, SettingsRequest, Step, ThemeField, ViewControl};
 
 impl SettingsPages {
     /// How one content type looks and is played.
@@ -32,9 +30,9 @@ impl SettingsPages {
                     rows.push(Row::new(texts.controls, Action::Open(Page::Controls)));
                 }
             }
-            ContentKind::Video => rows.extend(self.video_rows(rows.len())),
-            ContentKind::Music => rows.extend(self.track_rows(rows.len())),
-            ContentKind::Comic => rows.extend(self.comic_rows(rows.len())),
+            ContentKind::Video => rows.extend(self.video_rows()),
+            ContentKind::Music => rows.extend(self.track_rows()),
+            ContentKind::Comic => rows.extend(self.comic_rows()),
         }
         rows
     }
@@ -44,26 +42,17 @@ impl SettingsPages {
         self.preferences.layout.tab_views(kind).allowed.len() > 1
     }
 
-    /// The setting for how the tab for `kind` shows its collections, which is row
-    /// `index` of its page.
-    fn view_type(&self, kind: ContentKind, index: usize) -> Row {
+    /// The setting for how the tab for `kind` shows its collections.
+    fn view_type(&self, kind: ContentKind) -> Row {
         let view = self.preferences.layout.of_tab(kind);
         let texts = self.texts();
-        let choose = |view| self.arrange(|layout| layout.set_tab(kind, view));
-        let (previous, next) = around(&self.preferences.layout.tab_views(kind).allowed, view);
-        let step = |view| {
-            Some(Step {
-                request: choose(view),
-                focus: index,
-            })
-        };
-        Row {
-            left: step(previous),
-            right: step(next),
-            ..Row::new(texts.settings.layout, Action::Request(choose(next)))
-        }
-        .value((texts.view_type)(view))
-        .control(ViewControl::Steps)
+        self.choice(
+            texts.settings.layout,
+            &self.preferences.layout.tab_views(kind).allowed,
+            view,
+            |view| (texts.view_type)(view).into(),
+            |view| self.arrange(|layout| layout.set_tab(kind, view)),
+        )
     }
 
     /// What can be changed about the look of the tab for `kind`, and taking the values of its
@@ -74,7 +63,7 @@ impl SettingsPages {
         let fields = themes.map_or(&[][..], |themes| &themes.fields);
         let mut rows = Vec::new();
         if self.has_views(kind) {
-            rows.push(self.view_type(kind, 0));
+            rows.push(self.view_type(kind));
         }
         let first = rows.len();
         let fields_of = fields.iter().enumerate();
@@ -109,20 +98,26 @@ impl SettingsPages {
         let next = (at + 1) % count.max(1);
         let previous = at.checked_sub(1).unwrap_or(count.saturating_sub(1));
         let label = options.get(at).map_or("", |option| &option.label);
-        let mut row = Row::new(&field.label, Action::Request(request(next)));
-        row.left = (!ends(0)).then(|| step(previous));
-        row.right = (!ends(count.saturating_sub(1))).then(|| step(next));
         let colors: Option<Vec<_>> = options.iter().map(|option| option.color).collect();
         let is_switch = matches!(&options[..], [one, other]
             if [&*one.value, &*other.value] == ["false", "true"]);
+        let is_colors = colors.as_ref().is_some_and(|all| !all.is_empty());
+        if !is_colors && !is_switch && !field.is_range {
+            let choices = options.iter().enumerate().map(|(to, option)| {
+                Row::new(&option.label, Action::Finish(request(to))).chosen(to == at)
+            });
+            return Row::new(&field.label, Action::Choose(choices.collect())).value(label);
+        }
+        let mut row = Row::new(&field.label, Action::Request(request(next)));
+        row.left = (!ends(0)).then(|| step(previous));
+        row.right = (!ends(count.saturating_sub(1))).then(|| step(next));
         let control = match colors {
-            Some(all) if !all.is_empty() => ViewControl::Colors { all, at },
+            Some(all) if is_colors => ViewControl::Colors { all, at },
             _ if is_switch => ViewControl::Switch(at == 1),
-            _ if field.is_range => ViewControl::Level {
+            _ => ViewControl::Level {
                 at,
                 last: count.saturating_sub(1),
             },
-            _ => ViewControl::Steps,
         };
         match control {
             ViewControl::Switch(_) => row,
@@ -142,7 +137,7 @@ impl SettingsPages {
             let refusal = theme.problem.as_ref().or(locked);
             let action = match refusal {
                 Some(reason) => Action::Refuse(reason.clone()),
-                None => Action::Request(SettingsRequest::Theme(kind, theme.id.clone())),
+                None => Action::Finish(SettingsRequest::Theme(kind, theme.id.clone())),
             };
             let used = theme.id == themes.chosen;
             Row::new(&theme.name, action).chosen(used)

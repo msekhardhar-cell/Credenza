@@ -23,7 +23,7 @@ use crate::matches::{Entry, Service};
 use crate::player::{Core, Scope};
 use crate::query::Sort;
 use crate::settings::Files;
-use crate::view::Empty;
+use crate::view::{Empty, ViewSettingsRow};
 
 /// Rows of the filter panel, where the theme leaves the view type to the user.
 const ROW_LAYOUT: usize = 4;
@@ -55,6 +55,14 @@ fn library() -> Library {
         game("E", "NES"),
         movie("Akira"),
     ])
+}
+
+/// What focus is among in the settings or a menu: the values to choose from if they are open, and
+/// else the rows of the page.
+fn listed(app: &AppState) -> Vec<ViewSettingsRow> {
+    let settings = app.view().settings.unwrap();
+    let choices = settings.choices.map(|choices| choices.rows);
+    choices.unwrap_or(settings.rows)
 }
 
 fn press(app: &mut AppState, inputs: &[NavInput]) -> Option<Effect> {

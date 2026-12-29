@@ -5,15 +5,13 @@ use crate::library::ContentKind;
 use crate::player::{
     Aspect, ComicSettings, Core, FAST_FORWARD, GameSettings, Graphics, Installed, LANGUAGES,
     MOST_RUN_AHEAD, MusicSettings, PageBackground, PageFit, Picture, ReadingDirection, ReplayGain,
-    SAMPLES, SCALES, SUBTITLE_SIZES, Scope, Shader, TRACK_VOLUMES, VIDEO_TRACKS, VideoSettings,
-    VideoShape, delays,
+    SAMPLES, SCALES, Scope, Shader, VIDEO_TRACKS, VideoSettings, VideoShape, subtitle_delays,
+    subtitle_sizes, track_volumes,
 };
 use crate::query::Group;
 use crate::system::System;
 
-use super::{
-    Action, Browse, Page, Row, SettingsPages, SettingsRequest, Spoken, Step, ViewControl, around,
-};
+use super::{Action, Browse, Page, Row, SettingsPages, SettingsRequest, Spoken};
 
 /// A setting among those of a player.
 type Field<S, T> = fn(&mut S) -> &mut Option<T>;
@@ -42,15 +40,15 @@ impl SettingsPages {
     /// The settings in the menu of an item, or of several.
     pub(super) fn player_rows(&self) -> Vec<Row> {
         match self.subject.as_ref().and_then(|subject| subject.kind) {
-            Some(ContentKind::Comic) => self.comic_rows(0),
-            Some(ContentKind::Music) => self.track_rows(0),
-            Some(ContentKind::Video) => self.video_rows(0),
+            Some(ContentKind::Comic) => self.comic_rows(),
+            Some(ContentKind::Music) => self.track_rows(),
+            Some(ContentKind::Video) => self.video_rows(),
             _ => self.game_rows(),
         }
     }
 
-    /// The settings for the comic-reader. The first is row `first` of its page.
-    pub(super) fn comic_rows(&self, first: usize) -> Vec<Row> {
+    /// The settings for the comic-reader.
+    pub(super) fn comic_rows(&self) -> Vec<Row> {
         let names = &self.texts().reader;
         let subject = self.subject.as_ref();
         let scopes = subject.map_or(&ALL_COMICS[..], |subject| &subject.scopes);
@@ -64,31 +62,31 @@ impl SettingsPages {
                 SettingsRequest::Comic(scopes.cloned().collect(), settings)
             },
         };
-        let switch = |index, label, field: Field<ComicSettings, bool>| {
+        let switch = |label, field: Field<ComicSettings, bool>| {
             let name = |on| self.on_off(on);
-            self.optional((first + index, label), &[true, false], &set, field, name)
+            self.optional(label, &[true, false], &set, field, name)
         };
         vec![
             self.optional(
-                (first, names.direction),
+                names.direction,
                 &ReadingDirection::ALL,
                 &set,
                 |settings| &mut settings.direction,
                 |direction| (names.way)(direction).into(),
             ),
-            switch(1, names.two_pages, |settings| &mut settings.two_pages),
-            switch(2, names.cover_alone, |settings| &mut settings.cover_alone),
+            switch(names.two_pages, |settings| &mut settings.two_pages),
+            switch(names.cover_alone, |settings| &mut settings.cover_alone),
             self.optional(
-                (first + 3, names.fit),
+                names.fit,
                 &PageFit::ALL,
                 &set,
                 |settings| &mut settings.fit,
                 |fit| (names.size)(fit).into(),
             ),
-            switch(4, names.split_wide, |settings| &mut settings.split_wide),
-            switch(5, names.crop, |settings| &mut settings.crop),
+            switch(names.split_wide, |settings| &mut settings.split_wide),
+            switch(names.crop, |settings| &mut settings.crop),
             self.optional(
-                (first + 6, names.background),
+                names.background,
                 &PageBackground::ALL,
                 &set,
                 |settings| &mut settings.background,
@@ -97,8 +95,8 @@ impl SettingsPages {
         ]
     }
 
-    /// The settings for the music-player. The first is row `first` of its page.
-    pub(super) fn track_rows(&self, first: usize) -> Vec<Row> {
+    /// The settings for the music-player.
+    pub(super) fn track_rows(&self) -> Vec<Row> {
         let names = &self.texts().listening;
         let subject = self.subject.as_ref();
         let scopes = subject.map_or(&ALL_MUSIC[..], |subject| &subject.scopes);
@@ -112,31 +110,31 @@ impl SettingsPages {
                 SettingsRequest::Listening(scopes.cloned().collect(), settings)
             },
         };
-        let switch = |index, label, field: Field<MusicSettings, bool>| {
+        let switch = |label, field: Field<MusicSettings, bool>| {
             let name = |on| self.on_off(on);
-            self.optional((first + index, label), &[true, false], &set, field, name)
+            self.optional(label, &[true, false], &set, field, name)
         };
         let mut rows = vec![
             self.optional(
-                (first, names.replay_gain),
+                names.replay_gain,
                 &ReplayGain::ALL,
                 &set,
                 |settings| &mut settings.replay_gain,
                 |gain| (names.gain)(gain).into(),
             ),
-            switch(1, names.gapless, |settings| &mut settings.gapless),
+            switch(names.gapless, |settings| &mut settings.gapless),
         ];
         if let Scope::Item(_) = scopes[0] {
             rows.extend([
-                self.optional(
-                    (first + 2, names.volume),
-                    &TRACK_VOLUMES,
+                self.optional_number(
+                    names.volume,
+                    (&track_volumes(), 100),
                     &set,
                     |settings| &mut settings.volume,
                     |percent| format!("{percent}%"),
                 ),
-                switch(3, names.unshuffled, |settings| &mut settings.unshuffled),
-                switch(4, names.resume, |settings| &mut settings.resume),
+                switch(names.unshuffled, |settings| &mut settings.unshuffled),
+                switch(names.resume, |settings| &mut settings.resume),
             ]);
         }
         rows
@@ -155,8 +153,8 @@ impl SettingsPages {
         (scopes, request)
     }
 
-    /// The settings for mpv. The first is row `first` of its page.
-    pub(super) fn video_rows(&self, first: usize) -> Vec<Row> {
+    /// The settings for mpv.
+    pub(super) fn video_rows(&self) -> Vec<Row> {
         let names = &self.texts().watching;
         let (scopes, request) = self.videos();
         let players = &self.preferences.players;
@@ -171,9 +169,9 @@ impl SettingsPages {
             let value = self.own_or_counting(name(&set.own), name(&set.counts));
             Row::new(label, Action::Open(Page::Languages(of))).value(value)
         };
-        let switch = |index, label, field: Field<VideoSettings, bool>| {
+        let switch = |label, field: Field<VideoSettings, bool>| {
             let name = |on| self.on_off(on);
-            self.optional((first + index, label), &[true, false], &set, field, name)
+            self.optional(label, &[true, false], &set, field, name)
         };
         let mut rows = vec![
             language(names.audio_language, Spoken::Audio, |set| {
@@ -182,47 +180,47 @@ impl SettingsPages {
             language(names.subtitle_language, Spoken::Subtitles, |set| {
                 &set.subtitle_language
             }),
-            switch(2, names.subtitles, |settings| &mut settings.subtitles),
-            self.optional(
-                (first + 3, names.subtitle_size),
-                &SUBTITLE_SIZES,
+            switch(names.subtitles, |settings| &mut settings.subtitles),
+            self.optional_number(
+                names.subtitle_size,
+                (&subtitle_sizes(), 100),
                 &set,
                 |settings| &mut settings.subtitle_size,
                 |percent| format!("{percent}%"),
             ),
             self.optional(
-                (first + 4, names.shape),
+                names.shape,
                 &VideoShape::ALL,
                 &set,
                 |settings| &mut settings.shape,
                 |shape| (names.shapes)(shape).into(),
             ),
-            switch(5, names.fill, |settings| &mut settings.fill),
-            switch(6, names.deinterlace, |settings| &mut settings.deinterlace),
-            switch(7, names.resume, |settings| &mut settings.resume),
+            switch(names.fill, |settings| &mut settings.fill),
+            switch(names.deinterlace, |settings| &mut settings.deinterlace),
+            switch(names.resume, |settings| &mut settings.resume),
         ];
-        let track = |index, label, field: Field<VideoSettings, u8>| {
+        let track = |label, field: Field<VideoSettings, u8>| {
             let name = |track: u8| track.to_string();
-            self.optional((first + index, label), &VIDEO_TRACKS, &set, field, name)
+            self.optional(label, &VIDEO_TRACKS, &set, field, name)
         };
-        let delay = |index, label, field: Field<VideoSettings, i32>| {
-            self.optional((first + index, label), &delays(), &set, field, names.delay)
+        let delay = |label, field: Field<VideoSettings, i32>| {
+            self.optional_number(label, (&subtitle_delays(), 0), &set, field, names.delay)
         };
         match scopes[0] {
             Scope::Kind(_) => rows.extend([
-                switch(8, names.hardware_decoding, |settings| {
+                switch(names.hardware_decoding, |settings| {
                     &mut settings.hardware_decoding
                 }),
-                switch(9, names.passthrough, |settings| &mut settings.passthrough),
+                switch(names.passthrough, |settings| &mut settings.passthrough),
             ]),
             Scope::Item(_) => rows.extend([
-                track(8, names.video_track, |settings| &mut settings.video_track),
-                track(9, names.audio_track, |settings| &mut settings.audio_track),
-                track(10, names.subtitle_track, |settings| {
+                track(names.video_track, |settings| &mut settings.video_track),
+                track(names.audio_track, |settings| &mut settings.audio_track),
+                track(names.subtitle_track, |settings| {
                     &mut settings.subtitle_track
                 }),
-                delay(11, names.audio_delay, |settings| &mut settings.audio_delay),
-                delay(12, names.subtitle_delay, |settings| {
+                delay(names.audio_delay, |settings| &mut settings.audio_delay),
+                delay(names.subtitle_delay, |settings| {
                     &mut settings.subtitle_delay
                 }),
             ]),
@@ -343,7 +341,6 @@ impl SettingsPages {
         );
         rows.push(Row::new(names.shader, Action::Browse(Browse::Shader)).value(value));
 
-        let place = |rows: &Vec<Row>| rows.len();
         let aspect = |aspect| (names.aspect)(aspect).to_string();
         let set = Changes {
             own,
@@ -351,7 +348,7 @@ impl SettingsPages {
             request: &|settings| self.request(settings),
         };
         rows.push(self.optional(
-            (place(&rows), names.aspect_ratio),
+            names.aspect_ratio,
             &Aspect::ALL,
             &set,
             |settings| &mut settings.aspect,
@@ -359,7 +356,7 @@ impl SettingsPages {
         ));
         let switch = |rows: &mut Vec<Row>, label, field: Field<GameSettings, bool>| {
             let name = |on| self.on_off(on);
-            let row = self.optional((place(rows), label), &[true, false], &set, field, name);
+            let row = self.optional(label, &[true, false], &set, field, name);
             rows.push(row);
         };
         switch(&mut rows, names.integer_scale, |settings| {
@@ -370,7 +367,7 @@ impl SettingsPages {
         switch(&mut rows, names.resume, |settings| &mut settings.resume);
         switch(&mut rows, names.rewind, |settings| &mut settings.rewind);
         rows.push(self.optional(
-            (place(&rows), names.fast_forward),
+            names.fast_forward,
             &FAST_FORWARD,
             &set,
             |settings| &mut settings.fast_forward,
@@ -378,7 +375,7 @@ impl SettingsPages {
         ));
         let frames: Vec<u8> = (0..=MOST_RUN_AHEAD).collect();
         rows.push(self.optional(
-            (place(&rows), names.run_ahead),
+            names.run_ahead,
             &frames,
             &set,
             |settings| &mut settings.run_ahead,
@@ -422,7 +419,7 @@ impl SettingsPages {
             .collect();
         if scales.len() > 1 {
             rows.push(self.optional(
-                (rows.len(), names.scale),
+                names.scale,
                 &scales,
                 set,
                 |settings| &mut settings.scale,
@@ -431,7 +428,7 @@ impl SettingsPages {
         }
         if graphics.antialiasing {
             rows.push(self.optional(
-                (rows.len(), names.antialiasing),
+                names.antialiasing,
                 &SAMPLES,
                 set,
                 |settings| &mut settings.antialiasing,
@@ -443,7 +440,7 @@ impl SettingsPages {
         }
         if graphics.widescreen {
             rows.push(self.optional(
-                (rows.len(), names.widescreen),
+                names.widescreen,
                 &[true, false],
                 set,
                 |settings| &mut settings.widescreen,
@@ -452,39 +449,57 @@ impl SettingsPages {
         }
     }
 
-    /// A row that is stepped through `all` and not being set, given its place and label.
+    /// A row to choose one of `all` with, or that none is set.
     fn optional<S: Clone, T: Copy + PartialEq>(
         &self,
-        (index, label): (usize, &str),
+        label: &str,
         all: &[T],
         set: &Changes<'_, S>,
         field: Field<S, T>,
         name: impl Fn(T) -> String,
     ) -> Row {
+        let all = all.iter().copied().map(Some);
+        let choices: Vec<_> = std::iter::once(None).chain(all).collect();
+        self.optional_among(label, &choices, set, field, name)
+    }
+
+    /// The same where `all` are numbers from the least to the most. Not being set is in the place
+    /// of the `usual` one, so that a little more and a little less are next to it.
+    fn optional_number<S: Clone, T: Copy + PartialEq>(
+        &self,
+        label: &str,
+        (all, usual): (&[T], T),
+        set: &Changes<'_, S>,
+        field: Field<S, T>,
+        name: impl Fn(T) -> String,
+    ) -> Row {
+        let choices = all.iter().map(|&value| (value != usual).then_some(value));
+        self.optional_among(label, &choices.collect::<Vec<_>>(), set, field, name)
+    }
+
+    fn optional_among<S: Clone, T: Copy + PartialEq>(
+        &self,
+        label: &str,
+        choices: &[Option<T>],
+        set: &Changes<'_, S>,
+        field: Field<S, T>,
+        name: impl Fn(T) -> String,
+    ) -> Row {
         let get = |settings: &S| *field(&mut settings.clone());
-        let choices: Vec<_> = std::iter::once(None)
-            .chain(all.iter().copied().map(Some))
-            .collect();
-        let (previous, next) = around(&choices, get(&set.own));
-        let choose = |value| {
-            let mut settings = set.own.clone();
-            *field(&mut settings) = value;
-            (set.request)(settings)
-        };
-        let step = |value| {
-            Some(Step {
-                request: choose(value),
-                focus: index,
-            })
-        };
         let value = self.own_or_counting(get(&set.own).map(&name), get(&set.counts).map(&name));
-        Row {
-            left: step(previous),
-            right: step(next),
-            ..Row::new(label, Action::Request(choose(next)))
-        }
+        let not_set = self.texts().settings.not_set;
+        self.choice(
+            label,
+            choices,
+            get(&set.own),
+            |value| value.map_or(not_set.into(), &name),
+            |value| {
+                let mut settings = set.own.clone();
+                *field(&mut settings) = value;
+                (set.request)(settings)
+            },
+        )
         .value(value)
-        .control(ViewControl::Steps)
     }
 
     /// What a row shows: what is set here, or that nothing is and what counts then.

@@ -213,6 +213,8 @@ pub enum Target {
         row: usize,
         column: usize,
     },
+    /// A value in the list that is open at such a row, or at a section.
+    Choice(usize),
     /// A row of the filter panel.
     PanelRow(usize),
     /// An answer to a question.

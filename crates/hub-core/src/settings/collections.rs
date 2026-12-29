@@ -8,7 +8,7 @@ use crate::query::{Group, GroupKind, Query};
 use crate::typing::Typing;
 
 use super::{
-    Action, Input, Page, Row, SettingsPages, SettingsRequest, Step, ViewControl, ViewIcon, around,
+    Action, Input, Page, Row, SettingsPages, SettingsRequest, Step, ViewControl, ViewIcon,
 };
 
 /// What the menu showing has to do with the user's collections.
@@ -189,29 +189,24 @@ impl SettingsPages {
     }
 
     /// Where the card of the collection is that `groups` are by themselves.
-    pub(super) fn place_rows(&self, index: usize, groups: &[Group]) -> [Row; 2] {
+    pub(super) fn place_rows(&self, groups: &[Group]) -> [Row; 2] {
         let all: Vec<_> = groups.iter().cloned().map(Which::One).collect();
         let texts = &self.texts().collections;
         let (now, choices) = self.on_home(groups);
-        let (previous, next) = around(&choices, now);
-        let step = |to| {
-            Some(Step {
-                request: self.arrange(|layout| put_on_home(layout, groups, to)),
-                focus: index + 1,
-            })
-        };
-        let to_next = self.arrange(|layout| put_on_home(layout, groups, next));
-        let home = Row {
-            left: step(previous),
-            right: step(next),
-            ..Row::new(texts.on_home, Action::Request(to_next))
-        };
-        let value = match now {
-            OnHome::Off => texts.off,
-            OnHome::Card => texts.card,
-            OnHome::Shelf => texts.shelf,
-        };
-        let home = home.value(value).control(ViewControl::Steps);
+        let home = self.choice(
+            texts.on_home,
+            &choices,
+            now,
+            |place| {
+                let name = match place {
+                    OnHome::Off => texts.off,
+                    OnHome::Card => texts.card,
+                    OnHome::Shelf => texts.shelf,
+                };
+                name.into()
+            },
+            |place| self.arrange(|layout| put_on_home(layout, groups, place)),
+        );
         [self.tab_row(&all), home.icon(ViewIcon::Home)]
     }
 

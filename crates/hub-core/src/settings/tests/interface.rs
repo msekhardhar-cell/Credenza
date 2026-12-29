@@ -1,14 +1,12 @@
 use super::*;
 
 #[test]
-fn the_language_is_stepped_through() {
+fn the_language_is_one_of_a_list() {
     let mut pages = pages(preferences());
     press(&mut pages, &[Confirm]);
     assert_eq!(pages.view().rows[0].value, "English");
     let next = Some(SettingsRequest::Language(Language::Bracketed));
-    for input in [Left, Right, Confirm] {
-        assert_eq!(press(&mut pages, &[input]), next);
-    }
+    assert_eq!(press(&mut pages, &[Confirm, Down, Confirm]), next);
 }
 
 #[test]

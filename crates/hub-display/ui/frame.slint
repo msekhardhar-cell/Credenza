@@ -45,7 +45,7 @@ export struct SettingsRow {
     icon: string,
     label: string,
     value: string,
-    // What it is changed with: "switch", "level", "steps", "colors" or "chosen"; else empty.
+    // What it is changed with: "switch", "level", "choice", "colors" or "chosen"; else empty.
     control: string,
     // How far that is from 0 to 1, or the place of the color among these.
     share: float,
@@ -139,6 +139,10 @@ export global Frame {
     in-out property <[SettingsRow]> settings-rows;
     in-out property <int> settings-focused;
     in-out property <string> settings-note;
+    // Whether a list of values is open at the focused row, or section; these, and the focused one.
+    in-out property <bool> settings-choosing;
+    in-out property <[SettingsRow]> settings-choices;
+    in-out property <int> settings-choice;
     // The cell with focus, if the row has any.
     in-out property <int> settings-column;
     // The gamepad whose buttons the rows are, if it is drawn.

@@ -232,10 +232,10 @@ impl ReplayGain {
     pub(crate) const ALL: [Self; 3] = [Self::Off, Self::Track, Self::Album];
 }
 
-/// How loud a track can be made, in percent of the others: louder, and then quieter, as these
-/// are gone through both ways from what is usual.
-pub(crate) const TRACK_VOLUMES: [u8; 14] =
-    [110, 120, 130, 140, 150, 10, 20, 30, 40, 50, 60, 70, 80, 90];
+/// How loud a track can be made, in percent of the others, with the usual 100 among them.
+pub(crate) fn track_volumes() -> Vec<u8> {
+    (10..=150).step_by(10).collect()
+}
 
 /// Settings for the music-player. `None` means not set, which leaves it to the player.
 #[derive(Clone, PartialEq, Eq, Default, Debug)]
@@ -322,16 +322,9 @@ pub fn language_names(texts: &WatchingTexts) -> Vec<(&'static str, &'static str)
     names
 }
 
-/// How large subtitles can be, in percent of what is usual: larger, and then smaller, as with
-/// [`TRACK_VOLUMES`].
-pub(crate) const SUBTITLE_SIZES: [u16; 9] = [110, 125, 150, 175, 200, 50, 60, 75, 90];
-
-/// The same from small to large, with the usual one among them.
+/// How large subtitles can be, in percent of what is usual, with that among them.
 pub fn subtitle_sizes() -> Vec<u16> {
-    let mut sizes = SUBTITLE_SIZES.to_vec();
-    sizes.push(100);
-    sizes.sort_unstable();
-    sizes
+    vec![50, 60, 75, 90, 100, 110, 125, 150, 175, 200]
 }
 
 /// The tracks of a video there are to choose from.
@@ -340,19 +333,11 @@ pub(crate) const VIDEO_TRACKS: [u8; 9] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 /// How many tenths of a second something can be late, or early.
 const MOST_DELAY: i32 = 50;
 
-/// How much later than the picture something can be, in milliseconds: later, and then earlier,
-/// as with [`TRACK_VOLUMES`].
-pub(crate) fn delays() -> Vec<i32> {
-    let delays = (1..=MOST_DELAY).chain(-MOST_DELAY..0);
-    delays.map(|tenths| tenths * 100).collect()
-}
-
-/// The same from early to late, with none among them.
+/// How much later than the picture something can be, in milliseconds, from early to late with
+/// none among them.
 pub fn subtitle_delays() -> Vec<i32> {
-    let mut delays = delays();
-    delays.push(0);
-    delays.sort_unstable();
-    delays
+    let delays = -MOST_DELAY..=MOST_DELAY;
+    delays.map(|tenths| tenths * 100).collect()
 }
 
 /// Settings for mpv. `None` means not set, which leaves it to what mpv remembers of the video,

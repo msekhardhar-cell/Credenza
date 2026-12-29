@@ -2,7 +2,7 @@
 
 use crate::time::{ClockStyle, DateStyle, Moment, TimeStyle, TimeZone};
 
-use super::{Action, Page, Row, SettingsPages, SettingsRequest, ViewControl, around};
+use super::{Action, Page, Row, SettingsPages, SettingsRequest, ViewControl};
 
 /// What the styles are shown by: a day that cannot be taken for a month.
 const EXAMPLE: Moment = Moment {
@@ -20,24 +20,26 @@ impl SettingsPages {
         let time = self.preferences.time;
         let with_clock = |clock| TimeStyle { clock, ..time };
         let with_date = |date| TimeStyle { date, ..time };
-        let clocks = around(&ClockStyle::ALL, time.clock);
-        let clocks = (with_clock(clocks.0), with_clock(clocks.1));
-        let clock = self
-            .choice(0, texts.clock, clocks, SettingsRequest::Time)
-            .value((texts.clock_style)(time.clock))
-            .control(ViewControl::Steps);
+        let clock = self.choice(
+            texts.clock,
+            &ClockStyle::ALL,
+            time.clock,
+            |clock| (texts.clock_style)(clock).into(),
+            |clock| SettingsRequest::Time(with_clock(clock)),
+        );
         let other = SettingsRequest::Time(TimeStyle {
             shows_date: !time.shows_date,
             ..time
         });
         let date = Row::new(texts.date, Action::Request(other))
             .control(ViewControl::Switch(time.shows_date));
-        let dates = around(&DateStyle::ALL, time.date);
-        let dates = (with_date(dates.0), with_date(dates.1));
-        let style = self
-            .choice(2, texts.date_style, dates, SettingsRequest::Time)
-            .value(time.day(&EXAMPLE, self.texts()))
-            .control(ViewControl::Steps);
+        let style = self.choice(
+            texts.date_style,
+            &DateStyle::ALL,
+            time.date,
+            |date| with_date(date).day(&EXAMPLE, self.texts()),
+            |date| SettingsRequest::Time(with_date(date)),
+        );
         let zone = Row::new(texts.time_zone, Action::Open(Page::Regions)).value(
             time.zone
                 .map_or(texts.system_zone.into(), |zone| zone.city()),

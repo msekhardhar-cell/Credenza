@@ -268,6 +268,10 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   settings, and always when it is let go, as held it is for captures. Start searches in Hub and pauses what plays; X deletes and Start
   is done while text is written. What a button does in Hub it does elsewhere, or nothing. The sign for playing is what pressing does,
   and a bar ends with the time that is left. A setting is called the same in Hub and in its player.
+- **0085 — One of several values is chosen from a list at its row**, in the settings and in menus, rather than stepped through, which
+  showed only one at a time and applied each on the way. It is a page of its own to the core (`Page::is_choice`), and only drawn over the
+  one below. Levels and colors, which show all there is, are still changed with left and right. *Not yet:* the filter panel, the menus
+  of our players and the settings over a video, which step.
 
 ### Devices
 

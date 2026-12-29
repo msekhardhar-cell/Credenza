@@ -90,7 +90,7 @@ pub use settings::{
 pub use system::{System, thumbnail_name};
 pub use time::{ClockStyle, DateStyle, Moment, TimeStyle, TimeZone};
 pub use view::{
-    BINDING_CONTRACT_VERSION, Empty, View, ViewCell, ViewControl, ViewDetail, ViewEntry, ViewIcon,
-    ViewJump, ViewKey, ViewMenu, ViewPanel, ViewPanelRow, ViewPicture, ViewPlaying, ViewSettings,
-    ViewSettingsRow, ViewShelf, ViewTab, ViewTyping, Zone,
+    BINDING_CONTRACT_VERSION, Empty, View, ViewCell, ViewChoices, ViewControl, ViewDetail,
+    ViewEntry, ViewIcon, ViewJump, ViewKey, ViewMenu, ViewPanel, ViewPanelRow, ViewPicture,
+    ViewPlaying, ViewSettings, ViewSettingsRow, ViewShelf, ViewTab, ViewTyping, Zone,
 };

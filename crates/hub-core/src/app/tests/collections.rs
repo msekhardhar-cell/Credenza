@@ -1,4 +1,4 @@
-use super::menu::{carry_out, choose, menu_rows};
+use super::menu::{carry_out, choose, choose_value, menu_rows};
 use super::*;
 use crate::collections::{Contents, Own, Playlist};
 use crate::edits::{Edit, Field};
@@ -285,21 +285,17 @@ fn cards_are_where_the_user_wants_them() {
     press(&mut app, &[NextTab, Right, Menu]);
     let step = |app: &mut AppState, row: &str, expected: &str| {
         choose(app, row);
+        let place = expected.strip_prefix("On Home ");
+        if let Some(place) = place {
+            choose_value(app, place);
+        }
         let rows = menu_rows(app);
         assert!(rows.iter().any(|row| row == expected), "{rows:?}");
     };
     step(&mut app, "On Home", "On Home Card");
-    // As it says, left and right do it, too.
-    for (way, expected) in [
-        (Right, "Own shelf"),
-        (Left, "Card"),
-        (Left, "Off"),
-        (Right, "Card"),
-    ] {
-        let effect = press(&mut app, &[way]);
-        carry_out(&mut app, effect);
-        let rows = menu_rows(&app);
-        assert!(rows.contains(&format!("On Home {expected}")), "{rows:?}");
+    // From any to any, also the one it is already.
+    for place in ["Own shelf", "Own shelf", "Off", "Card", "Card"] {
+        step(&mut app, "On Home", &format!("On Home {place}"));
     }
     let has = |app: &mut AppState, shelf: &str| {
         press(app, &[PrevTab]);

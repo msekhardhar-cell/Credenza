@@ -3,9 +3,9 @@
 
 import { ListView } from "std-widgets.slint";
 import { Control } from "controls.slint";
-import { SettingsRow } from "frame.slint";
+import { Frame, SettingsRow } from "frame.slint";
 import { Icon } from "icons.slint";
-import { Pick } from "mouse.slint";
+import { Mouse, MouseArea, Pick } from "mouse.slint";
 import { Palette } from "palette.slint";
 import { Glass } from "shell-glass.slint";
 import { ShellText } from "shell-text.slint";
@@ -47,8 +47,8 @@ component SettingsEntry inherits HorizontalLayout {
     }
 }
 
-export component SettingsList inherits Rectangle {
-    in property <string> what: "row";
+component Rows inherits Rectangle {
+    in property <string> what;
     in property <[SettingsRow]> rows;
     // -1 for none.
     in property <int> focused-index;
@@ -56,13 +56,15 @@ export component SettingsList inherits Rectangle {
     in property <string> page;
     // Whether focus is in this list. Otherwise the focused row is only marked as the current one.
     in property <bool> active;
+    // Where the focused row is, which moves while the list scrolls.
+    out property <length> focused-y: list.content-y + root.focused-index * Palette.row-height;
 
     clip: true;
 
     if root.focused-index >= 0 && root.focused-index < root.rows.length: Rectangle {
         x: 0px;
         // Scrolling along with the focus leaves it in place.
-        y: list.content-y + root.focused-index * Palette.row-height;
+        y: root.focused-y;
         width: list.width - 14px;
         height: Palette.row-height;
         background: root.active ? Glass.lit : Glass.ink.with-alpha(0.09);
@@ -102,4 +104,72 @@ export component SettingsList inherits Rectangle {
     // A message above it takes some of its place.
     changed height => { root.show-focused(); }
     init => { root.show-focused(); }
+}
+
+// The values to choose from for a row, next to it: below it, or above it where there is more room.
+component Choices inherits Rectangle {
+    // Where the row is.
+    in property <length> row-y;
+
+    property <length> above: root.row-y;
+    property <length> below: root.height - root.row-y - Palette.row-height;
+    property <length> wanted: Frame.settings-choices.length * Palette.row-height;
+    property <bool> is-below: root.wanted <= root.below || root.below >= root.above;
+
+    // Anywhere else closes it.
+    MouseArea {
+        clicked => { Mouse.back(); }
+    }
+    Rectangle {
+        property <bool> fits: root.wanted <= self.height;
+
+        // In line with the end of the row.
+        x: root.width - 14px - self.width;
+        y: root.is-below ? root.row-y + Palette.row-height : root.row-y - self.height;
+        width: clamp(root.width * 0.5, 300px, 460px);
+        height: min(root.wanted, root.is-below ? root.below : root.above);
+        clip: true;
+        // Not of glass, as there is text right behind it.
+        background: Glass.tint;
+
+        Rectangle { background: Glass.ink.with-alpha(0.1); }
+        Rows {
+            x: 0px;
+            // The room it leaves at the right is only for the bar that scrolls it.
+            width: parent.fits ? parent.width + 14px : parent.width;
+            height: 100%;
+            what: "choice";
+            rows: Frame.settings-choices;
+            focused-index: Frame.settings-choice;
+            active: true;
+        }
+    }
+}
+
+export component SettingsList inherits Rectangle {
+    in property <string> what: "row";
+    in property <[SettingsRow]> rows;
+    // -1 for none.
+    in property <int> focused-index;
+    // Changes with the page.
+    in property <string> page;
+    // Whether focus is in this list, or in the one that is open at its focused row.
+    in property <bool> active;
+
+    property <bool> choosing: root.active && root.focused-index >= 0 && Frame.settings-choosing;
+
+    list := Rows {
+        width: 100%;
+        height: 100%;
+        what: root.what;
+        rows: root.rows;
+        focused-index: root.focused-index;
+        page: root.page;
+        active: root.active && !root.choosing;
+    }
+    if root.choosing: Choices {
+        width: 100%;
+        height: 100%;
+        row-y: list.focused-y;
+    }
 }

@@ -169,6 +169,10 @@ impl AppState {
                 let outcome = self.settings.pick_cell(row, column);
                 return self.after_settings(outcome);
             }
+            Pick::Choice(choice) if self.on_settings() => {
+                let outcome = self.settings.pick_choice(choice);
+                return self.after_settings(outcome);
+            }
             Pick::PanelRow(row) if self.zone == Zone::Panel && row <= self.last_panel_row() => {
                 match &mut self.panel_choice {
                     Some(choice) => *choice = row,

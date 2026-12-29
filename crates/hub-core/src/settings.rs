@@ -56,7 +56,7 @@ use crate::player::{
 use crate::system::System;
 use crate::time::TimeStyle;
 use crate::typing::{Typed, Typing};
-use crate::view::{ViewControl, ViewIcon, ViewSettings, ViewSettingsRow, ViewTyping};
+use crate::view::{ViewChoices, ViewControl, ViewIcon, ViewSettings, ViewSettingsRow, ViewTyping};
 
 use collections::Naming;
 pub(crate) use collections::{Choice, Lists, OwnList};
@@ -515,6 +515,24 @@ enum Page {
     DeleteCapture,
     /// Typing a text.
     Text(Input),
+    /// The values to choose from for the focused row of the page below.
+    Choices,
+}
+
+impl Page {
+    /// Whether it only has values of which one is chosen. It opens as a list at the row it is
+    /// for, over the page that has that.
+    fn is_choice(&self) -> bool {
+        matches!(
+            self,
+            Self::Choices
+                | Self::Themes(_)
+                | Self::PlayedBy
+                | Self::Cores
+                | Self::Outputs
+                | Self::Languages(_)
+        )
+    }
 }
 
 /// What a text is typed for.
@@ -541,6 +559,8 @@ enum Input {
 /// What confirming a row does.
 enum Action {
     Open(Page),
+    /// Opens a list with these to choose from.
+    Choose(Vec<Row>),
     /// Shows the file browser.
     Browse(Browse),
     /// Shows what a service has for what the menu is for.
@@ -582,8 +602,14 @@ struct Row {
 
 impl Row {
     fn new(label: impl Into<String>, action: Action) -> Self {
+        let control = match &action {
+            Action::Choose(_) => ViewControl::Choice,
+            Action::Open(page) if page.is_choice() => ViewControl::Choice,
+            _ => ViewControl::None,
+        };
         let shown = ViewSettingsRow {
             label: label.into(),
+            control,
             enabled: !matches!(action, Action::Refuse(_)),
             ..ViewSettingsRow::default()
         };
@@ -721,6 +747,10 @@ impl SettingsPages {
             Page::Gamepad(id) => gamepads.iter().any(|gamepad| gamepad.id == *id),
             _ => true,
         });
+        // The row it was for can be gone.
+        if self.is_choosing() && self.rows().is_empty() {
+            self.pages.pop();
+        }
         self.clamp();
     }
 
@@ -876,7 +906,8 @@ impl SettingsPages {
     pub(crate) fn view(&self) -> ViewSettings {
         let page = self.beside();
         let note = if self.message.is_empty() {
-            match page {
+            let choices = self.is_choosing().then(|| self.page().clone());
+            match choices.as_ref().or(page.as_ref()) {
                 Some(Page::Browse(_)) => self.listing.path.display().to_string(),
                 Some(Page::Match(_)) => self.match_note(),
                 Some(Page::Gamepads) if self.preferences.gamepads.is_empty() => {
@@ -892,6 +923,10 @@ impl SettingsPages {
         };
         let shown = |rows: Vec<Row>| rows.into_iter().map(|row| row.shown).collect();
         let in_sections = self.in_sections();
+        let choices = self.is_choosing().then(|| ViewChoices {
+            rows: shown(self.rows()),
+            focused: self.focused(),
+        });
         let buttons_of = match page {
             Some(Page::Buttons(system)) => Some(system),
             _ => None,
@@ -902,7 +937,8 @@ impl SettingsPages {
             in_sections,
             rows: shown(page.as_ref().map_or(Vec::new(), |page| self.rows_of(page))),
             page: page.map_or(String::new(), |page| format!("{page:?}")),
-            focused: if in_sections { 0 } else { self.focused() },
+            focused: if in_sections { 0 } else { self.open_page().1 },
+            choices,
             column: self.column(),
             drawing: buttons_of.map(Drawing::of),
             hearing: self.hearing,
@@ -922,6 +958,18 @@ impl SettingsPages {
             return Outcome::Handled;
         }
         let focused = self.focused();
+        if self.is_choosing() {
+            match input {
+                NavInput::Up => self.focus(focused.saturating_sub(1)),
+                NavInput::Down => self.focus(focused + 1),
+                NavInput::Confirm => return self.confirm(),
+                NavInput::Back => {
+                    self.pages.pop();
+                }
+                _ => {}
+            }
+            return Outcome::Handled;
+        }
         if let Some(outcome) = self.move_on_drawing(input) {
             return outcome;
         }
@@ -965,8 +1013,21 @@ impl SettingsPages {
         self.confirm()
     }
 
+    /// Chooses the value at `choice` of the list that is open.
+    pub(crate) fn pick_choice(&mut self, choice: usize) -> Outcome {
+        if !self.is_choosing() || choice >= self.rows().len() {
+            return Outcome::Handled;
+        }
+        self.message.clear();
+        self.focus(choice);
+        self.confirm()
+    }
+
     /// Does what confirming the row at `row` does, on the page beside the sections.
     pub(crate) fn pick_row(&mut self, row: usize) -> Outcome {
+        if self.is_choosing() {
+            self.pages.pop();
+        }
         let Some(page) = self.beside() else {
             return Outcome::Handled;
         };
@@ -1009,10 +1070,15 @@ impl SettingsPages {
                 // Among so many, the one that is chosen is where to begin.
                 let at = match page {
                     Page::Zones(region) => self.zone_in(region),
+                    _ if page.is_choice() => chosen_of(&self.rows_of(&page)),
                     _ => 0,
                 };
                 self.pages.push((page, at));
                 Outcome::Request(request)
+            }
+            Action::Choose(choices) => {
+                self.pages.push((Page::Choices, chosen_of(&choices)));
+                Outcome::Handled
             }
             Action::Browse(of) => {
                 self.pages.push((Page::Browse(of), 0));
@@ -1078,16 +1144,32 @@ impl SettingsPages {
         row.is_some_and(|row| row.left.is_some())
     }
 
+    /// Whether a list of values is open, over the page with the row it is for.
+    fn is_choosing(&self) -> bool {
+        self.page().is_choice()
+    }
+
+    /// The pages without such a list. Never empty, as that is always over one.
+    fn pages_below_choices(&self) -> &[(Page, usize)] {
+        &self.pages[..self.pages.len() - usize::from(self.is_choosing())]
+    }
+
+    /// The last of those, with its focused row.
+    fn open_page(&self) -> &(Page, usize) {
+        let pages = self.pages_below_choices();
+        &pages[pages.len() - 1]
+    }
+
     fn in_sections(&self) -> bool {
-        self.pages.len() == 1
+        self.pages_below_choices().len() == 1
     }
 
     /// The page beside the sections: the open one, or what the focused section opens.
     fn beside(&self) -> Option<Page> {
         if !self.in_sections() {
-            return Some(self.page().clone());
+            return Some(self.open_page().0.clone());
         }
-        match self.sections().into_iter().nth(self.focused()) {
+        match self.sections().into_iter().nth(self.open_page().1) {
             Some(Row {
                 action: Action::Open(page),
                 ..
@@ -1170,6 +1252,19 @@ impl SettingsPages {
             Page::DeleteCollection => self.delete_collection(),
             Page::DeleteCapture => self.delete_capture(),
             Page::Text(_) => Vec::new(),
+            Page::Choices => self.choices(),
+        }
+    }
+
+    /// The values to choose from for the row that has focus below the list of them.
+    fn choices(&self) -> Vec<Row> {
+        let (page, focused) = self.open_page();
+        match self.rows_of(page).into_iter().nth(*focused) {
+            Some(Row {
+                action: Action::Choose(choices),
+                ..
+            }) => choices,
+            _ => Vec::new(),
         }
     }
 
@@ -1215,9 +1310,24 @@ impl SettingsPages {
             .collect()
     }
 
+    /// A row that opens a list of `all` to choose from, each by its `name`. It shows that of the
+    /// one in use.
+    fn choice<T: Copy + PartialEq>(
+        &self,
+        label: &str,
+        all: &[T],
+        used: T,
+        name: impl Fn(T) -> String,
+        choose: impl Fn(T) -> SettingsRequest,
+    ) -> Row {
+        let row =
+            |&value: &T| Row::new(name(value), Action::Finish(choose(value))).chosen(value == used);
+        Row::new(label, Action::Choose(all.iter().map(row).collect())).value(name(used))
+    }
+
     /// A row that left and right step through, to `previous` and
     /// `next`.
-    fn choice<T: Copy>(
+    fn stepped<T: Copy>(
         &self,
         index: usize,
         label: &str,
@@ -1237,6 +1347,13 @@ impl SettingsPages {
             ..Row::new(label, action)
         }
     }
+}
+
+/// Which of these is chosen, or the first.
+fn chosen_of(rows: &[Row]) -> usize {
+    let mut rows = rows.iter();
+    let at = rows.position(|row| row.shown.control == ViewControl::Chosen);
+    at.unwrap_or(0)
 }
 
 /// The values before and after `current` in `all`, wrapping.

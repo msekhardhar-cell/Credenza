@@ -192,7 +192,8 @@ impl SettingsPages {
         let title = self.menu()?.into();
         // What is typed about a field goes by the name of that, two pages below.
         let is_field = matches!(self.page(), Page::Text(Input::Detail(_)));
-        let below = self.pages.iter().rev().nth(if is_field { 2 } else { 1 });
+        let pages = self.pages_below_choices();
+        let below = pages.iter().rev().nth(if is_field { 2 } else { 1 });
         let opened = below.and_then(|(page, row)| self.rows_of(page).into_iter().nth(*row));
         Some(ViewMenu {
             title,
@@ -271,7 +272,7 @@ impl SettingsPages {
                 let hide = Action::Request(SettingsRequest::Hide(*id));
                 rows.push(Row::new(texts.settings.hide, hide).icon(ViewIcon::Hide));
             }
-            Target::Groups(groups) => rows.extend(self.place_rows(rows.len(), groups)),
+            Target::Groups(groups) => rows.extend(self.place_rows(groups)),
         }
         rows.extend(self.out_of_collection(&subject.lists, &subject.target));
         if own.is_some() {

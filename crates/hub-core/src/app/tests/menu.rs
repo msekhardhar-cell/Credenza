@@ -3,7 +3,7 @@ use crate::collections::{Contents, Own};
 use crate::emulator::{Emulator, Offer, Upkeep};
 use crate::player::{GameSettings, Graphics};
 use crate::system::System;
-use crate::view::{ViewControl, ViewSettingsRow};
+use crate::view::ViewControl;
 
 /// What there is to do about a collection that is as it was found.
 const COLLECTION: [&str; 5] = [
@@ -230,7 +230,7 @@ fn a_collection_keeps_what_it_has_under_another_name() {
     };
     let both = [series("Bone"), series("Bone Vol 2")].map(Scope::Group);
     let request = SettingsRequest::Comic(both.into(), settings);
-    let direction = press(&mut app, &[Right]);
+    let direction = press(&mut app, &[Confirm, Down, Confirm]);
     assert_eq!(direction, Some(Effect::Settings(request)));
     press(&mut app, &[Back, Down, Confirm, Down]);
     enter(&mut app, &mut edits, &[Confirm, Confirm], Some("Cartoons"));
@@ -270,7 +270,7 @@ fn a_series_and_a_comic_are_set_up_in_their_menus() {
         scopes
     };
     let values = |app: &AppState| -> Vec<String> {
-        let rows = app.view().settings.unwrap().rows.into_iter();
+        let rows = listed(app).into_iter();
         rows.map(|row| row.value).collect()
     };
     press(&mut app, &[PrevTab, PrevTab, Right, Menu]);
@@ -279,14 +279,17 @@ fn a_series_and_a_comic_are_set_up_in_their_menus() {
     assert_eq!(values(&app), ["Not set"; 7]);
     let series = Scope::Group(Group::Series("Akira".into()));
     let only_series = std::slice::from_ref(&series);
-    assert_eq!(set_up(&mut app, &[Left]), only_series);
-    assert_eq!(set_up(&mut app, &[Down, Left]), only_series);
+    let last = [&[Confirm][..], &[Down; 9], &[Confirm]].concat();
+    assert_eq!(set_up(&mut app, &last), only_series);
+    press(&mut app, &[Down]);
+    assert_eq!(set_up(&mut app, &last), only_series);
     assert_eq!(values(&app)[..2], ["Long strip", "Off"]);
 
     press(&mut app, &[Menu, Confirm, Menu, Down, Down, Confirm]);
     assert_eq!(menu_title(&app), "Akira 1");
     assert_eq!(values(&app)[0], "Not set · Long strip");
-    assert_eq!(set_up(&mut app, &[Right]), [Scope::Item(issue.id)]);
+    let first = set_up(&mut app, &[Confirm, Down, Confirm]);
+    assert_eq!(first, [Scope::Item(issue.id)]);
     assert_eq!(values(&app)[0], "Left to right");
 
     let (settings, usual) = app.comic_settings(&issue, &preferences.players);
@@ -313,7 +316,7 @@ fn music_is_set_up_for_all_an_album_and_a_track() {
         scopes
     };
     let rows = |app: &AppState| -> Vec<(String, String)> {
-        let rows = app.view().settings.unwrap().rows.into_iter();
+        let rows = listed(app).into_iter();
         rows.map(|row| (row.label, row.value)).collect()
     };
     let all = Scope::Kind(ContentKind::Music);
@@ -322,7 +325,8 @@ fn music_is_set_up_for_all_an_album_and_a_track() {
     let first = rows(&app).iter().position(|row| row.0 == "ReplayGain");
     press(&mut app, &vec![Down; first.unwrap()]);
     let all = std::slice::from_ref(&all);
-    assert_eq!(set_up(&mut app, &[Left]), all);
+    let last = [&[Confirm][..], &[Down; 9], &[Confirm]].concat();
+    assert_eq!(set_up(&mut app, &last), all);
 
     // An album has less, and a track more.
     press(&mut app, &[NextTab, NextTab, NextTab]);
@@ -331,14 +335,14 @@ fn music_is_set_up_for_all_an_album_and_a_track() {
     assert_eq!(menu_title(&app), "One — Q");
     assert_eq!(rows(&app).len(), 2);
     assert_eq!(rows(&app)[0].1, "Not set · Album");
-    let album = set_up(&mut app, &[Right]);
+    let album = set_up(&mut app, &[Confirm, Down, Confirm]);
     assert!(matches!(&*album, [Scope::Group(Group::Album { .. })]));
     press(&mut app, &[Menu, Confirm, Menu, Down, Down, Down, Confirm]);
     assert_eq!(menu_title(&app), "a");
     assert_eq!(rows(&app).len(), 5);
     assert_eq!(rows(&app)[0].1, "Not set · Off");
-    // The first steps from what is usual are small ones.
-    let quieter = set_up(&mut app, &[Down, Down, Left]);
+    // What is a little quieter or louder is next to what is usual.
+    let quieter = set_up(&mut app, &[Down, Down, Confirm, Up, Confirm]);
     assert_eq!(quieter, [Scope::Item(track.id)]);
     assert_eq!(rows(&app)[2].1, "90%");
 
@@ -375,7 +379,7 @@ fn videos_are_set_up_for_all_a_show_and_an_episode() {
         scopes
     };
     let rows = |app: &AppState| -> Vec<(String, String)> {
-        let rows = app.view().settings.unwrap().rows.into_iter();
+        let rows = listed(app).into_iter();
         rows.map(|row| (row.label, row.value)).collect()
     };
 
@@ -399,7 +403,8 @@ fn videos_are_set_up_for_all_a_show_and_an_episode() {
         std::slice::from_ref(&all)
     );
     assert_eq!(rows(&app)[first].1, "Chinese");
-    assert_eq!(set_up(&mut app, &[Down, Down, Left]), [all]);
+    let off = [Down, Down, Confirm, Down, Down, Confirm];
+    assert_eq!(set_up(&mut app, &off), [all]);
     assert_eq!(rows(&app)[first + 2].1, "Off");
 
     // A show has less, and an episode more.
@@ -410,16 +415,19 @@ fn videos_are_set_up_for_all_a_show_and_an_episode() {
     assert_eq!(rows(&app).len(), 8);
     assert_eq!(rows(&app)[0].1, "Not set · Chinese");
     assert_eq!(rows(&app)[2].1, "Not set · Off");
-    let show = set_up(&mut app, &[Down, Down, Down, Right]);
+    let show = set_up(&mut app, &[Down, Down, Down, Confirm, Down, Confirm]);
     assert_eq!(show, [Scope::Group(Group::Show("S".into()))]);
     press(&mut app, &[Menu, Confirm, Menu, Down, Down, Confirm]);
     assert_eq!(menu_title(&app), "e");
     assert_eq!(rows(&app).len(), 13);
     assert_eq!(rows(&app)[3].1, "Not set · 110%");
-    let delayed = set_up(&mut app, &[&[Down; 11][..], &[Left]].concat());
+    let delayed = set_up(
+        &mut app,
+        &[&[Down; 11][..], &[Confirm, Up, Confirm]].concat(),
+    );
     assert_eq!(delayed, [Scope::Item(episode.id)]);
     assert_eq!(rows(&app)[11].1, "-0.1 s");
-    set_up(&mut app, &[Up, Right]);
+    set_up(&mut app, &[Up, Confirm, Down, Confirm]);
     assert_eq!(rows(&app)[10].1, "1");
 
     let settings = app.video_settings(&episode, &preferences.players);
@@ -616,7 +624,7 @@ fn a_console_and_a_game_are_set_up_in_their_menus() {
     let mut app = AppState::new(library());
     app.set_preferences(preferences.clone());
     let labels = |app: &AppState| -> Vec<String> {
-        let rows = app.view().settings.unwrap().rows.into_iter();
+        let rows = listed(app).into_iter();
         rows.map(|row| format!("{}: {}", row.label, shown(&row)))
             .collect()
     };
@@ -642,7 +650,8 @@ fn a_console_and_a_game_are_set_up_in_their_menus() {
     assert_eq!(set_up(&mut app, &[Down, Confirm]), console);
     assert_eq!(labels(&app)[0], "Core: bsnes");
     assert!(scales(&app));
-    assert_eq!(set_up(&mut app, &[Down, Down, Down, Right]), console);
+    let on = [Down, Down, Down, Confirm, Down, Confirm];
+    assert_eq!(set_up(&mut app, &on), console);
     assert_eq!(labels(&app)[3], "Integer scaling: On");
 
     press(&mut app, &[Menu, Confirm, Menu, Down, Confirm]);
@@ -650,9 +659,10 @@ fn a_console_and_a_game_are_set_up_in_their_menus() {
     assert_eq!(labels(&app)[0], "Core: Not set · bsnes");
     assert_eq!(labels(&app)[3], "Integer scaling: Not set · On");
     let item = Scope::Item(game("A", "SNES").id);
-    assert_eq!(set_up(&mut app, &[Down, Down, Down, Left]), item);
+    let off = [Down, Down, Down, Confirm, Down, Down, Confirm];
+    assert_eq!(set_up(&mut app, &off), item);
     assert_eq!(labels(&app)[3], "Integer scaling: Off");
-    set_up(&mut app, &[Right]);
+    set_up(&mut app, &[Confirm, Up, Up, Confirm]);
     assert_eq!(labels(&app)[3], "Integer scaling: Not set · On");
 }
 
@@ -677,7 +687,7 @@ fn how_3d_is_drawn_is_asked_where_that_can_be_changed() {
         let mut app = AppState::new(Library::from_items(vec![game("A", console)]));
         app.set_preferences(preferences.clone());
         press(&mut app, &[Right, Right, Menu, Confirm]);
-        let rows = app.view().settings.unwrap().rows.into_iter();
+        let rows = listed(&app).into_iter();
         let rows = rows.map(|row| format!("{}: {}", row.label, shown(&row)));
         let rows = rows.skip_while(|row| !row.starts_with("3D"));
         rows.take_while(|row| !row.starts_with("Save")).collect()
@@ -741,7 +751,7 @@ fn how_an_emulator_draws_3d_is_asked_if_hub_installed_it() {
     let mut app = AppState::new(Library::from_items(vec![game("A", "PlayStation 2")]));
     app.set_preferences(preferences.clone());
     let labels = |app: &AppState| -> Vec<String> {
-        let rows = app.view().settings.unwrap().rows.into_iter();
+        let rows = listed(app).into_iter();
         rows.map(|row| format!("{}: {}", row.label, shown(&row)))
             .collect()
     };
@@ -757,7 +767,8 @@ fn how_an_emulator_draws_3d_is_asked_if_hub_installed_it() {
         ]
     );
     press(&mut app, &vec![Down; rows.len() - 1]);
-    let Some(Effect::Settings(SettingsRequest::Game(scope, settings))) = press(&mut app, &[Right])
+    let Some(Effect::Settings(SettingsRequest::Game(scope, settings))) =
+        press(&mut app, &[Confirm, Down, Confirm])
     else {
         panic!("nothing was set");
     };
@@ -795,7 +806,7 @@ fn a_game_can_have_another_emulator_than_its_console() {
     let mut app = AppState::new(library());
     app.set_preferences(preferences.clone());
     let labels = |app: &AppState| -> Vec<String> {
-        let rows = app.view().settings.unwrap().rows.into_iter();
+        let rows = listed(app).into_iter();
         rows.map(|row| format!("{}: {}", row.label, shown(&row)))
             .collect()
     };
@@ -849,7 +860,7 @@ fn a_game_for_the_pc_has_nothing_of_retroarch() {
         sections.iter().any(|row| row.label == "Player")
     };
     let labels = |app: &AppState| -> Vec<String> {
-        let rows = app.view().settings.unwrap().rows.into_iter();
+        let rows = listed(app).into_iter();
         rows.map(|row| row.label).collect()
     };
     press(&mut app, &[Right, Right, Menu]);
@@ -961,6 +972,15 @@ pub(super) fn choose(app: &mut AppState, label: &str) -> Option<Effect> {
     press(app, &vec![Down; row.saturating_sub(focused)]);
     let effect = press(app, &[Confirm]);
     carry_out(app, effect)
+}
+
+/// Chooses `value` from the list that is open.
+pub(super) fn choose_value(app: &mut AppState, value: &str) {
+    let rows = listed(app);
+    let at = rows.iter().position(|row| row.label == value);
+    let at = at.unwrap_or_else(|| panic!("no {value} in {rows:?}"));
+    let effect = app.handle_input(NavInput::Pick(Pick::Choice(at)));
+    carry_out(app, effect);
 }
 
 /// Does what the adapter would, if it is about collections.

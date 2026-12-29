@@ -17,7 +17,7 @@ fn values(pages: &SettingsPages) -> Vec<String> {
 }
 
 #[test]
-fn the_styles_are_stepped_through() {
+fn the_styles_are_chosen_by_examples() {
     let usual = TimeStyle::default();
     let mut pages = page(usual);
     let shown = ["24-hour", "", "2026-12-26", "Same as the system"];
@@ -27,7 +27,8 @@ fn the_styles_are_stepped_through() {
         clock: ClockStyle::Off,
         ..usual
     };
-    assert_eq!(press(&mut pages, &[Left]), asked(off));
+    let last = [&[Confirm][..], &[Down; 9], &[Confirm]].concat();
+    assert_eq!(press(&mut pages, &last), asked(off));
     let date = TimeStyle {
         shows_date: true,
         ..usual
@@ -37,7 +38,9 @@ fn the_styles_are_stepped_through() {
         date: DateStyle::DayFirst,
         ..usual
     };
-    assert_eq!(press(&mut pages, &[Down, Right]), asked(day_first));
+    press(&mut pages, &[Down, Confirm]);
+    assert_eq!(labels(&pages)[0], "2026-12-26 ✓");
+    assert_eq!(press(&mut pages, &[Down, Confirm]), asked(day_first));
 }
 
 #[test]

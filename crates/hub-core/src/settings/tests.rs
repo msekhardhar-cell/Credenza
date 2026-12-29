@@ -82,11 +82,11 @@ fn the_sections_stay_beside_the_page() {
     assert_eq!((view.section, &view.page), (5, &preview.page));
     assert_eq!(view.rows, preview.rows);
 
-    // Left changes a row that has values, and else goes to the sections.
+    // Left changes a row that has levels, and else goes to the sections.
     open(&mut pages, &["Interface"]);
-    let language = press(&mut pages, &[Left]);
-    assert!(matches!(language, Some(SettingsRequest::Language(_))));
-    assert_eq!(press(&mut pages, &[Down, Down, Down, Left]), None);
+    let size = press(&mut pages, &[Down, Left]);
+    assert!(matches!(size, Some(SettingsRequest::Size(_))));
+    assert_eq!(press(&mut pages, &[Up, Left]), None);
     assert!(pages.view().in_sections);
 
     // What the desktop has to allow is only asked for: the switch follows once it has.
@@ -99,10 +99,57 @@ fn the_sections_stay_beside_the_page() {
     assert_eq!(asked, Some(SettingsRequest::OverlayKey(true)));
 
     // Further in, only back leaves a page.
-    open(&mut pages, &["Games", "Theme"]);
+    open(&mut pages, &["Games", "Emulators"]);
     press(&mut pages, &[Left]);
-    assert_eq!(pages.view().page, "Themes(Game)");
+    assert_eq!(pages.view().page, "Emulators");
     assert_eq!(pages.view().section, 5);
+}
+
+#[test]
+fn values_are_chosen_from_a_list_over_the_page() {
+    let mut pages = pages(Preferences {
+        language: Language::Bracketed,
+        ..preferences()
+    });
+    open(&mut pages, &["Interface"]);
+    let before = pages.view();
+    assert_eq!(before.rows[0].control, ViewControl::Choice);
+    assert_eq!(before.choices, None);
+    assert_eq!(press(&mut pages, &[Confirm]), None);
+    let view = pages.view();
+    assert_eq!((&view.page, &view.rows), (&before.page, &before.rows));
+    assert_eq!((view.focused, view.in_sections), (0, false));
+    let choices = view.choices.unwrap();
+    assert_eq!(choices.rows.len(), Language::ALL.len());
+    // Focus begins on the one in use, and stays in the list.
+    let used = |row: &ViewSettingsRow| row.control == ViewControl::Chosen;
+    assert_eq!(choices.rows.iter().position(used), Some(choices.focused));
+    press(&mut pages, &[Down; 9]);
+    let last = pages.view().choices.unwrap().focused;
+    assert_eq!(last, Language::ALL.len() - 1);
+    assert_eq!(press(&mut pages, &[Left, Right]), None);
+    assert!(matches!(pages.handle_input(Up), Outcome::Handled));
+    for _ in Language::ALL {
+        assert!(matches!(pages.handle_input(Up), Outcome::Handled));
+    }
+    assert_eq!(pages.view().choices.unwrap().focused, 0);
+
+    // Going back changes nothing.
+    press(&mut pages, &[Back]);
+    assert_eq!(pages.view(), before);
+
+    // The mouse chooses, too, and another row closes the list.
+    pages.pick_row(0);
+    let Outcome::Request(request) = pages.pick_choice(0) else {
+        panic!("nothing was chosen");
+    };
+    assert_eq!(request, SettingsRequest::Language(Language::ALL[0]));
+    assert_eq!(pages.view().choices, None);
+    assert!(matches!(pages.pick_choice(0), Outcome::Handled));
+    pages.pick_row(0);
+    pages.pick_row(3);
+    let view = pages.view();
+    assert_eq!((view.choices, view.focused), (None, 3));
 }
 
 /// Goes from the sections to the page behind the rows with these `labels`, returning what
@@ -131,8 +178,11 @@ fn focus(pages: &mut SettingsPages, label: &str) {
     pages.focus(row);
 }
 
+/// What focus is among: the values to choose from if they are open, and else the rows.
 fn labels(pages: &SettingsPages) -> Vec<String> {
-    let rows = pages.view().rows.into_iter();
+    let view = pages.view();
+    let rows = view.choices.map_or(view.rows, |choices| choices.rows);
+    let rows = rows.into_iter();
     let shown = |row: ViewSettingsRow| match row.control {
         ViewControl::Switch(true) => "On".into(),
         ViewControl::Switch(false) => "Off".into(),

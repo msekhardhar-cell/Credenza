@@ -23,7 +23,7 @@ impl SettingsPages {
         let key = Action::Request(SettingsRequest::OverlayKey(!by_key));
         let key = Row::new(texts.overlay_key, key).control(ViewControl::Switch(by_key));
         vec![
-            self.languages(0),
+            self.languages(),
             self.size(1),
             self.accent(2),
             fill,
@@ -35,13 +35,15 @@ impl SettingsPages {
         ]
     }
 
-    /// The setting for the language, which is row `index` of its page.
-    fn languages(&self, index: usize) -> Row {
-        let texts = &self.texts().settings;
-        let choices = around(Language::ALL, self.language());
-        self.choice(index, texts.language, choices, SettingsRequest::Language)
-            .value(self.language().name())
-            .control(ViewControl::Steps)
+    /// The setting for the language.
+    fn languages(&self) -> Row {
+        self.choice(
+            self.texts().settings.language,
+            Language::ALL,
+            self.language(),
+            |language| language.name().into(),
+            SettingsRequest::Language,
+        )
     }
 
     /// The setting for the size of the interface, which is row `index` of its page.
@@ -50,7 +52,7 @@ impl SettingsPages {
         let label = self.texts().settings.size;
         let at = SIZES.iter().position(|other| *other == size).unwrap_or(0);
         let ends = (SIZES[at.saturating_sub(1)], SIZES[(at + 1) % SIZES.len()]);
-        let mut row = self.choice(index, label, ends, SettingsRequest::Size);
+        let mut row = self.stepped(index, label, ends, SettingsRequest::Size);
         if at + 1 == SIZES.len() {
             row.right = Some(Step {
                 request: SettingsRequest::Size(size),
@@ -69,7 +71,7 @@ impl SettingsPages {
         let label = self.texts().settings.accent;
         let at = ACCENTS.iter().position(|other| *other == accent);
         let choices = around(&ACCENTS, accent);
-        self.choice(index, label, choices, SettingsRequest::Accent)
+        self.stepped(index, label, choices, SettingsRequest::Accent)
             .control(ViewControl::Colors {
                 all: ACCENTS.into(),
                 at: at.unwrap_or(0),

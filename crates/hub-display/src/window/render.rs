@@ -159,6 +159,16 @@ impl Renderer for SlintRenderer {
         set(&instance, "settings-rows", settings_rows(rows));
         let focused = settings.map_or(0, |settings| settings.focused);
         set(&instance, "settings-focused", number(focused));
+        let choices = settings.and_then(|settings| settings.choices.as_ref());
+        set(
+            &instance,
+            "settings-choosing",
+            Value::Bool(choices.is_some()),
+        );
+        let rows = choices.map_or(&[][..], |choices| &choices.rows);
+        set(&instance, "settings-choices", settings_rows(rows));
+        let focused = choices.map_or(0, |choices| choices.focused);
+        set(&instance, "settings-choice", number(focused));
         let column = settings.map_or(0, |settings| settings.column);
         set(&instance, "settings-column", number(column));
         let drawing = settings.and_then(|settings| settings.drawing);
@@ -308,7 +318,7 @@ fn control_name(control: &ViewControl) -> &'static str {
         ViewControl::None => "",
         ViewControl::Switch(_) => "switch",
         ViewControl::Level { .. } => "level",
-        ViewControl::Steps => "steps",
+        ViewControl::Choice => "choice",
         ViewControl::Colors { .. } => "colors",
         ViewControl::Chosen => "chosen",
     }
@@ -320,7 +330,7 @@ fn share(control: &ViewControl) -> f64 {
         ViewControl::Switch(on) => f64::from(u8::from(on)),
         ViewControl::Level { at, last } => at as f64 / last.max(1) as f64,
         ViewControl::Colors { at, .. } => at as f64,
-        ViewControl::None | ViewControl::Steps | ViewControl::Chosen => 0.0,
+        ViewControl::None | ViewControl::Choice | ViewControl::Chosen => 0.0,
     }
 }
 
