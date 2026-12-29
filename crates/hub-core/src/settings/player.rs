@@ -289,6 +289,12 @@ impl SettingsPages {
             let with_buttons = system.filter(|system| system.has_buttons());
             rows.extend(with_buttons.map(|system| self.controls_row(controls, system)));
             if self.is_for_pc() {
+                let set = Changes {
+                    own,
+                    counts,
+                    request: &|settings| self.request(settings),
+                };
+                rows.extend(self.placement_row(&set));
                 // What is left is for emulators.
                 return rows;
             }
@@ -301,13 +307,7 @@ impl SettingsPages {
                     counts,
                     request: &|settings| self.request(settings),
                 };
-                // Those of the user are shown by the desktop.
-                if self
-                    .emulator(&other)
-                    .is_some_and(|own| own.version.is_some())
-                {
-                    rows.extend(self.placement_row(&set));
-                }
+                rows.extend(self.placement_row(&set));
                 self.add_picture_rows(&mut rows, &set, graphics);
                 return rows;
             }

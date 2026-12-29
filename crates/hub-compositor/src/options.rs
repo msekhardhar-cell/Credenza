@@ -1,6 +1,7 @@
 //! The command line.
 
 use std::ffi::OsString;
+use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 
@@ -8,14 +9,15 @@ use crate::region::Region;
 
 pub const USAGE: &str = "\
 Usage: hub-compositor [--region <x,y,width,height>] [--windowed] [--stdio] [--overlay-key]
-                      -- <program> [<argument>...]
+                      (--socket <path> | -- <program> [<argument>...])
 
 Shows the windows of a program in a part of the screen.
 
   --region <x,y,width,height>  which part, in fractions of the screen; all of it if not given
   --windowed                   in a window rather than on the whole screen
   --stdio                      speak with Credenza over the standard input and output
-  --overlay-key                have Shift+Tab be for Credenza rather than for the program";
+  --overlay-key                have Shift+Tab be for Credenza rather than for the program
+  --socket <path>              start nothing, but wait there for a program that somebody else starts";
 
 /// What is asked for.
 #[derive(PartialEq, Debug)]
@@ -24,8 +26,16 @@ pub struct Options {
     pub windowed: bool,
     pub stdio: bool,
     pub overlay_key: bool,
-    pub program: OsString,
-    pub arguments: Vec<OsString>,
+    pub player: Whom,
+}
+
+/// Whose windows are shown.
+#[derive(PartialEq, Debug)]
+pub enum Whom {
+    /// Those of this program, which is started with these arguments.
+    Program(OsString, Vec<OsString>),
+    /// Those of whoever comes to the socket at this path.
+    Comes(PathBuf),
 }
 
 impl Options {
@@ -33,7 +43,7 @@ impl Options {
         let mut arguments = arguments.into_iter();
         let mut region = Region::WHOLE;
         let (mut windowed, mut stdio, mut overlay_key) = (false, false, false);
-        loop {
+        let player = loop {
             let option = arguments.next().context("no program is named")?;
             match option.to_str() {
                 Some("--region") => {
@@ -45,17 +55,28 @@ impl Options {
                 Some("--windowed") => windowed = true,
                 Some("--stdio") => stdio = true,
                 Some("--overlay-key") => overlay_key = true,
-                Some("--") => break,
+                Some("--socket") => {
+                    let path = arguments.next().map(PathBuf::from);
+                    let path = path.filter(|path| path.is_absolute());
+                    let path = path.context("the socket needs a whole path")?;
+                    if arguments.next().is_some() {
+                        bail!("nothing can follow the socket");
+                    }
+                    break Whom::Comes(path);
+                }
+                Some("--") => {
+                    let program = arguments.next().context("no program is named")?;
+                    break Whom::Program(program, arguments.collect());
+                }
                 _ => bail!("{option:?} is not known"),
             }
-        }
+        };
         Ok(Self {
             region,
             windowed,
             stdio,
             overlay_key,
-            program: arguments.next().context("no program is named")?,
-            arguments: arguments.collect(),
+            player,
         })
     }
 }
@@ -73,9 +94,19 @@ mod tests {
         let options = typed("--stdio --region 0,0,0.5,1 -- game --windowed -- x").unwrap();
         assert_eq!(options.region, Region::parse("0,0,0.5,1").unwrap());
         assert!(options.stdio && !options.windowed && !options.overlay_key);
-        assert_eq!(options.program, "game");
-        assert_eq!(options.arguments, ["--windowed", "--", "x"]);
+        let arguments = ["--windowed", "--", "x"].map(OsString::from);
+        assert_eq!(
+            options.player,
+            Whom::Program("game".into(), arguments.into())
+        );
         assert_eq!(typed("-- game").unwrap().region, Region::WHOLE);
+    }
+
+    #[test]
+    fn a_program_can_come_by_itself() {
+        let options = typed("--stdio --socket /run/a").unwrap();
+        assert!(options.stdio);
+        assert_eq!(options.player, Whom::Comes("/run/a".into()));
     }
 
     #[test]
@@ -87,6 +118,9 @@ mod tests {
             "--region 2,0,1,1 -- game",
             "--region",
             "--else -- game",
+            "--socket",
+            "--socket a",
+            "--socket /a -- game",
         ] {
             assert!(typed(line).is_err(), "{line}");
         }

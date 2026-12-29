@@ -2,8 +2,10 @@
 
 use std::ffi::OsString;
 use std::os::unix::io::OwnedFd;
+use std::path::Path;
 use std::process::ExitStatus;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
@@ -20,7 +22,9 @@ use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::utils::{on_commit_buffer_handler, with_renderer_surface_state};
 use smithay::backend::renderer::{ImportDma, ImportMemWl};
 use smithay::backend::winit::WinitGraphicsBackend;
-use smithay::desktop::{PopupKind, PopupManager};
+use smithay::desktop::{
+    PopupKind, PopupManager, find_popup_root_surface, get_popup_toplevel_coords,
+};
 use smithay::input::keyboard::Keycode;
 use smithay::input::pointer::CursorImageStatus;
 use smithay::input::{Seat, SeatHandler, SeatState};
@@ -30,7 +34,7 @@ use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::Sta
 use smithay::reexports::wayland_server::backend::{ClientData, ClientId, DisconnectReason};
 use smithay::reexports::wayland_server::protocol::{wl_buffer, wl_output::WlOutput, wl_seat, wl_surface::WlSurface};
 use smithay::reexports::wayland_server::{Client, Display, DisplayHandle, Resource};
-use smithay::utils::{Clock, Logical, Monotonic, Rectangle, SERIAL_COUNTER, Serial, Size};
+use smithay::utils::{Clock, Logical, Monotonic, Point, Rectangle, SERIAL_COUNTER, Serial, Size};
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::compositor::{
     CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface,
@@ -102,6 +106,10 @@ pub struct Screen {
     /// Those that opened after the player was asked to end. Some show their menus once more.
     late: Vec<ToplevelSurface>,
     is_ending: bool,
+    /// How many programs of the player are connected.
+    players: Arc<AtomicUsize>,
+    /// Whether Hub was there, and is gone.
+    pub is_alone: bool,
     pub(crate) popups: PopupManager,
     pub(crate) seat: Seat<Self>,
     pub(crate) pointer: Pointer,
@@ -143,11 +151,15 @@ struct Protocols {
 struct Connected {
     whose: Whose,
     compositor: CompositorClientState,
+    /// How many of its kind there are.
+    count: Arc<AtomicUsize>,
 }
 
 impl ClientData for Connected {
     fn initialized(&self, _: ClientId) {}
-    fn disconnected(&self, _: ClientId, _: DisconnectReason) {}
+    fn disconnected(&self, _: ClientId, _: DisconnectReason) {
+        self.count.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl Screen {
@@ -210,6 +222,8 @@ impl Screen {
             around: Vec::new(),
             late: Vec::new(),
             is_ending: false,
+            players: Arc::default(),
+            is_alone: false,
             popups: PopupManager::default(),
             seat,
             pointer: Pointer::default(),
@@ -378,11 +392,22 @@ impl Screen {
         }
     }
 
-    /// Asks the player to end, and with it this.
+    /// Asks the player to end, and with it this. One that somebody else started is theirs to end.
     pub fn stop(&mut self) {
         self.is_ending = true;
-        if let Some(player) = &self.player {
-            player.stop();
+        match &self.player {
+            Some(player) => player.stop(),
+            None => self.signal.stop(),
+        }
+    }
+
+    /// Does what closing the window means, which the user did with something of the desktop.
+    pub fn close(&mut self) {
+        if self.player.is_some() {
+            return self.stop();
+        }
+        for window in &self.windows {
+            window.send_close();
         }
     }
 
@@ -395,7 +420,8 @@ impl Screen {
 
     /// What this is to exit with, once the player is over.
     pub fn exit_code(&self) -> u8 {
-        self.ended.map_or(1, exit_code)
+        let unknown = u8::from(self.player.is_some());
+        self.ended.map_or(unknown, exit_code)
     }
 
     /// Draws, and has everything told that is waiting to be. To be called after whatever happens.
@@ -406,6 +432,11 @@ impl Screen {
         self.popups.cleanup();
         if let Err(error) = self.display.flush_clients() {
             tracing::warn!(%error, "a program cannot be told");
+        }
+        // Nobody will end this when Hub is gone, so it does with the last program that is shown.
+        let has_company = self.players.load(Ordering::Relaxed) > 0;
+        if self.is_alone && self.player.is_none() && !has_company {
+            self.signal.stop();
         }
     }
 }
@@ -485,17 +516,32 @@ fn hear(events: &LoopHandle<'static, Screen>, display: Display<Screen>) -> Resul
     Ok(())
 }
 
-/// Lets programs connect, whose windows are those of `whose`. Returns by what name they find this.
-pub fn listen(events: &LoopHandle<'static, Screen>, whose: Whose) -> Result<OsString> {
-    let socket = ListeningSocketSource::new_auto()?;
+/// Lets programs connect, whose windows are those of `whose`: at `path`, or else where there is
+/// room. Returns by what name they find this.
+pub fn listen(
+    events: &LoopHandle<'static, Screen>,
+    whose: Whose,
+    path: Option<&Path>,
+) -> Result<OsString> {
+    let socket = match path {
+        // A whole path is taken as it is.
+        Some(path) => ListeningSocketSource::with_name(path.to_str().context("not UTF-8")?)?,
+        None => ListeningSocketSource::new_auto()?,
+    };
     let name = socket.socket_name().to_os_string();
     let connected = events.insert_source(socket, move |stream, (), screen| {
+        let count = match whose {
+            Whose::Player => screen.players.clone(),
+            Whose::Hub => Arc::default(),
+        };
         let data = Connected {
             whose,
+            count: count.clone(),
             ..Connected::default()
         };
-        if let Err(error) = screen.display.insert_client(stream, Arc::new(data)) {
-            tracing::warn!(%error, "a program cannot be connected");
+        match screen.display.insert_client(stream, Arc::new(data)) {
+            Ok(_) => _ = count.fetch_add(1, Ordering::Relaxed),
+            Err(error) => tracing::warn!(%error, "a program cannot be connected"),
         }
     });
     connected.map_err(|error| anyhow!("nobody can connect: {error}"))?;
@@ -550,6 +596,26 @@ impl Screen {
             }
             self.pace.came(Instant::now());
         }
+    }
+}
+
+impl Screen {
+    /// Puts a menu where it wants to be, as far as that is within its window: nothing is to be over
+    /// what Hub has around that.
+    fn place_popup(&self, popup: &PopupSurface, positioner: PositionerState) {
+        let kind = PopupKind::Xdg(popup.clone());
+        let window = find_popup_root_surface(&kind).ok();
+        let room = window.as_ref().and_then(frame_of).map(|frame| {
+            let place = Point::default() - get_popup_toplevel_coords(&kind);
+            Rectangle::new(place, frame.size)
+        });
+        popup.with_pending_state(|state| {
+            state.geometry = match room {
+                Some(room) => positioner.get_unconstrained_geometry(room),
+                None => positioner.get_geometry(),
+            };
+            state.positioner = positioner;
+        });
     }
 }
 
@@ -618,17 +684,15 @@ impl XdgShellHandler for Screen {
         self.insist(&window);
     }
 
-    fn new_popup(&mut self, popup: PopupSurface, _: PositionerState) {
+    fn new_popup(&mut self, popup: PopupSurface, positioner: PositionerState) {
+        self.place_popup(&popup, positioner);
         if let Err(error) = self.popups.track_popup(PopupKind::Xdg(popup)) {
             tracing::debug!(%error, "a menu belongs to nothing");
         }
     }
 
     fn reposition_request(&mut self, popup: PopupSurface, positioner: PositionerState, token: u32) {
-        popup.with_pending_state(|state| {
-            state.geometry = positioner.get_geometry();
-            state.positioner = positioner;
-        });
+        self.place_popup(&popup, positioner);
         popup.send_repositioned(token);
     }
 

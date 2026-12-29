@@ -80,6 +80,9 @@ It has no messages of its own. Told to end, it stops copying and deletes what is
 
 Told to end, it asks the player to, and ends with the exit code of that. When Hub is gone, a player that is held goes on.
 
+Started with `--socket <path>` it has no player of its own: once it `listens`, Hub starts one with that path as its
+`WAYLAND_DISPLAY`, follows it and holds it (ADR-0089). Told to end, it just does. When Hub is gone, it ends with the last program that it shows.
+
 What Hub has around a game, `hub-desktop surround`, is Hub itself. It speaks in the same way, but what it says is only
 described in `crates/hub-desktop/src/surround.rs`, as both sides are always of the same build.
 

@@ -167,7 +167,7 @@ item → settings that count → LaunchPlan (pure) → supervisor starts it → 
 - A new dependency needs a reason. `Cargo.lock` is committed.
 - The gamepad database is updated by hand: `gamecontrollerdb.txt` into `crates/hub-input/data/`.
 - Versions and checksums of RetroArch, cores and shaders are in `vendor/retroarch/build.sh`.
-- Those of the emulators and gamescope are in `crates/hub-players/src/emulator/known.rs`, and of BIOS files in
+- Those of the emulators are in `crates/hub-players/src/emulator/known.rs`, and of BIOS files in
   `src/bios/mod.rs` there (ADR-0081). To move on, take the version, address, SHA-256 and size from the release
   (`gh api repos/<owner>/<repository>/releases/latest`), have a new data folder install it, and play a game: the controls,
   how 3D is drawn and leaving with Select and Start are what a new version breaks.
@@ -336,8 +336,22 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *A frame is drawn as soon as it comes.* Players are answered only when the desktop wants the next one; one that fell a frame behind catches up (`pace.rs`).
   - *If it ends before the game is seen*, the game starts without it, once. `CREDENZA_COMPOSITOR=off` always does so. After a restart of Hub the pipe is gone, and
     the overlay is a window of the desktop as before.
-  - *Not there:* X11, so games for the PC stay in gamescope and the user's own emulators with the desktop; scaling and filters of its own;
-    anything but a picture around the game; holding the mouse for shooters; variable refresh rates and HDR.
+  - *A window of another size* than its part of the screen is scaled to fit, smoothly and in its shape; a dialog keeps its size unless it is too large.
+    Bars that an emulator draws beside a picture in 4:3 are in its frame, and stay.
+  - *The mouse is held* for a program that asks for it, as shooters do, until something of Hub or of the desktop is in front (`lock.rs`). Smithay's window only says
+    where the pointer is, so how far the mouse moved is heard from the desktop by the same connection (`mouse.rs`).
+  - *Not there:* X11; filters of its own; anything but a picture around the game; variable refresh rates and HDR.
+- **0089 — The `hub-compositor` shows programs of the system too**: games for the PC, emulators that the user added, and any emulator that is opened by itself.
+  None of them has a title bar any more, as the compositor draws none and asks programs to draw none. It replaces gamescope, an unofficial build of 43 MB
+  that knew nothing of places on the screen and pictures. *How:* they run outside of the sandbox of a Flatpak, where the compositor cannot, as it needs the libraries in there.
+  So it is started first, without a program and with a socket that both sides find (`$XDG_RUNTIME_DIR/app/<id>/`), and Hub starts the program once it listens. Hub follows
+  the program itself: how it ended, a launcher that ends before its game, holding it, and finding it again after a restart are the same as for everything else.
+  - *A program that only knows X11* never comes to the compositor, whose window only opens with the first frame. The desktop shows it, with its title bar if it has one, and the overlay
+    is a window of the desktop. SDL, Qt and GTK are asked to take Wayland where they can. *Why no X11 yet:* Xwayland is a second way for everything, from windows to the clipboard.
+    Until then nothing has such a game fill the screen. `{width}` and `{height}` stay for the emulators of the user.
+  - *If it ends within five seconds and was never seen*, it starts without the compositor, once.
+  - *When Hub is gone*, the compositor goes on until the last program it shows is.
+  - *The gamescope that Hub installed before* is removed at the next start, unless a game is still being played. The games stay.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and
@@ -354,19 +368,17 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0048 — BIOS files: one row, `Update`, does everything.** Files are found by checksum in the folders with games. Only what may be
   passed on is downloaded (OpenPS2BIOS, Sony's PS3 firmware, xemu's empty disk), never an original BIOS from elsewhere.
   A disc for Saturn or Sega CD needs the file for its region, which the name of the game tells.
-- **0078 — The first start installs everything**: the five emulators and gamescope, one after the other, and the BIOS files that may be passed on.
+- **0078 — The first start installs everything**: the five emulators, one after the other, and the BIOS files that may be passed on.
   Nobody is asked or told; *Settings › Games › Emulators* shows how far each is. `emulators.awaited` in the settings has those still
   to come. What could not be downloaded is tried at the next start, what does not unpack is given up, and what the user removes stays
   away. PCSX2, RPCS3 and xemu then play their consoles, unless something else is chosen; PCSX2 shares its memory cards with
   the core, but does not go on where a game was left. The rest stays with RetroArch, which goes on from there.
 - **0079 — Games for the PC are programs that the user adds**, each with arguments, in *Settings › Games › PC games*. None is looked for:
-  most programs in a folder are no games. `PC` is a console like the others (`System::Pc`), and gamescope is what plays it, so
-  collections, covers and installing are the same for it. The list is `games.pc` in the settings; a game is known by the path of its program,
+  most programs in a folder are no games. `PC` is a console like the others (`System::Pc`), so
+  collections and covers are the same for it. It plays itself, unless the user chose an emulator for it, such as Wine. The list is `games.pc` in the settings; a game is known by the path of its program,
   so another program is another game. It starts in its own folder, as a program of the system (ADR-0072), and keeps its files
-  where it always does. *Why gamescope:* it fills the screen with any window, and closes with the game. It has to be told how large
-  the screen is. Its makers release no builds, so Hub takes those of `pkgforge-dev/gamescope-AppImage`, which are not official, in a
-  fixed version like the others. The game still uses the graphics drivers of the system. *Limits:* gamescope always says that all went well, also
-  if the game never started, and it ends a game whose launcher ends first. *Not there:* programs for Windows, and Steam.
+  where it always does. The `hub-compositor` shows it (ADR-0089).
+  *Not there:* programs for Windows, and Steam.
 - **0081 — Each Hub installs one version of an emulator**, the one it was tried with, with its checksum in the source, as for RetroArch. Nobody
   is asked for the newest. *Update* brings that version, also in place of a newer one, and what is there is left alone otherwise. *Why:* Hub writes the files of
   the emulators and starts them with arguments, which a release could break for everybody at once; and a build that is replaced on

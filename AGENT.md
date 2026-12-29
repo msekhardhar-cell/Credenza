@@ -49,13 +49,13 @@ These are project laws. Do not violate them without explicit human approval.
 1. **Launcher, not a platform.** Hub browses a library and hands off; it renders
    no content. Games → external **RetroArch**, in a build that comes with Hub and that Hub
    configures, or an emulator that Hub installed or the user added; a game for the PC is a program that
-   the user added, and runs in **gamescope** (ADR-0079); video → external **mpv** (third-party); music → first-party **music-player**, comics → first-party
+   the user added, and is run directly (ADR-0079, ADR-0089); video → external **mpv** (third-party); music → first-party **music-player**, comics → first-party
    **comic-reader** — all launched and supervised as child processes. So is the first-party **file-explorer**, a
    tool for the files of the user and no type of content (ADR-0074), and the third-party **Chromium** that Hub
    installs, a tool for the web (ADR-0083). Hub never
    embeds, wraps, or reimplements a player. The script it passes to mpv draws the
    controls over a video and keeps the position; playing is all done by mpv, and the script
-   only gives it commands. (ADR-0012, ADR-0014, ADR-0039, ADR-0040, ADR-0041, ADR-0079, ADR-0083)
+   only gives it commands. (ADR-0012, ADR-0014, ADR-0039, ADR-0040, ADR-0041, ADR-0079, ADR-0083, ADR-0089)
 2. **Handoff is sequential and total — except background audio.** While a game or
    video child runs, it owns the display, input and audio; Hub releases input and
    audio, stays behind it with a question that can stop it, and
@@ -71,7 +71,7 @@ These are project laws. Do not violate them without explicit human approval.
    **The overlay (ADR-0084)** is a window of Hub's own above the player, which is set aside
    meanwhile: a game is held, a video pauses, and our programs leave the gamepad alone.
    **A game may have a part of the screen (ADR-0088):** the first-party `hub-compositor` shows the finished frames
-   of the emulators that come with Hub where Hub says, and Hub's own windows around and over them. It
+   of games where Hub says, and Hub's own windows around and over them. It
    neither emulates nor decodes. Nothing is
    injected into a player, and no button is kept from one that runs. (ADR-0012, ADR-0014)
 3. **No in-app content engines.** Hub decodes and renders no content: comics and
@@ -121,8 +121,8 @@ These are project laws. Do not violate them without explicit human approval.
 | Language       | Rust, latest stable, edition 2024                    |
 | UI engine      | Slint (`~1.19`) + `slint_interpreter` for runtime skins; Slint's standard renderer presents the window |
 | Backdrops      | `hub-shader`: GLSL on `glow`, drawings by `resvg`, below the Slint scene; the theme's `backdrop.slint` where that is not possible (ADR-0032) |
-| Games          | **External RetroArch** (child process), built from `vendor/retroarch` with cores and shaders in fixed versions, SDL2 for gamepads; and emulators that Hub installs or the user adds (ADR-0041); programs of the user in gamescope (ADR-0079) |
-| Showing games  | `hub-compositor`: a Wayland compositor on `smithay` in a window of the desktop (`winit`, OpenGL), without X11; started & supervised like a player, with the emulator as its child (ADR-0088) |
+| Games          | **External RetroArch** (child process), built from `vendor/retroarch` with cores and shaders in fixed versions, SDL2 for gamepads; and emulators that Hub installs or the user adds (ADR-0041); programs of the user, run directly (ADR-0079) |
+| Showing games  | `hub-compositor`: a Wayland compositor on `smithay` in a window of the desktop (`winit`, OpenGL), without X11; started & supervised like a player, with the emulator as its child (ADR-0088), or beside a program of the system (ADR-0089) |
 | Installing emulators | `hub-installer`: fixed versions, checked by SHA-256, on threads of its own; files come through the `Downloads` port, which the host has on `ureq` (ADR-0081, ADR-0082) |
 | Video          | **External mpv** (child process), with a Lua script for the controls (ADR-0039, ADR-0040) |
 | Comics         | **First-party external app** `comic-reader`: `zip`, `image` (JPEG, PNG, WebP), `fast_image_resize`; its interface is compiled in with `slint-build`; launched & supervised like a player (ADR-0014, ADR-0036) |

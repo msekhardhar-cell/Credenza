@@ -2,7 +2,8 @@
 //!
 //! | Content | Player |
 //! |---|---|
-//! | Games | [`retroarch`], the one that comes with Hub |
+//! | Games | [`retroarch`], the one that comes with Hub, or an [`emulator`] |
+//! | Games for the PC | Themselves, see [`pc`] |
 //! | Videos | [`mpv`] |
 //! | Music | [`music`], the `music-player` |
 //! | Comics | [`comic`], the `comic-reader` |
@@ -26,4 +27,5 @@ pub mod files;
 pub mod mpv;
 pub mod music;
 pub mod output;
+pub mod pc;
 pub mod retroarch;

@@ -15,7 +15,7 @@ use hub_core::language::MessageTexts;
 use hub_core::{
     BiosQuestion, BiosStage, ContentKind, Core, Edit, Emulator, Field, Files, GameSettings, Group,
     KeptItem, Lack, Layout, Match, Output, Preferences, RETROARCH, Scope, Secret, Service,
-    SettingsRequest, System, Target, Upkeep,
+    SettingsRequest, Target, Upkeep,
 };
 use hub_display::images::own::OwnImages;
 use hub_display::theme::look::default_theme;
@@ -259,15 +259,9 @@ impl Frontend {
                 }
             }
             SettingsRequest::PcGames(games) => {
-                let is_new = games.len() > settings().pc_games().len();
                 let changed = settings().set_pc_games(&games);
                 match changed {
-                    Ok(()) => {
-                        if is_new {
-                            self.install_for(System::Pc);
-                        }
-                        self.rescan()
-                    }
+                    Ok(()) => self.rescan(),
                     Err(error) => (self.texts().nothing_changed)(&error),
                 }
             }
@@ -674,6 +668,21 @@ impl Frontend {
         String::new()
     }
 
+    /// Deletes what a Hub before had installed to play games for the PC, which play themselves now
+    /// (ADR-0089). The user may have added the same program, and that is theirs.
+    pub fn drop_gamescope(&self) {
+        const GAMESCOPE: &str = "gamescope";
+        let is_own = |emulator: Emulator| emulator.version.is_some();
+        if self.emulator(GAMESCOPE).is_some_and(is_own) {
+            // It never saved anything there.
+            let failed = self.remove_emulator(GAMESCOPE, true);
+            if !failed.is_empty() {
+                tracing::warn!(failed, "gamescope stays");
+            }
+            self.refresh();
+        }
+    }
+
     /// Installs what is to be there without being asked for, one after the other.
     pub fn begin_installs(&self) {
         if let Some(browser) = &self.browser {
@@ -685,22 +694,6 @@ impl Frontend {
         let offers = emulators.offers(|_| Upkeep::default()).into_iter();
         self.first_installs.begin(offers.map(|offer| offer.id));
         self.install_next();
-    }
-
-    /// Installs what plays games for `system`, if nothing is chosen for that and it is not there.
-    fn install_for(&self, system: System) {
-        let settings = self.storage.players.borrow().games(&Scope::all_of(system));
-        if settings.emulator.is_some() {
-            return;
-        }
-        let mut players = Emulators::players_of(system);
-        if let Some(id) = players.find(|id| self.emulator(id).is_none()) {
-            let is_busy = self.first_installs.current().is_some();
-            self.first_installs.add(id);
-            if !is_busy {
-                self.install_next();
-            }
-        }
     }
 
     fn install_next(&self) {

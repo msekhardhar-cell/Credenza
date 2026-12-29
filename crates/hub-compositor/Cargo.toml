@@ -1,8 +1,8 @@
 # hub-compositor — shows a player in a part of the screen (ADR-0088).
 #
-# A small Wayland compositor in a window of the desktop, as gamescope is. It starts the player, which
-# then takes a region of that window for the whole screen, and draws what Hub has around and over
-# it. It knows nothing of Hub but the messages of hub-pipe.
+# A small Wayland compositor in a window of the desktop. It starts the player, or waits for one that
+# Hub starts, which then takes a region of that window for the whole screen, and draws what Hub has
+# around and over it. It knows nothing of Hub but the messages of hub-pipe.
 [package]
 name = "hub-compositor"
 version.workspace = true

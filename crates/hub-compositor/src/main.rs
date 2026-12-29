@@ -4,7 +4,7 @@
 //! Players hand it their finished frames in the memory of the graphics card, as they would to the
 //! desktop, so nothing is put into them. [`screen`] is what they speak to, [`draw`] puts their windows
 //! where [`region`] says, [`input`] passes on the keyboard and the mouse, whose pointer a game can
-//! [`lock`], and [`child`] is the player itself. Gamepads are read by the player from the system, and never come by here.
+//! [`lock`], and [`child`] is the player itself, unless Hub starts that. Gamepads are read by the player from the system, and never come by here.
 
 #![deny(unsafe_code)]
 
@@ -33,7 +33,7 @@ use child::Player;
 use hub_pipe::compositor::{Asked, Said};
 use hub_pipe::{Heard, Pipe};
 use mouse::Mouse;
-use options::{Options, USAGE};
+use options::{Options, USAGE, Whom};
 use screen::{Screen, Whose};
 
 fn main() -> ExitCode {
@@ -75,7 +75,11 @@ fn run(options: &Options) -> Result<u8> {
     let mouse = Mouse::of(backend.window());
     let display = Display::new()?;
     let mut screen = Screen::new(display, &events, backend, options.region)?;
-    let socket = screen::listen(&handle, Whose::Player)?;
+    let path = match &options.player {
+        Whom::Program(..) => None,
+        Whom::Comes(path) => Some(path.as_path()),
+    };
+    let socket = screen::listen(&handle, Whose::Player, path)?;
 
     let insert = |error: String| anyhow!("cannot follow what happens: {error}");
     handle
@@ -83,7 +87,7 @@ fn run(options: &Options) -> Result<u8> {
             WinitEvent::Resized { .. } => screen.resize(),
             WinitEvent::Focus(on) => screen.focus(on),
             WinitEvent::Input(event) => screen.input(event),
-            WinitEvent::CloseRequested => screen.stop(),
+            WinitEvent::CloseRequested => screen.close(),
             WinitEvent::Redraw => screen.wanted(),
         })
         .map_err(|error| insert(error.to_string()))?;
@@ -121,18 +125,20 @@ fn run(options: &Options) -> Result<u8> {
                 Event::Msg(Heard::Gone) => {
                     screen.hold(false);
                     screen.pipe = None;
+                    screen.is_alone = true;
                 }
                 Event::Closed => {}
             })
             .map_err(|error| insert(error.to_string()))?;
-        let display = screen::listen(&handle, Whose::Hub)?;
+        let display = screen::listen(&handle, Whose::Hub, None)?;
         let display = display.to_string_lossy().into_owned();
         pipe.say(&Said::Listens { display });
         screen.pipe = Some(pipe);
         screen.has_overlay_key = options.overlay_key;
     }
-    let program = (options.program.as_os_str(), options.arguments.as_slice());
-    screen.player = Some(Player::start(program, &socket, sender)?);
+    if let Whom::Program(program, arguments) = &options.player {
+        screen.player = Some(Player::start((program, arguments), &socket, sender)?);
+    }
     events
         .run(None, &mut screen, Screen::go_on)
         .context("the loop of events broke")?;

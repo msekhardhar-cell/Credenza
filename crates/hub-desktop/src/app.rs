@@ -252,6 +252,10 @@ impl App {
                 (input.clone(), combo, gamepad_timer.clone()),
             )
         });
+        // No program is deleted while it may be running.
+        if !is_sample && playing.is_none() {
+            frontend.drop_gamescope();
+        }
         if let (Some(handoff), Some(playing)) = (&handoff, playing) {
             handoff.resume(playing);
         }

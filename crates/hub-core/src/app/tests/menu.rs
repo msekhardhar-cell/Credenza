@@ -856,6 +856,7 @@ fn a_game_for_the_pc_has_nothing_of_retroarch() {
             program,
             arguments: String::new(),
         }],
+        places_games: true,
         ..Preferences::default()
     };
     app.set_preferences(preferences.clone());
@@ -868,22 +869,25 @@ fn a_game_for_the_pc_has_nothing_of_retroarch() {
         rows.map(|row| row.label).collect()
     };
     press(&mut app, &[Right, Right, Menu]);
-    assert!(!has_player(&app));
-
-    preferences.emulators = vec![Emulator {
-        id: "gamescope".into(),
-        name: "gamescope".into(),
-        program: "/opt/gamescope".into(),
-        arguments: "{game}".into(),
-        scripts: Default::default(),
-        version: Some("1".into()),
-    }];
-    app.set_preferences(preferences);
+    // It plays itself, so there is only where on the screen.
     assert!(has_player(&app));
     press(&mut app, &[Confirm]);
-    assert_eq!(labels(&app), ["Emulator"]);
+    assert_eq!(labels(&app), ["Place on screen"]);
+    press(&mut app, &[Back]);
+
+    preferences.emulators = vec![Emulator {
+        id: "1".into(),
+        name: "Wine".into(),
+        program: "/usr/bin/wine".into(),
+        arguments: "{game}".into(),
+        scripts: Default::default(),
+        version: None,
+    }];
+    app.set_preferences(preferences);
     press(&mut app, &[Confirm]);
-    assert_eq!(labels(&app), ["Not set", "gamescope"]);
+    assert_eq!(labels(&app), ["Emulator", "Place on screen"]);
+    press(&mut app, &[Confirm]);
+    assert_eq!(labels(&app), ["Not set", "Wine"]);
 
     // In the settings it is called what it is in the library.
     let rows = app.settings.pc_games_shown();

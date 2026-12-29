@@ -243,8 +243,9 @@ impl SettingsPages {
             let contents = Action::Open(Page::Contents);
             rows.push(Row::new(texts.collections.contents, contents).icon(ViewIcon::Contents));
         }
-        // Without anything that plays them there is nothing to set up for those of the PC.
-        let is_empty = self.is_for_pc() && self.preferences.emulators.is_empty();
+        // A game for the PC plays itself.
+        let plays_itself = self.is_for_pc() && self.preferences.emulators.is_empty();
+        let is_empty = plays_itself && !self.preferences.places_games;
         let has_player = !subject.scopes.is_empty() && !is_empty;
         if let Some(kind) = subject.kind.filter(|_| has_player) {
             let player = match kind {

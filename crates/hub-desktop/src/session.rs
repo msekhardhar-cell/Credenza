@@ -23,6 +23,7 @@ use hub_players::emulator::{Game, Gamepads};
 use hub_players::mpv::Watched;
 use hub_players::music::Listening;
 use hub_players::output::play_on;
+use hub_players::pc;
 use hub_players::retroarch::Unplayable;
 use hub_traits::{LaunchPlan, Pressed};
 
@@ -628,7 +629,9 @@ impl Session {
             .players
             .gamepad_mappings(ContentKind::Game, self.gamepads());
         let plan = self.players.emulators.open_plan(emulator, &mappings);
-        self.open_program(&emulator.name, plan);
+        // Without the borders that the desktop draws around windows.
+        let frame = compositor_is_on().then(Frame::whole);
+        self.open_with(&emulator.name, plan, frame);
     }
 
     /// Opens the overlay over what is played, or closes it.
@@ -640,12 +643,16 @@ impl Session {
 
     /// Opens a program that is called `name`, as `plan` says.
     pub fn open_program(&self, name: &str, plan: LaunchPlan) {
+        self.open_with(name, plan, None);
+    }
+
+    fn open_with(&self, name: &str, plan: LaunchPlan, frame: Option<Frame>) {
         self.set_notice("");
         if let Some(handler) = self.on_player.get() {
             let output = self.storage.settings.borrow().output();
             let plan = play_on(plan, output.as_ref());
             let name = name.into();
-            handler(PlayerRequest::Open { name, plan });
+            handler(PlayerRequest::Open { name, plan, frame });
         }
     }
 
@@ -671,6 +678,7 @@ impl Session {
             handler(PlayerRequest::Open {
                 name: video.title.clone(),
                 plan: play_on(plan, output.as_ref()),
+                frame: None,
             });
         }
     }
@@ -689,20 +697,21 @@ impl Session {
         let emulators = self.storage.emulators.borrow();
         let mut emulators = emulators.iter();
         let chosen = settings.emulator.as_ref();
+        let pc_games = self.storage.settings.borrow().pc_games();
+        let own = pc_games.iter().find(|own| own.program == game.source);
+        let arguments = own.map_or("", |own| &own.arguments);
         if let Some(emulator) = emulators.find(|emulator| Some(&emulator.id) == chosen) {
             self.set_notice("");
             let gamepads = Gamepads {
                 names: self.players.gamepad_names(),
                 mappings: gamepad_mappings.into(),
             };
-            let pc_games = self.storage.settings.borrow().pc_games();
-            let own = pc_games.iter().find(|own| own.program == game.source);
             let window = self.screen.window();
             let screen = window.and_then(|window| screen_size(&window));
             let game = Game {
                 system,
                 file: &game.source,
-                arguments: own.map_or("", |own| &own.arguments),
+                arguments,
                 screen: screen.unwrap_or(USUAL_SCREEN),
             };
             return Ok(self.players.emulators.launch_plan(
@@ -712,6 +721,10 @@ impl Session {
                 &gamepads,
                 |path| std::fs::read_to_string(path),
             ));
+        }
+        if system == System::Pc {
+            self.set_notice("");
+            return Ok(pc::launch_plan(&game.source, arguments, gamepad_mappings));
         }
         self.report_gone(&gone);
         let plan = retroarch.launch_plan(system, game, (&settings, anew), gamepad_mappings);
@@ -820,9 +833,8 @@ impl Session {
             }
             return;
         }
-        // The programs of the user, and with them the games for the PC, are shown by the desktop.
-        let is_ours = item.kind() == ContentKind::Game && !plan.is_of_system();
-        let frame = (is_ours && compositor_is_on()).then(|| {
+        let is_game = item.kind() == ContentKind::Game;
+        let frame = (is_game && compositor_is_on()).then(|| {
             let retroarch = &self.players.retroarch;
             let players = self.storage.players.borrow();
             let (settings, _) = players.for_game(item, |chosen| retroarch.has(chosen));

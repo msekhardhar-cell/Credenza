@@ -1,14 +1,16 @@
 //! Games that the `hub-compositor` shows (ADR-0088), and what Hub has around them: the program of
 //! [`surround`].
 
-use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::cell::{Cell, Ref, RefCell};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use hub_core::Placement;
 use hub_display::window::front;
 use hub_display::window::overlay::{Choice, Shown};
 use hub_players::compositor::{self, Said};
+use hub_supervisor::is_in_flatpak;
 use hub_traits::{Ended, LaunchError, LaunchPlan, NavInput, Report, Running};
 
 use super::{Handoff, reporter};
@@ -31,12 +33,39 @@ pub struct Frame {
     pub picture: Option<PathBuf>,
 }
 
+impl Frame {
+    /// All over the screen, with nothing around.
+    pub fn whole() -> Self {
+        Self {
+            place: Placement::Whole,
+            picture: None,
+        }
+    }
+}
+
+/// How soon after its start a program of the system comes to the compositor, or ends because it
+/// cannot. Later it was seen, perhaps by the desktop.
+const FAILS_WITHIN: Duration = Duration::from_secs(5);
+
+/// The compositor beside a program of the system, which Hub starts itself: that may have to be
+/// outside of the sandbox that the compositor is in.
+struct Apart {
+    /// Where the program finds it.
+    socket: PathBuf,
+    /// Whether it is ready, and the program is not started yet.
+    is_ready: bool,
+    /// The compositor, once the program was started, and when that was.
+    beside: Option<(Box<dyn Running>, Receiver<Report>, Instant)>,
+}
+
 /// A game that the compositor shows, or is about to.
 pub(super) struct Framed {
-    /// How it is started for the compositor...
+    /// What is started first: the compositor.
     plan: LaunchPlan,
-    /// ...and without that.
+    /// How the player is started without it.
     plain: LaunchPlan,
+    /// Nothing if the compositor starts the player.
+    apart: Option<Apart>,
     picture: Option<PathBuf>,
     /// Whether it was seen.
     is_shown: bool,
@@ -48,9 +77,51 @@ impl Framed {
         &self.plan
     }
 
-    /// How to start the player without the compositor, if it never was to be seen with it and it
-    /// ended as `report` says.
-    pub(super) fn without(self, report: &Report) -> Option<LaunchPlan> {
+    /// How to start the player, if it is time for that. Said once.
+    pub(super) fn player_to_start(&mut self) -> Option<LaunchPlan> {
+        let apart = self.apart.as_mut()?;
+        let is_ready = std::mem::take(&mut apart.is_ready);
+        is_ready.then(|| compositor::come(self.plain.clone(), apart.socket.as_os_str()))
+    }
+
+    /// Whether the player is still to be started.
+    pub(super) fn waits(&self) -> bool {
+        self.apart.as_ref().is_some_and(|it| it.beside.is_none())
+    }
+
+    /// Keeps the compositor, now that the player was started.
+    pub(super) fn keep(&mut self, running: Box<dyn Running>, reports: Receiver<Report>) {
+        if let Some(apart) = &mut self.apart {
+            apart.beside = Some((running, reports, Instant::now()));
+        }
+    }
+
+    /// Whether the compositor holds the player where it is, rather than Hub.
+    pub(super) fn holds(&self) -> bool {
+        self.apart.is_none()
+    }
+
+    /// Whether the compositor hears the key for the overlay, or will soon. A program that has not
+    /// come to it by then is shown by the desktop, which may ask the user about the key.
+    pub(super) fn hears_key(&self) -> bool {
+        let beside = self.apart.as_ref().map(|it| it.beside.as_ref());
+        let may_come = match beside {
+            None | Some(None) => true,
+            Some(Some((.., since))) => since.elapsed() < FAILS_WITHIN,
+        };
+        self.is_shown || may_come
+    }
+
+    /// Ends the compositor after the player, which ended as `report` says. Returns how to start
+    /// that without it, if it seems that it could not be shown.
+    pub(super) fn end(self, report: &Report) -> Option<LaunchPlan> {
+        if let Some((compositor, _, since)) = self.apart.as_ref().and_then(|it| it.beside.as_ref())
+        {
+            compositor.stop();
+            if since.elapsed() > FAILS_WITHIN {
+                return None;
+            }
+        }
         let has_failed = match report {
             Report::Ended(Ended::Exited(code)) => *code != 0,
             Report::Ended(Ended::Crashed(_) | Ended::Unknown) => true,
@@ -69,6 +140,8 @@ pub(super) struct Around {
     overlay: RefCell<Option<Shown>>,
     /// Whether that has the focus.
     pub(super) has_focus: Cell<bool>,
+    /// Whether it can be seen: the compositor has no window until it shows the player.
+    is_seen: Cell<bool>,
 }
 
 impl Around {
@@ -103,18 +176,71 @@ impl Around {
     }
 }
 
+/// Where programs of the system find a compositor that is new, also from outside of the sandbox of
+/// a Flatpak.
+fn new_socket() -> Option<PathBuf> {
+    let folder = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+    let folder = match std::env::var_os("FLATPAK_ID") {
+        // The one that is the same on both sides.
+        Some(id) if is_in_flatpak() => folder.join("app").join(id),
+        _ => folder,
+    };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    Some(folder.join(format!("credenza-{}", now.as_millis())))
+}
+
 impl Handoff {
-    /// Has the player of `title`, by the `plain` plan, shown like `frame` says.
-    pub(super) fn frame(&self, title: &str, plain: LaunchPlan, frame: Frame) -> Framed {
-        let key = self.storage.settings.borrow().overlay_key();
+    /// Has the player of `title`, by the `plain` plan, shown like `frame` says, and with the
+    /// overlay if that is wanted.
+    pub(super) fn frame(
+        &self,
+        (title, has_overlay): (&str, bool),
+        plain: LaunchPlan,
+        frame: Frame,
+    ) -> Framed {
+        let key = has_overlay && self.storage.settings.borrow().overlay_key();
         let program = own_program(compositor::PROGRAM);
+        let socket = plain.is_of_system().then(new_socket).flatten();
+        let plan = match &socket {
+            Some(socket) => compositor::wait(&program, frame.place, key, socket),
+            None => compositor::show(plain.clone(), &program, frame.place, key),
+        };
         Framed {
-            plan: compositor::show(plain.clone(), &program, frame.place, key),
+            plan,
             plain,
+            apart: socket.map(|socket| Apart {
+                socket,
+                is_ready: false,
+                beside: None,
+            }),
             picture: frame.picture,
             is_shown: false,
             _awake: Awake::keep(title),
         }
+    }
+
+    /// Takes in what a compositor beside the player did. Returns whether it is gone.
+    pub(super) fn follow_apart(&self, framed: &mut Framed) -> bool {
+        let beside = framed.apart.as_ref().and_then(|it| it.beside.as_ref());
+        let Some((_, reports, _)) = beside else {
+            return false;
+        };
+        let (mut lines, mut is_gone) = (Vec::new(), false);
+        for report in reports.try_iter() {
+            match report {
+                Report::Said(line) => lines.push(line),
+                Report::Running { .. } => {}
+                Report::Ended(_) | Report::Failed(_) => {
+                    tracing::warn!(?report, "the compositor is gone before the player");
+                    is_gone = true;
+                }
+            }
+        }
+        self.follow_compositor(framed, &lines);
+        if is_gone {
+            self.end_around();
+        }
+        is_gone
     }
 
     /// Takes in what the compositor said in these `lines`.
@@ -122,15 +248,25 @@ impl Handoff {
         for said in lines.iter().filter_map(|line| compositor::read(line)) {
             tracing::debug!(?said, "the compositor");
             match said {
-                Said::Listens { display } => self.surround(&display, framed.picture.as_deref()),
-                Said::Shown => framed.is_shown = true,
+                Said::Listens { display } => {
+                    self.surround(&display, framed.picture.as_deref());
+                    if let Some(apart) = &mut framed.apart {
+                        apart.is_ready = true;
+                    }
+                }
+                Said::Shown => {
+                    framed.is_shown = true;
+                    if let Some(around) = &*self.over.around.borrow() {
+                        around.is_seen.set(true);
+                    }
+                }
                 Said::Overlay => self.over.asked.set(true),
             }
         }
     }
 
     /// Starts what is around the game, for the compositor that listens as `display`.
-    fn surround(&self, display: &str, picture: Option<&std::path::Path>) {
+    fn surround(&self, display: &str, picture: Option<&Path>) {
         let scale = front::scale(&self.frontend.appearance().window());
         let plan = match surround::plan(display, picture, scale.unwrap_or(1.0)) {
             Ok(plan) => plan,
@@ -142,7 +278,14 @@ impl Handoff {
             reports,
             overlay: RefCell::default(),
             has_focus: Cell::default(),
+            is_seen: Cell::default(),
         }));
+    }
+
+    /// What is around the game, if that can be seen.
+    pub(super) fn around(&self) -> Option<Ref<'_, Around>> {
+        let around = Ref::filter_map(self.over.around.borrow(), Option::as_ref).ok()?;
+        around.is_seen.get().then_some(around)
     }
 
     /// Ends that, with the game.
@@ -190,18 +333,24 @@ impl Handoff {
 
 #[cfg(test)]
 mod tests {
+    use std::rc::Rc;
+
     use super::*;
 
-    #[test]
-    fn only_what_was_never_seen_is_started_again() {
-        let framed = |is_shown| Framed {
+    fn framed(apart: Option<Apart>, is_shown: bool) -> Framed {
+        Framed {
             plan: LaunchPlan::new("compositor"),
             plain: LaunchPlan::new("emulator"),
+            apart,
             picture: None,
             is_shown,
             _awake: Awake::nothing(),
-        };
-        let again = |is_shown, report| framed(is_shown).without(&report).is_some();
+        }
+    }
+
+    #[test]
+    fn only_what_was_never_seen_is_started_again() {
+        let again = |is_shown, report| framed(None, is_shown).end(&report).is_some();
         assert!(again(false, Report::Ended(Ended::Exited(1))));
         assert!(again(false, Report::Ended(Ended::Crashed(11))));
         let missing = || LaunchError::NotFound("hub-compositor".into());
@@ -215,5 +364,59 @@ mod tests {
             assert!(!again(false, report));
         }
         assert!(!again(true, Report::Ended(Ended::Crashed(11))));
+    }
+
+    /// Something that runs, and counts how often it is stopped.
+    struct Counted(Rc<Cell<u32>>);
+
+    impl Running for Counted {
+        fn stop(&self) {
+            self.0.set(self.0.get() + 1);
+        }
+        fn hold(&self, _: bool) {}
+        fn say(&self, _: String) {}
+    }
+
+    #[test]
+    fn a_program_of_the_system_is_started_once_the_compositor_is_ready() {
+        let apart = Apart {
+            socket: "/run/a".into(),
+            is_ready: false,
+            beside: None,
+        };
+        let mut framed = framed(Some(apart), false);
+        assert!(framed.waits() && !framed.holds() && framed.hears_key());
+        assert!(framed.player_to_start().is_none());
+        framed.apart.as_mut().unwrap().is_ready = true;
+        let plan = framed.player_to_start().unwrap();
+        assert_eq!(plan.program(), Path::new("emulator"));
+        let display = ("WAYLAND_DISPLAY".into(), "/run/a".into());
+        assert!(plan.env_slice().contains(&display));
+        assert!(framed.player_to_start().is_none());
+        let stops = Rc::new(Cell::new(0));
+        framed.keep(Box::new(Counted(stops.clone())), reporter().1);
+        assert!(!framed.waits());
+        // It ended at once and was not seen, so the desktop is tried.
+        let again = framed.end(&Report::Ended(Ended::Exited(1)));
+        assert_eq!(again, Some(LaunchPlan::new("emulator")));
+        assert_eq!(stops.get(), 1);
+    }
+
+    #[test]
+    fn what_the_desktop_showed_is_not_started_again() {
+        let stops = Rc::new(Cell::new(0));
+        let long_ago = Instant::now().checked_sub(2 * FAILS_WITHIN).unwrap();
+        let beside: Box<dyn Running> = Box::new(Counted(stops.clone()));
+        let framed = framed(
+            Some(Apart {
+                socket: "/run/a".into(),
+                is_ready: false,
+                beside: Some((beside, reporter().1, long_ago)),
+            }),
+            false,
+        );
+        assert!(!framed.hears_key());
+        assert_eq!(framed.end(&Report::Ended(Ended::Exited(1))), None);
+        assert_eq!(stops.get(), 1);
     }
 }

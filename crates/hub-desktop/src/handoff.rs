@@ -53,7 +53,12 @@ pub enum PlayerRequest {
         listening: Listening,
     },
     /// To open a player by itself, which is called this.
-    Open { name: String, plan: LaunchPlan },
+    Open {
+        name: String,
+        plan: LaunchPlan,
+        /// How the compositor shows it, if that does.
+        frame: Option<Frame>,
+    },
     /// To open the file-explorer.
     Explore(LaunchPlan),
     /// To open the overlay over what has the screen, or to close it.
@@ -245,9 +250,9 @@ impl Handoff {
                 }
                 self.start(item.title.clone(), Some(item), plan, frame);
             }
-            PlayerRequest::Open { name, plan } => {
+            PlayerRequest::Open { name, plan, frame } => {
                 music.interrupt();
-                self.start(name, None, plan, None);
+                self.start(name, None, plan, frame);
             }
             // It makes no sound, so the music goes on.
             PlayerRequest::Explore(plan) => {
@@ -302,7 +307,9 @@ impl Handoff {
     /// Has the player of `plan` take the screen, or a part of it if there is a `frame`.
     fn start(&self, title: String, item: Option<KeptItem>, plan: LaunchPlan, frame: Option<Frame>) {
         self.release(&title, item.as_ref().map(|item| item.id));
-        let framed = frame.map(|frame| self.frame(&title, plan.clone(), frame));
+        // The overlay is for what is played.
+        let has_overlay = item.is_some();
+        let framed = frame.map(|frame| self.frame((&title, has_overlay), plan.clone(), frame));
         let (report, reports) = reporter();
         let plan = framed.as_ref().map_or(&plan, Framed::plan);
         let running = self.supervisor.start(plan, report);
@@ -475,6 +482,13 @@ impl Handoff {
         self.follow_overlay();
         let mut current = self.playing.borrow_mut();
         let Some(playing) = &mut *current else { return };
+        if let Some(framed) = &mut playing.framed
+            && self.follow_apart(framed)
+        {
+            // What it has shown is gone with it. The desktop shows the rest, which may be held.
+            playing.framed = None;
+            playing.running.hold(false);
+        }
         let mut lines = Vec::new();
         let report = loop {
             match playing.reports.try_recv() {
@@ -483,7 +497,20 @@ impl Handoff {
             }
         };
         match &mut playing.framed {
-            Some(framed) => self.follow_compositor(framed, &lines),
+            Some(framed) => {
+                self.follow_compositor(framed, &lines);
+                if let Some(plan) = framed.player_to_start() {
+                    // Until now this was the compositor, which goes on beside the player.
+                    let (tell, reports) = reporter();
+                    let running = self.supervisor.start(&plan, tell);
+                    let running = std::mem::replace(&mut playing.running, running);
+                    framed.keep(running, std::mem::replace(&mut playing.reports, reports));
+                    return;
+                }
+                if framed.waits() && matches!(report, Ok(Report::Running { .. })) {
+                    return;
+                }
+            }
             None => self.follow_comic(playing, &lines),
         }
         let report = match report {
@@ -512,7 +539,7 @@ impl Handoff {
             self.storage.store.end_session(&ticket, Some(now()));
         }
         self.end_around();
-        if let Some(plan) = playing.framed.take().and_then(|it| it.without(&report)) {
+        if let Some(plan) = playing.framed.take().and_then(|it| it.end(&report)) {
             tracing::warn!(
                 ?report,
                 "the compositor shows nothing, so the desktop has to"

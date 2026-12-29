@@ -19,7 +19,7 @@ use hub_players::{comic, compositor};
 use hub_traits::{NavInput, Report, Running};
 use slint::PhysicalSize;
 
-use super::around::Around;
+use super::around::{Around, Framed};
 use super::{Handoff, reporter};
 use crate::input::SharedInput;
 use crate::overlay_key::OverlayKey;
@@ -74,7 +74,7 @@ impl Handoff {
             return;
         };
         tracing::info!(title, "opening the overlay");
-        if self.over.around.borrow().is_none() {
+        if self.around().is_none() {
             // Without it, nothing could be done about a player that is set aside.
             let Some(overlay) = self.overlay() else {
                 return;
@@ -114,7 +114,7 @@ impl Handoff {
                 }
             }
             // The compositor goes on, or the desktop would find that it does not respond.
-            _ if playing.framed.is_some() => {
+            _ if playing.framed.as_ref().is_some_and(Framed::holds) => {
                 if let Some(line) = compositor::hold(on) {
                     playing.running.say(line);
                 }
@@ -161,8 +161,8 @@ impl Handoff {
 
     /// Whether the overlay is open.
     pub(super) fn has_overlay(&self) -> bool {
-        let around = self.over.around.borrow();
-        around.as_ref().is_some_and(Around::has_overlay) || self.open_overlay().is_some()
+        let around = self.around();
+        around.is_some_and(|around| around.has_overlay()) || self.open_overlay().is_some()
     }
 
     /// Opens the overlay, or has it show what is so now.
@@ -190,7 +190,7 @@ impl Handoff {
                 plays: track.plays,
             }),
         };
-        if let Some(around) = &*self.over.around.borrow() {
+        if let Some(around) = self.around() {
             around.show(shown);
         } else if let Some(overlay) = self.overlay()
             && let Err(error) = overlay.show(shown)
@@ -205,7 +205,7 @@ impl Handoff {
         if self.over.browser.borrow().is_some() {
             return;
         }
-        if let Some(around) = &*self.over.around.borrow() {
+        if let Some(around) = self.around() {
             return around.press(nav);
         }
         let choice = self.open_overlay().and_then(|overlay| overlay.press(nav));
@@ -283,7 +283,8 @@ impl Handoff {
         // Where there is a compositor, that hears the key.
         let is_framed = || {
             let playing = self.playing.borrow();
-            playing.as_ref().is_some_and(|it| it.framed.is_some())
+            let framed = playing.as_ref().and_then(|it| it.framed.as_ref());
+            framed.is_some_and(Framed::hears_key)
         };
         if !under || is_framed() {
             *key = None;
@@ -299,9 +300,9 @@ impl Handoff {
 
     /// Has a click outside of what is in front close that: what is behind it has the focus then.
     fn follow_overlay_focus(&self) {
-        let around = self.over.around.borrow();
+        let around = self.around();
         let overlay = self.open_overlay();
-        let has_focus = match &*around {
+        let has_focus = match &around {
             Some(around) => around.has_focus.get(),
             None => overlay.is_some_and(|overlay| front::has_focus(overlay.window())),
         };

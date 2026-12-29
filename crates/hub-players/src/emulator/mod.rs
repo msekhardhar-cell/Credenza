@@ -24,7 +24,7 @@ use files::Files;
 use known::Known;
 
 /// Where SDL takes from what the buttons of gamepads are. Most emulators use it.
-const GAMEPADS_VARIABLE: &str = "SDL_GAMECONTROLLERCONFIG";
+pub(crate) const GAMEPADS_VARIABLE: &str = "SDL_GAMECONTROLLERCONFIG";
 /// What scripts find the file of the game in.
 const GAME_VARIABLE: &str = "CREDENZA_GAME";
 
@@ -143,13 +143,6 @@ impl Emulators {
             .filter(|system| system.default_core().is_none() || *system == System::PlayStation2)
     }
 
-    /// The ids of those that Hub can install and that play games for `system`.
-    pub fn players_of(system: System) -> impl Iterator<Item = &'static str> {
-        let all = known::all().iter();
-        let all = all.filter(move |known| known.systems.contains(&system));
-        all.map(|known| known.id)
-    }
-
     /// The first configuration of the one with this id: a file and what is in it. It must not take
     /// the place of one that is there.
     pub fn first_configuration(&self, id: &str) -> Option<(PathBuf, String)> {
@@ -237,9 +230,7 @@ impl Emulators {
 
     fn plan(&self, emulator: &Emulator, gamepad_mappings: &[String]) -> LaunchPlan {
         let mut plan = LaunchPlan::new(&emulator.program);
-        if emulator.version.is_some() && find(&emulator.id).is_some_and(Known::runs_programs) {
-            plan = plan.of_system();
-        } else if emulator.version.is_some() {
+        if emulator.version.is_some() {
             let own = self.folder_of(&emulator.id);
             for (variable, folder) in KEPT {
                 let folder = own.join(folder);
@@ -302,7 +293,7 @@ fn filled(word: &str, game: Game<'_>) -> OsString {
 
 /// The words of `text`, which are apart by spaces unless those are within quotes. A backslash is
 /// only itself, as paths of Windows have them.
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut word: Option<String> = None;
     let mut quote = None;
@@ -493,33 +484,6 @@ mod tests {
         assert_eq!(emulators.installed("abc", "2".into(), None), None);
     }
 
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    #[test]
-    fn games_for_the_pc_keep_their_files_where_they_are() {
-        let ids: Vec<_> = Emulators::players_of(System::Pc).collect();
-        let [id] = ids[..] else {
-            panic!("expected one");
-        };
-        let by = emulators().installed(id, "1".into(), None).unwrap();
-        let game = Game {
-            system: System::Pc,
-            file: Path::new("/g/ninja"),
-            arguments: "",
-            screen: (1920, 1080),
-        };
-        let (settings, pads) = (GameSettings::default(), Gamepads::default());
-        let read = |_: &Path| Err(io::ErrorKind::NotFound.into());
-        let plan = emulators().launch_plan(&by, game, &settings, &pads, read);
-        let expected = ["-f", "-W", "1920", "-H", "1080", "--", "/g/ninja"];
-        assert_eq!(plan.args_slice(), expected);
-        assert!(plan.is_of_system());
-        assert!(plan.folders().is_empty() && plan.files().is_empty());
-        assert_eq!(
-            plan.env_slice(),
-            [("CREDENZA_GAME".into(), "/g/ninja".into())]
-        );
-    }
-
     #[test]
     fn few_consoles_are_turned_on_by_themselves() {
         for known in known::all() {
@@ -528,7 +492,6 @@ mod tests {
                 "pcsx2" => &[System::PlayStation2],
                 "rpcs3" => &[System::PlayStation3],
                 "xemu" => &[System::Xbox],
-                "gamescope" => &[System::Pc],
                 _ => &[],
             };
             assert_eq!(only, expected, "{}", known.id);
