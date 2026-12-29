@@ -128,6 +128,14 @@ scripts/vm/trial.sh direct decorated <file in the machine> 9 record
 A trial starts Hub at the console, plays the file, and leaves pictures, the log and the video in `target/vm/trials`. `nested` in place of `direct` has a small
 compositor stand in for a desktop. `inside/wifi.sh` and `inside/bluetooth.sh` there make networks and radios that only the kernel has, and `inside/devices.py` a gamepad and a mouse. `vm.sh plug 2 1920x1080` and `vm.sh pull 2` do so with the second display, and with the first by `1`. The data folder there is `~/data`, and `scripts/vm/inside/setup.sh` says where the content is.
 
+The image (ADR-0098) has a machine of its own:
+
+```sh
+packaging/image/build.sh --quick             # target/image/credenza.raw
+scripts/vm/image.sh new && scripts/vm/image.sh start && scripts/vm/image.sh wait
+scripts/vm/image.sh root journalctl -b       # "image.sh" alone says what else there is
+```
+
 There is no graphics card in it, so the processor draws. That tells nothing about speed, except of two trials next to each other, and nothing about drivers.
 
 ## 3. Repository layout
@@ -239,7 +247,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0014 — All four types hand off.** Music and comics are first-party programs. Music alone may play in the background.
 - **0043 — Released as one Flatpak for Bazzite with GNOME**, with mpv and RetroArch in it. Windows is paused; macOS, SteamOS
   and the Steam Gaming Mode are not supported. GPL-3.0-only. Snes9x, Genesis Plus GX and FBNeo forbid commercial use, so it cannot
-  be sold. The Flatpak is for a desktop: without one (ADR-0092), Credenza is what was built on Fedora, and there is no package of that yet.
+  be sold. The Flatpak is for a desktop: without one (ADR-0092), there is an image (ADR-0098).
 - **0044 — A host, and crates only for a reason** (section 3). A concrete type for each player, not a common trait.
 - **0070 — The product is Credenza, and Hub its name in the code.** What a user sees, types or writes against says
   Credenza; what only developers meet says Hub.
@@ -503,6 +511,19 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Tried* in a virtual machine only: turning off with music in the background and after a film, which went on where it was left; restarting; the chosen display and sound output being there afterwards; a program that is against it; the button of the machine during a game, which logind
     sees to without Hub and which the game was saved at; `kill -9` of Hub, of the compositor and of all at once during a game; leaving with another resolution; twenty times starting and leaving; and all of it in one go: Wi-Fi with a password, the
     second display, a USB sound card, pairing, a game in full screen and decorated, off. Under a desktop: that the two answers are not there, and the desktop ending or being killed during a film and a game. *Not tried:* any real machine, and other people who are logged in.
+- **0098 — A machine without a desktop is written to a drive as one image** ([`docs/IMAGE.md`](./docs/IMAGE.md), `packaging/image`): Fedora with just what Hub needs, and Hub. No installer: whoever writes it chooses the drive.
+  *Why:* a package would leave the drivers, the login, the sound and the start to the user. *Why not bootc,* which goes back to an earlier system by itself: its smallest image is 1058 MB without graphics, sound or mpv, and as `/usr` is read-only, what is installed later is lost.
+  - *Made by mkosi* in a container. `mkosi.conf` has one list of packages, each there for a reason, without what they only recommend and without documentation. `build.sh` refuses more than 1200 MB.
+    Some 170 MB on the drive are there only because packages of Fedora ask for them (GTK for GStreamer, Python for mpv, a voice for ffmpeg). Taking them out would mean own builds of those, with their security updates.
+  - *Starting:* UEFI only. shim, which Microsoft signed, then grub and the kernel, which Fedora signed, so that Secure Boot can stay on; Fedora has no signed systemd-boot. Only shim and grub are on the EFI partition, where their packages update them.
+    The kernels are in btrfs with everything else, so that a snapshot has them too. `kernel-install` writes an entry for each, and grub shows them while Esc or Shift is held.
+  - *Two subvolumes*, `root` and `home`: going back to an earlier system leaves what the user has. The root partition takes the rest of the drive at the first start (`systemd-repart`).
+  - *The user `credenza` is logged in at the first console*, by getty and not by a service, so that there is a session as after any login, and a command line once Hub is left. Hub starts again when it fails, but not after three times within a minute.
+    Neither that user nor `root` has a password, so neither can be logged in to; Hub is never `root`. What it asks for, such as Wi-Fi or turning off, everybody at the screen may do as Fedora has it. No service listens to the network.
+  - *All firmware for Wi-Fi, Bluetooth, sound, Intel and AMD is there*, as nothing can be downloaded without Wi-Fi. NVIDIA is for later: until then the firmware draws, and the processor.
+  - *H.264 and H.265 cannot be played yet.* The ffmpeg of Fedora has no H.265, and the H.264 of Cisco is only paid for if the machine of the user downloads it from there.
+  - *Trying it:* `scripts/vm/image.sh` starts it as a computer would. It has no way in, so systemd is handed a shell by the firmware of QEMU (`systemd.extra-unit`), and nothing in the image is made for trials.
+  - *Tried* in a virtual machine only: from NVMe, SATA and USB, on 16 and 64 GB, with Secure Boot; all four kinds of content, full screen and decorated; the five emulators of ADR-0078 and the browser, without X11. *Not tried:* any real machine, so no firmware, Wi-Fi or graphics card.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

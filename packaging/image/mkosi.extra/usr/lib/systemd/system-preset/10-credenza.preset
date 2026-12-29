@@ -1,0 +1,4 @@
+# Updates come when the user asks for them.
+disable dnf5-automatic.timer
+disable dnf-makecache.timer
+disable dnf5-makecache.timer

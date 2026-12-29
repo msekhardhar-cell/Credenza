@@ -155,7 +155,7 @@ fn act() -> Result<()> {
             surround::run()
         }
         Action::Start(start) => {
-            own_screen::prepare();
+            own_screen::prepare()?;
             #[cfg(target_os = "linux")]
             let quiet = own_screen::is_all_there_is().then(|| {
                 let quiet = console::Quiet::begin();

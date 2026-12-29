@@ -1,6 +1,6 @@
 # Credenza without a desktop
 
-On a machine without a desktop, log in at the console and start it:
+There is an image of a whole machine that starts into Credenza, see [`IMAGE.md`](./IMAGE.md). On a machine of your own without a desktop, log in at the console and start it:
 
 ```sh
 hub-desktop

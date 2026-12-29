@@ -65,16 +65,23 @@ pub fn socket(layer: Layer) -> Option<PathBuf> {
 
 /// Has Hub, and what it starts, look for displays in a folder that is still to be filled by
 /// [`open`](OwnScreen::open), unless there is to be no such screen. To be called before there is another
-/// thread.
-pub fn prepare() {
+/// thread. Fails if nothing could be seen then.
+pub fn prepare() -> Result<()> {
     let is_off = std::env::var_os(VARIABLE).is_some_and(|value| value == "off");
     // Empty on a desktop that only has X11.
     let outside = std::env::var(DISPLAY).unwrap_or_default();
     let has_desktop = has_desktop();
     if is_off || !cfg!(target_os = "linux") {
-        return;
+        return Ok(());
     }
-    let Some(folder) = new_folder() else { return };
+    let Some(folder) = new_folder() else {
+        if has_desktop {
+            return Ok(());
+        }
+        bail!(
+            "this login is no session of systemd (XDG_RUNTIME_DIR is not set), so it has no screen"
+        );
+    };
     let hub = folder.join(Layer::Hub.socket());
     if PLACE
         .set(Place {
@@ -94,6 +101,7 @@ pub fn prepare() {
             std::env::set_var(DISPLAY, hub);
         }
     }
+    Ok(())
 }
 
 /// Has the Hub that `command` starts in place of this one find the desktop again.

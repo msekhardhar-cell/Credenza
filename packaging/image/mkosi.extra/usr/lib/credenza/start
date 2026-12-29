@@ -1,0 +1,12 @@
+#!/bin/bash
+# Starts Credenza, and again when it fails, but not for ever.
+failed=()
+while ! /usr/lib/credenza/hub-desktop; do
+    failed+=("$SECONDS")
+    if [ ${#failed[@]} -ge 3 ] && [ $((SECONDS - failed[-3])) -lt 60 ]; then
+        echo "Credenza failed three times. What went wrong: journalctl --user -b"
+        break
+    fi
+    sleep 1
+done
+echo "\"exit\" starts Credenza again."

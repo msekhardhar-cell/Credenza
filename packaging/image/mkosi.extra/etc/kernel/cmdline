@@ -1,0 +1,1 @@
+root=PARTLABEL=credenza rootflags=subvol=root rootfstype=btrfs quiet audit=0 loglevel=3 systemd.show_status=error rd.udev.log_level=3

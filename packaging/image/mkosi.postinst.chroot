@@ -1,0 +1,45 @@
+#!/bin/bash
+# In the image, when everything is installed.
+set -euo pipefail
+
+useradd --create-home --comment Credenza credenza
+passwd --lock credenza >/dev/null
+passwd --lock root >/dev/null
+
+# The firmware starts shim, which Microsoft signed, and that starts grub, which Fedora signed. Both are where their
+# packages put them, now and with each update. This says where the rest is, as the package of grub writes it anew then.
+cat >/boot/efi/EFI/fedora/grub.cfg <<'GRUB'
+search --no-floppy --root-dev-only --label --set=dev credenza
+set prefix=($dev)/root/boot/grub2
+export $prefix
+configfile $prefix/grub.cfg
+GRUB
+# The newest kernel starts; Esc or Shift shows the others.
+cat >/boot/grub2/grub.cfg <<'GRUB'
+set timeout_style=hidden
+set timeout=1
+set default=0
+set root=$dev
+set boot=$dev
+set blsdir=/boot/loader/entries
+# The entries call it. This grub has all that it needs for a picture already.
+function load_video {
+    set gfxmode=auto
+}
+blscfg
+GRUB
+chmod 600 /boot/efi/EFI/fedora/grub.cfg /boot/grub2/grub.cfg
+
+# Its package has written one before all of this was here.
+rm -rf /boot/loader/entries/* /boot/fedora
+for modules in /usr/lib/modules/*; do
+    env -u KERNEL_INSTALL_BYPASS kernel-install add "$(basename "$modules")" "$modules/vmlinuz"
+done
+ls /boot/loader/entries/credenza-*.conf >/dev/null
+
+# A library that is not there would only be missed on the machine of somebody.
+missing=$(find /usr/lib/credenza -type f \( -perm -100 -o -name '*.so' \) -exec ldd {} \; 2>/dev/null | awk '/not found/ { print $1 }' | sort -u)
+if [ -n "$missing" ]; then
+    echo "these libraries are missing in the image:" $missing >&2
+    exit 1
+fi
