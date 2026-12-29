@@ -59,6 +59,8 @@ component Console inherits Rectangle {
         height: self.width * 420 / 760;
 
         Image {
+            width: 100%;
+            height: 100%;
             source: root.gamepad;
         }
         for outline in root.pressed: Path {
@@ -106,6 +108,10 @@ component Handheld inherits Rectangle {
     property <color> quiet: root.is-light ? #45465a : #b9bdca;
 
     Image {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
         source: root.body;
     }
     for outline in root.pressed: Path {
