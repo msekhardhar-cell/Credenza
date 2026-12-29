@@ -28,6 +28,8 @@ const SHIFTED: [(char, char); 14] = [
     ('_', ':'),
     ('\'', '*'),
 ];
+/// The rest of what passwords have, and what else can be in a name.
+const SYMBOLS: [&str; 4] = ["!@#$%^&*()", "-_=+[]{}<>", "/\\|~`'\":;?", ",.€£°·«»¿¡"];
 const COLUMNS: usize = 10;
 /// The keys below them, with the column each begins in.
 const ACTIONS: [(usize, Key); 4] = [
@@ -36,6 +38,15 @@ const ACTIONS: [(usize, Key); 4] = [
     (6, Key::Delete),
     (8, Key::Done),
 ];
+
+/// What the keys write now. Shift goes from one to the next.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum Layer {
+    #[default]
+    Letters,
+    Shifted,
+    Symbols,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Key {
@@ -50,6 +61,26 @@ enum Key {
 fn shifted(c: char) -> char {
     let other = SHIFTED.iter().find(|(key, _)| *key == c);
     other.map_or(c.to_ascii_uppercase(), |(_, other)| *other)
+}
+
+impl Layer {
+    fn next(self) -> Self {
+        match self {
+            Self::Letters => Self::Shifted,
+            Self::Shifted => Self::Symbols,
+            Self::Symbols => Self::Letters,
+        }
+    }
+
+    /// What the key at this place writes.
+    fn at(self, row: usize, column: usize) -> Option<char> {
+        let rows = match self {
+            Self::Letters | Self::Shifted => ROWS,
+            Self::Symbols => SYMBOLS,
+        };
+        let c = rows.get(row)?.chars().nth(column)?;
+        Some(if self == Self::Shifted { shifted(c) } else { c })
+    }
 }
 
 /// What came of an input.
@@ -70,7 +101,7 @@ pub(crate) struct Typing {
     row: usize,
     /// Kept while moving through the wide keys at the bottom.
     column: usize,
-    shift: bool,
+    layer: Layer,
 }
 
 impl Typing {
@@ -87,9 +118,9 @@ impl Typing {
         &self.text
     }
 
-    /// Where focus is, and whether capitals are typed.
+    /// Where focus is, and what the keys write.
     pub(crate) fn place(&self) -> [usize; 3] {
-        [self.row, self.column, self.shift.into()]
+        [self.row, self.column, self.layer as usize]
     }
 
     pub(crate) fn set_text(&mut self, text: &str) {
@@ -125,8 +156,8 @@ impl Typing {
 
     /// The key in focus.
     fn key(&self) -> Key {
-        if let Some(row) = ROWS.get(self.row) {
-            return Key::Char(row.chars().nth(self.column).unwrap_or(' '));
+        if let Some(c) = self.layer.at(self.row, self.column) {
+            return Key::Char(c);
         }
         let before = ACTIONS
             .iter()
@@ -137,13 +168,12 @@ impl Typing {
 
     fn press(&mut self, key: Key) -> Typed {
         match key {
-            Key::Char(c) if self.shift => self.text.push(shifted(c)),
             Key::Char(c) => self.text.push(c),
             Key::Space => self.text.push(' '),
             Key::Delete if self.text.pop().is_none() => return Typed::Nothing,
             Key::Delete => {}
             Key::Shift => {
-                self.shift = !self.shift;
+                self.layer = self.layer.next();
                 return Typed::Nothing;
             }
             Key::Done => return Typed::Done,
@@ -159,19 +189,22 @@ impl Typing {
             label,
             focused,
         };
-        let letters = ROWS.iter().enumerate().map(|(row, chars)| {
-            let keys = chars.chars().enumerate().map(|(column, c)| {
-                let c = if self.shift { shifted(c) } else { c };
+        let letters = (0..ROWS.len()).map(|row| {
+            let keys = (0..COLUMNS).filter_map(|column| {
+                let c = self.layer.at(row, column)?;
                 let focused = (row, column) == (self.row, self.column);
-                key(column, column + 1, c.to_string(), focused)
+                Some(key(column, column + 1, c.to_string(), focused))
             });
             keys.collect()
         });
         let actions = ACTIONS.iter().enumerate().map(|(index, &(start, action))| {
             let end = ACTIONS.get(index + 1).map_or(COLUMNS, |(next, _)| *next);
             let label = match action {
-                Key::Shift if self.shift => texts.shift.to_uppercase(),
-                Key::Shift => texts.shift.into(),
+                Key::Shift => match self.layer {
+                    Layer::Letters => texts.shift.into(),
+                    Layer::Shifted => texts.shift.to_uppercase(),
+                    Layer::Symbols => texts.symbols.into(),
+                },
                 Key::Space => texts.space.into(),
                 Key::Delete => texts.delete.into(),
                 Key::Done | Key::Char(_) => texts.done.into(),
@@ -246,6 +279,27 @@ mod tests {
         for c in "/\"{}$=&|;~ABC".chars() {
             assert!(keys.contains(c), "{c}");
         }
+    }
+
+    #[test]
+    fn everything_a_password_can_have_is_on_a_key() {
+        let layers = [Layer::Letters, Layer::Shifted, Layer::Symbols];
+        let mut keys = String::new();
+        for layer in layers {
+            let all =
+                (0..ROWS.len() * COLUMNS).filter_map(|at| layer.at(at / COLUMNS, at % COLUMNS));
+            keys.extend(all);
+        }
+        assert_eq!(keys.chars().count(), layers.len() * ROWS.len() * COLUMNS);
+        let missing: String = ('!'..='~').filter(|c| !keys.contains(*c)).collect();
+        assert_eq!(missing, "");
+        // Shift goes round.
+        let mut typing = Typing::new("");
+        press(&mut typing, &[Down, Down, Down, Confirm, Confirm]);
+        assert_eq!(focused(&typing), "#+=");
+        press(&mut typing, &[Up, Confirm, Down, Confirm]);
+        assert_eq!(typing.text(), ",");
+        assert_eq!(focused(&typing), "Shift");
     }
 
     #[test]

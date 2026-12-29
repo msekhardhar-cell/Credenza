@@ -266,15 +266,15 @@ Kiểu dữ liệu và trang ở `hub-core` (`network.rs`, `bluetooth.rs`, `sett
 
 **Cách làm**
 
-- [ ] 4.1 Đọc trạng thái mạng, và trang chỉ để xem
-- [ ] 4.2 Kết nối, ngắt, quên, mạng mở và WPA2/WPA3 có mật khẩu, mạng ẩn. Mạng 802.1X có trong danh sách nhưng không chọn được
-- [ ] 4.3 **Quyền:** trên Fedora 44, người dùng ở phiên đang hoạt động được quét, bật tắt Wi-Fi, kết nối, và sửa mạng *của riêng mình*. Lưu mạng cho mọi người dùng cần mật khẩu
+- [x] 4.1 Đọc trạng thái mạng, và trang chỉ để xem
+- [x] 4.2 Kết nối, ngắt, quên, mạng mở và WPA2/WPA3 có mật khẩu, mạng ẩn. Mạng 802.1X có trong danh sách nhưng không chọn được
+- [x] 4.3 **Quyền:** trên Fedora 44, người dùng ở phiên đang hoạt động được quét, bật tắt Wi-Fi, kết nối, và sửa mạng *của riêng mình*. Lưu mạng cho mọi người dùng cần mật khẩu
   admin. Vì vậy mạng do Hub tạo có `connection.permissions` là người dùng hiện tại. Mới đọc trong chính sách, phải thử
-- [ ] 4.4 Địa chỉ tự đặt. Nếu kết nối không được, Hub tự đặt lại như cũ. Không dùng checkpoint của NetworkManager, vì cần quyền admin
-- [ ] 4.5 Mạng cần đăng nhập trên web: NetworkManager báo `portal`, Hub hỏi và mở trình duyệt của mình (ADR-0083)
-- [ ] 4.6 Bluetooth: bật tắt, tìm, ghép, kết nối, quên
-- [ ] 4.7 Chỉ tìm mạng và thiết bị khi trang đang mở, vì việc đó làm chậm mạng đang dùng
-- [ ] 4.8 Flatpak: thêm `--system-talk-name` cho hai dịch vụ. Không có quyền thì hai mục không hiện
+- [x] 4.4 Địa chỉ tự đặt. Nếu kết nối không được, Hub tự đặt lại như cũ. Không dùng checkpoint của NetworkManager, vì cần quyền admin
+- [x] 4.5 Mạng cần đăng nhập trên web: NetworkManager báo `portal`, Hub hỏi và mở trình duyệt của mình (ADR-0083)
+- [x] 4.6 Bluetooth: bật tắt, tìm, ghép, kết nối, quên
+- [x] 4.7 Chỉ tìm mạng và thiết bị khi trang đang mở, vì việc đó làm chậm mạng đang dùng
+- [x] 4.8 Flatpak: thêm `--system-talk-name` cho hai dịch vụ. Không có quyền thì hai mục không hiện
 
 Mật khẩu dùng kiểu `Secret` đã có: không vào log, không vào `hub.db`, không có trong `config`.
 
@@ -282,6 +282,17 @@ Mật khẩu dùng kiểu `Secret` đã có: không vào log, không vào `hub.d
 Bluetooth ảo. **Không bao giờ thử trên mạng của máy phát triển.**
 
 **Xong khi** máy ảo chưa có mạng vào được Wi-Fi có mật khẩu chỉ bằng tay cầm ảo, và ghép được một thiết bị Bluetooth ảo.
+
+**Kết quả** (2026-12-29, chỉ trong máy ảo; ADR-0095): xong 4.1 đến 4.8.
+
+- Vào được mạng WPA3 có mật khẩu gồm chữ hoa, dấu cách và ký hiệu, và ghép một điện thoại ảo có so mã, chỉ bằng tay cầm. Bàn phím trên màn hình có thêm một lớp ký hiệu cho việc này.
+- 4.3: đúng như đã đọc. Người dùng ở phiên đang hoạt động không cần mật khẩu admin. Qua SSH thì bị từ chối.
+- 4.4: NetworkManager báo "đã kết nối" cả khi gateway sai, nên Hub tự gọi gateway, không thấy trả lời thì đặt lại như cũ sau khoảng 10 giây.
+- 4.5: chỉ biết có trang đăng nhập khi NetworkManager được cấu hình để kiểm tra (Fedora để phần này trong một gói riêng).
+- 4.8: trong sandbox của Flatpak, cả mạng, Bluetooth và công tắc rfkill đều dùng được. Đã thử bằng một chương trình nhỏ chứa `hub-netmgr`, chưa dựng cả file Flatpak.
+- Tìm ra khi thử: BlueZ chờ mãi một thiết bị đã tắt, nên Hub thôi sau 30 giây; BlueZ khởi động lại thì quên agent, và sẽ ghép mà không so mã, nên Hub đăng ký lại trước mỗi lần ghép.
+- Khác kế hoạch: `network.rs` và `bluetooth.rs` thành thư mục. Test tự động dùng dữ liệu viết tay theo những gì hai dịch vụ thật trả lời, không dùng `python3-dbusmock`; phần nói chuyện với dịch vụ thật chỉ được thử bằng tay trong máy ảo.
+- Chưa thử: card Wi-Fi, bộ Bluetooth và thiết bị thật.
 
 ### Giai đoạn 5: display
 

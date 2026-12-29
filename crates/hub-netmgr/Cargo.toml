@@ -1,0 +1,18 @@
+# hub-netmgr — networks and Bluetooth, by the services of the system for them (ADR-0095).
+#
+# Says what there is to connect to and does what the settings ask for. What is shown about it is up
+# to hub-core. Nothing is stored here: NetworkManager and BlueZ keep what they know themselves.
+[package]
+name = "hub-netmgr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-core = { path = "../hub-core" }
+tracing = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Talks to both, as hub-supervisor does to systemd.
+zbus = "5"

@@ -2175,6 +2175,7 @@ dependencies = [
  "hub-installer",
  "hub-library",
  "hub-metadata",
+ "hub-netmgr",
  "hub-pipe",
  "hub-players",
  "hub-recorder",
@@ -2265,6 +2266,15 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "hub-netmgr"
+version = "0.1.0"
+dependencies = [
+ "hub-core",
+ "tracing",
+ "zbus",
 ]
 
 [[package]]

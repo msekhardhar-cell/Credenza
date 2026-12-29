@@ -34,6 +34,7 @@ mod cli;
 mod clock;
 mod commands;
 mod config;
+mod connections;
 mod covers;
 mod dirs;
 mod enrichment;

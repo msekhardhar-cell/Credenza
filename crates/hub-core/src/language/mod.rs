@@ -14,11 +14,13 @@ use std::fmt::Display;
 
 use hub_traits::{Control, Key};
 
+use crate::bluetooth::BluetoothTrouble;
 use crate::conditions::Status;
 use crate::edits::Field;
 use crate::input::Vibration;
 use crate::layout::ViewType;
 use crate::library::ContentKind;
+use crate::network::NetworkTrouble;
 use crate::player::{
     Aspect, Mode, PageBackground, PageFit, ReadingDirection, ReplayGain, VideoShape,
 };
@@ -162,6 +164,8 @@ pub struct Texts {
     pub keys: KeyTexts,
     /// The settings tab.
     pub settings: SettingsTexts,
+    /// Its pages about networks and Bluetooth.
+    pub network: NetworkTexts,
     /// The settings of players.
     pub overlay: OverlayTexts,
     pub player: PlayerTexts,
@@ -231,6 +235,8 @@ pub struct FilterTexts {
 #[allow(missing_docs)]
 pub struct KeyTexts {
     pub shift: &'static str,
+    /// On the same key, once it brought these.
+    pub symbols: &'static str,
     pub space: &'static str,
     pub delete: &'static str,
     pub done: &'static str,
@@ -763,6 +769,61 @@ pub struct MessageTexts {
     pub no_overlay_key: &'static str,
     /// The environment variable that sets the theme.
     pub theme_locked: fn(&str) -> String,
+}
+
+/// Networks and what is connected by Bluetooth.
+#[derive(Clone, Copy, Debug)]
+#[allow(missing_docs)]
+pub struct NetworkTexts {
+    pub network: &'static str,
+    pub bluetooth: &'static str,
+    /// The network that a cable leads to.
+    pub cable: &'static str,
+    pub wifi: &'static str,
+    pub connected: &'static str,
+    pub connecting: &'static str,
+    pub not_connected: &'static str,
+    pub out_of_reach: &'static str,
+    /// Why it cannot be turned on: a switch on the machine itself is off.
+    pub blocked: &'static str,
+    /// Why a network cannot be connected to: it takes more than a password.
+    pub other_security: &'static str,
+    /// Connecting to a network that does not say its name.
+    pub hidden: &'static str,
+    /// That its name is being typed, and then the password for the one with this name.
+    pub name: &'static str,
+    pub password_for: fn(&str) -> String,
+    pub connect: &'static str,
+    pub disconnect: &'static str,
+    pub password: &'static str,
+    /// Connecting to a network whenever it is in reach.
+    pub joins_itself: &'static str,
+    pub address: &'static str,
+    /// The address being the one that the network gives.
+    pub automatic: &'static str,
+    pub gateway: &'static str,
+    pub dns: &'static str,
+    pub apply: &'static str,
+    /// Why it cannot be applied.
+    pub needs_address: &'static str,
+    /// What is wrong with what was typed.
+    pub wrong_address: &'static str,
+    pub forget: &'static str,
+    /// Opening the page that a network wants to be seen first.
+    pub sign_in: &'static str,
+    pub sign_in_question: &'static str,
+    /// The answers: no, and yes.
+    pub sign_in_options: [&'static str; 2],
+    /// Why it cannot be opened.
+    pub no_browser: &'static str,
+    pub pair: &'static str,
+    pub cancel: &'static str,
+    /// The device that should show this code.
+    pub compare_code: fn(&str, &str) -> String,
+    /// The device on which this code is to be typed.
+    pub type_code: fn(&str, &str) -> String,
+    pub trouble: fn(&NetworkTrouble) -> String,
+    pub bluetooth_trouble: fn(&BluetoothTrouble) -> String,
 }
 
 /// Pictures and videos of the screen.

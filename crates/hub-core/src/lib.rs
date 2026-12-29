@@ -21,6 +21,7 @@
 
 pub mod app;
 mod asking;
+mod bluetooth;
 mod browser;
 mod captures;
 pub mod collections;
@@ -41,6 +42,7 @@ pub mod library;
 pub mod matches;
 pub mod music;
 mod names;
+mod network;
 mod output;
 mod pc;
 pub mod player;
@@ -56,6 +58,10 @@ pub mod view;
 
 pub use app::{AppState, Effect, Tab};
 pub use asking::{BiosQuestion, BiosStage, Lack};
+pub use bluetooth::{
+    Bluetooth, BluetoothDevice, BluetoothKind, BluetoothRequest, BluetoothTrouble, PairingCode,
+    PairingQuestion,
+};
 pub use browser::Browser;
 pub use captures::Capture;
 pub use collections::{CollectionChange, Collections, Contents, Member, Own, Playlist};
@@ -78,6 +84,10 @@ pub use library::{
 };
 pub use matches::{Candidate, Entry, Match, Matches, Question, Service};
 pub use music::{Adding, Music, MusicAction, MusicPlace, NowPlaying, Place, Soundtrack};
+pub use network::{
+    KeptNetwork, Link, Network, NetworkRequest, NetworkTrouble, OwnAddress, Wifi, WifiId,
+    WifiNetwork, WifiSecurity,
+};
 pub use output::{Level, Microphone, Output, SystemSound};
 pub use pc::PcGame;
 pub use player::{
@@ -90,7 +100,7 @@ pub use progress::{Progress, Reached};
 pub use query::{Collection, Group, GroupKind, Overview, Query, Sort, auto_collections};
 pub use settings::{ACCENTS, DEFAULT_SIZE, SIZES, Volumes};
 pub use settings::{
-    FieldOption, Files, FolderUse, Folders, Listing, Preferences, Secret, SettingsRequest,
+    FieldOption, Files, FolderUse, Folders, Listing, Looking, Preferences, Secret, SettingsRequest,
     ThemeChoice, ThemeField, Themes,
 };
 pub use system::{System, thumbnail_name};

@@ -2,11 +2,12 @@
 
 use hub_traits::{NavInput, Target as Pick, Way};
 
-use crate::asking::{About, BiosQuestion, BiosStage, LEAVE};
+use crate::asking::{About, BiosQuestion, BiosStage, LEAVE, SIGN_IN};
 use crate::cues::Place;
 use crate::edits::Target;
 use crate::layout::ViewType;
 use crate::music::MusicAction;
+use crate::network::NetworkRequest;
 use crate::query::Query;
 use crate::settings::{Files, Outcome, SettingsRequest};
 use crate::text::initial;
@@ -270,6 +271,11 @@ impl AppState {
             }
             NavInput::Confirm => match (&asking.about, asking.focused) {
                 (About::Leaving, LEAVE) => return Some(Effect::Quit),
+                (About::SigningIn, SIGN_IN) => {
+                    self.stop_asking();
+                    let open = SettingsRequest::Network(NetworkRequest::SignIn);
+                    return Some(Effect::Settings(open));
+                }
                 (About::Bios(question), 0) if question.stage != BiosStage::Looking => {
                     let question = question.clone();
                     self.stop_asking();

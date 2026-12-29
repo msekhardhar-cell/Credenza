@@ -14,13 +14,14 @@ use hub_browser::Browser;
 use hub_core::language::MessageTexts;
 use hub_core::{
     BiosQuestion, BiosStage, ContentKind, Core, Edit, Emulator, Field, Files, GameSettings, Group,
-    InputStyle, KeptItem, Lack, Layout, Match, Preferences, RETROARCH, Scope, Secret, Service,
-    SettingsRequest, Target, Upkeep,
+    InputStyle, KeptItem, Lack, Layout, Match, NetworkRequest, Preferences, RETROARCH, Scope,
+    Secret, Service, SettingsRequest, Target, Upkeep,
 };
 use hub_display::images::own::OwnImages;
 use hub_display::theme::look::default_theme;
 use hub_input::Assigned;
 use hub_installer::{Change, End, Installer, Outcome};
+use hub_netmgr::News;
 use hub_players::emulator::Emulators;
 use hub_store::Settings;
 use hub_traits::{LaunchPlan, Supervisor};
@@ -31,6 +32,7 @@ use crate::app::show_time;
 use crate::appearance::Appearance;
 use crate::captures::Captures;
 use crate::config::{Config, ConfigCommand, Setting};
+use crate::connections::Connections;
 use crate::dirs::Dirs;
 use crate::first_installs::FirstInstalls;
 use crate::folders;
@@ -73,6 +75,7 @@ pub struct Frontend {
     scans: Rc<Scans>,
     lookups: Rc<Lookups>,
     sound: SystemSound,
+    connections: Connections,
     keys_and_mouse: Rc<KeysAndMouse>,
     installer: Installer,
     /// Looks what the installer did, while it does something.
@@ -114,6 +117,13 @@ impl Frontend {
             });
         });
         sound.keep(storage.settings.borrow().output());
+        let connections = Connections::open(|news| {
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(frontend) = FRONTEND.with_borrow(Weak::upgrade) {
+                    frontend.hear_of_connections(news);
+                }
+            });
+        });
         let emulators = session.players().emulators.clone();
         let http = Arc::new(DesktopHttp::new());
         let browser = Browser::new(dirs.browser.clone(), http.clone());
@@ -141,6 +151,7 @@ impl Frontend {
             scans,
             lookups,
             sound,
+            connections,
             installer,
             installs_timer: slint::Timer::default(),
             first_installs,
@@ -162,6 +173,12 @@ impl Frontend {
                     frontend.handle(request);
                 }
             });
+        });
+        let this = frontend.this.clone();
+        frontend.session.on_looking(move |looking| {
+            if let Some(frontend) = this.upgrade() {
+                frontend.connections.services().look(looking);
+            }
         });
         let this = frontend.this.clone();
         frontend.session.on_lacking(move |question| {
@@ -462,6 +479,15 @@ impl Frontend {
                 self.sound.set_record_volume(percent);
                 String::new()
             }
+            SettingsRequest::Network(NetworkRequest::SignIn) => self.sign_in(),
+            SettingsRequest::Network(request) => {
+                self.connections.services().network(request);
+                String::new()
+            }
+            SettingsRequest::Bluetooth(request) => {
+                self.connections.services().bluetooth(request);
+                String::new()
+            }
             SettingsRequest::Keyboard(style) => {
                 settings().set_keyboard(style);
                 String::new()
@@ -683,6 +709,36 @@ impl Frontend {
             self.session.follow_output();
         }
         self.refresh();
+    }
+
+    /// Shows what is new about networks and Bluetooth.
+    fn hear_of_connections(&self, news: News) {
+        let message = self.connections.hear(news, self.storage.texts());
+        let (network, bluetooth) = (self.connections.network(), self.connections.bluetooth());
+        self.session.set_connections(network, bluetooth);
+        if let Some(message) = message {
+            self.session.say_about_connections(&message);
+        }
+    }
+
+    /// Opens the page that the network wants to be seen before anything else, in the browser that
+    /// comes with Hub. Returns what to tell the user.
+    fn sign_in(&self) -> String {
+        let page = self
+            .connections
+            .network()
+            .and_then(|network| network.sign_in);
+        // Nothing else that begins the way of an option.
+        let page = page.filter(|page| page.starts_with("http"));
+        let plan = self.browser.as_ref().and_then(Browser::launch_plan);
+        match (page, plan) {
+            (Some(page), Some(plan)) => {
+                self.session.open_program(hub_browser::NAME, plan.arg(page));
+                String::new()
+            }
+            (Some(_), None) => self.storage.texts().network.no_browser.into(),
+            (None, _) => String::new(),
+        }
     }
 
     /// The emulator with this id, if there is one.
@@ -1163,6 +1219,8 @@ impl Frontend {
             retroarch: self.upkeep(RETROARCH),
             outputs: self.sound.outputs(),
             sound: self.sound.shown(setup.output.as_ref()),
+            network: self.connections.network(),
+            bluetooth: self.connections.bluetooth(),
             output: setup.output,
             hidden: self.storage.hidden.borrow().clone(),
         });

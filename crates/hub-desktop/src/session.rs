@@ -9,11 +9,12 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use hub_core::{
-    Adding, AppState, Aspect, BiosQuestion, BiosStage, Candidate, Capture, CollectionChange,
-    ComicSettings, ContentKind, Edits, Flow, GameSettings, Group, Hidden, Hub, Installed,
-    ItemDetails, ItemId, KeptItem, Lack, Layout, Library, LibraryItem, Listing, Matches, Member,
-    Metadata, Mode, MusicSettings, NowPlaying, Own, Preferences, Question, RETROARCH, Reached,
-    Scope, SettingsRequest, System, Tab, Target, VideoSettings, decor,
+    Adding, AppState, Aspect, BiosQuestion, BiosStage, Bluetooth, Candidate, Capture,
+    CollectionChange, ComicSettings, ContentKind, Edits, Flow, GameSettings, Group, Hidden, Hub,
+    Installed, ItemDetails, ItemId, KeptItem, Lack, Layout, Library, LibraryItem, Listing, Looking,
+    Matches, Member, Metadata, Mode, MusicSettings, Network, NowPlaying, Own, Preferences,
+    Question, RETROARCH, Reached, Scope, SettingsRequest, System, Tab, Target, VideoSettings,
+    decor,
 };
 use hub_display::window::decor::Video as VideoDecor;
 use hub_display::window::front::screen_size;
@@ -54,6 +55,9 @@ pub struct Session {
     sounds: Sounds,
     /// Does what the settings tab asks for.
     on_settings: OnceCell<Box<dyn Fn(SettingsRequest)>>,
+    /// Hears what is to be looked for, whenever that is something else.
+    on_looking: OnceCell<Box<dyn Fn(Option<Looking>)>>,
+    looking: Cell<Option<Looking>>,
     /// Gets BIOS files that are missing.
     on_lacking: OnceCell<Box<dyn Fn(BiosQuestion)>>,
     /// Starts and stops players. Without it, what would be started is only logged.
@@ -86,6 +90,8 @@ impl Session {
             screen,
             sounds,
             on_settings: OnceCell::new(),
+            on_looking: OnceCell::new(),
+            looking: Cell::default(),
             on_lacking: OnceCell::new(),
             on_player: OnceCell::new(),
             handoffs: Cell::default(),
@@ -96,6 +102,21 @@ impl Session {
     /// Sets what does the settings tab's requests, once.
     pub fn on_settings(&self, handler: impl Fn(SettingsRequest) + 'static) {
         let _ = self.on_settings.set(Box::new(handler));
+    }
+
+    /// Sets what looks for networks and devices, once.
+    pub fn on_looking(&self, handler: impl Fn(Option<Looking>) + 'static) {
+        let _ = self.on_looking.set(Box::new(handler));
+    }
+
+    /// Has it look for what the user sees now.
+    fn look(&self) {
+        let looking = self.hub.borrow().state().looking();
+        if let Some(handler) = self.on_looking.get()
+            && self.looking.replace(looking) != looking
+        {
+            handler(looking);
+        }
     }
 
     /// Sets what gets the BIOS files that a game needs, once.
@@ -204,11 +225,13 @@ impl Session {
     pub fn set_playing(&self, title: &str, item: Option<ItemId>) {
         self.handoffs.set(self.handoffs.get().wrapping_add(1));
         self.hub.borrow_mut().set_playing(title.into(), item);
+        self.look();
     }
 
     /// Says that no external player has the screen any more.
     pub fn end_playing(&self) {
         self.hub.borrow_mut().end_playing();
+        self.look();
     }
 
     /// Says what the music-player plays, or that it plays nothing.
@@ -226,6 +249,24 @@ impl Session {
     /// Supplies what the settings tab shows.
     pub fn set_preferences(&self, preferences: Preferences) {
         self.hub.borrow_mut().set_preferences(preferences);
+    }
+
+    /// Supplies what it shows about networks and Bluetooth, which changes all the time.
+    pub fn set_connections(&self, network: Option<Network>, bluetooth: Option<Bluetooth>) {
+        let mut preferences = self.hub.borrow().state().preferences().clone();
+        preferences.network = network;
+        preferences.bluetooth = bluetooth;
+        self.set_preferences(preferences);
+    }
+
+    /// Tells the user what did not come of a request about them: where it was made, or on every tab if
+    /// that is not on the screen any more.
+    pub fn say_about_connections(&self, message: &str) {
+        let is_there = self.hub.borrow().state().is_in_settings();
+        match is_there {
+            true => self.set_settings_message(message.into()),
+            false => self.set_notice(message),
+        }
     }
 
     /// What content is handed to.
@@ -296,6 +337,7 @@ impl Session {
         if let Some(handler) = self.on_settings.get() {
             outcome.settings.into_iter().for_each(handler);
         }
+        self.look();
         if outcome.flow == Flow::Quit {
             let _ = slint::quit_event_loop();
         }
@@ -312,6 +354,7 @@ impl Session {
         if let (Some(request), Some(handler)) = (request, self.on_settings.get()) {
             handler(request);
         }
+        self.look();
     }
 
     /// The library to look up what is missing in.

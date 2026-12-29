@@ -27,6 +27,9 @@ finish-args:
   # The user's systemd, which starts the emulators that the user added, outside of the sandbox
   # (ADR-0072). It could start anything there.
   - --talk-name=org.freedesktop.systemd1
+  # Wi-Fi and Bluetooth in the settings (ADR-0095). The system still asks what the user may do.
+  - --system-talk-name=org.freedesktop.NetworkManager
+  - --system-talk-name=org.bluez
 
 cleanup:
   - /include

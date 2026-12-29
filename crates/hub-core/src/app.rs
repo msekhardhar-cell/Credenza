@@ -33,6 +33,7 @@ use std::rc::Rc;
 use hub_traits::Pressed;
 
 use crate::asking::{About, Asking, BiosQuestion};
+use crate::browser::Browser;
 use crate::captures::Capture;
 use crate::collections::{CollectionChange, Collections, Member};
 use crate::conditions::Choices;
@@ -51,7 +52,7 @@ use crate::player::{
 use crate::playing::Playing;
 use crate::progress::{Progress, Reached};
 use crate::query::{Collection, Group, GroupKind, Query};
-use crate::settings::{Listing, Preferences, SettingsPages, SettingsRequest};
+use crate::settings::{Listing, Looking, Preferences, SettingsPages, SettingsRequest};
 use crate::system::System;
 use crate::typing::Typing;
 use crate::view::{ViewEntry, ViewIcon, ViewJump, Zone};
@@ -438,10 +439,46 @@ impl AppState {
     /// Supplies what the settings tab shows.
     pub fn set_preferences(&mut self, preferences: Preferences) {
         let translate = preferences.language != self.settings.language();
+        let had_to_sign_in = self.has_to_sign_in();
         self.settings.set_preferences(preferences);
+        self.follow_sign_in(had_to_sign_in);
         if translate {
             self.update();
         }
+    }
+
+    /// What the settings tab shows.
+    pub fn preferences(&self) -> &Preferences {
+        self.settings.preferences()
+    }
+
+    /// Whether nothing can be reached before a page of the network was seen, and there is something to
+    /// open that with.
+    fn has_to_sign_in(&self) -> bool {
+        let Preferences {
+            network, browser, ..
+        } = self.preferences();
+        let sign_in = network
+            .as_ref()
+            .and_then(|network| network.sign_in.as_ref());
+        sign_in.is_some() && *browser == Some(Browser::Ready)
+    }
+
+    /// Asks once whether to open that page, unless something else has the screen. It is also in
+    /// the settings.
+    fn follow_sign_in(&mut self, had_to: bool) {
+        let asked = self.asking.as_ref().map(|asking| &asking.about);
+        match (self.has_to_sign_in(), asked) {
+            (true, None) if !had_to && !self.is_playing() => self.ask(About::SigningIn),
+            (false, Some(About::SigningIn)) => self.stop_asking(),
+            _ => {}
+        }
+    }
+
+    /// What is to be looked for, for what the user sees.
+    pub fn looking(&self) -> Option<Looking> {
+        let is_seen = self.on_settings() && !self.is_playing();
+        is_seen.then(|| self.settings.looking()).flatten()
     }
 
     /// What to say, in the language that is set.
@@ -514,7 +551,7 @@ impl AppState {
     pub fn bios_question(&self) -> Option<&BiosQuestion> {
         match &self.asking.as_ref()?.about {
             About::Bios(question) => Some(question),
-            About::Leaving => None,
+            About::Leaving | About::SigningIn => None,
         }
     }
 
@@ -930,6 +967,11 @@ impl AppState {
     }
 
     /// Whether the settings are showing, or a menu.
+    pub fn is_in_settings(&self) -> bool {
+        self.on_settings() && !self.in_menu() && self.asking.is_none() && !self.is_playing()
+    }
+
+    /// Whether these pages are showing, for the settings or for a menu.
     fn on_settings(&self) -> bool {
         self.in_menu() || (self.open.is_none() && self.tabs[self.tab] == Tab::Settings)
     }

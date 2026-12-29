@@ -7,6 +7,14 @@ export component Icon inherits Rectangle {
     in property <color> ink;
     in property <length> size: 24px;
 
+    // Arcs for how well a network is heard. Those that are missing are only thin lines.
+    function wifi(strength: int) -> string {
+        return (strength > 0 ? "M12 16.8 a2.2 2.2 0 1 0 0 4.4 a2.2 2.2 0 1 0 0 -4.4 Z " : "M12 16.8 a2.2 2.2 0 1 0 0 4.4 a2.2 2.2 0 1 0 0 -4.4 Z M12 17.5 a1.5 1.5 0 1 1 0 3 a1.5 1.5 0 1 1 0 -3 Z ")
+            + (strength > 1 ? "M7.2 13.6 A7.2 7.2 0 0 1 16.8 13.6 L15.1 15.6 A4.6 4.6 0 0 0 8.9 15.6 Z " : "M7.8 14.4 A6.25 6.25 0 0 1 16.2 14.4 L15.7 14.9 A5.55 5.55 0 0 0 8.3 14.9 Z ")
+            + (strength > 2 ? "M3.8 9.9 A12.2 12.2 0 0 1 20.2 9.9 L18.4 11.9 A9.6 9.6 0 0 0 5.6 11.9 Z " : "M4.5 10.6 A11.25 11.25 0 0 1 19.5 10.6 L19.1 11.2 A10.55 10.55 0 0 0 4.9 11.2 Z ")
+            + (strength > 3 ? "M0.5 6.2 A17.2 17.2 0 0 1 23.5 6.2 L21.8 8.2 A14.6 14.6 0 0 0 2.2 8.2 Z " : "M1.1 6.9 A16.25 16.25 0 0 1 22.9 6.9 L22.4 7.4 A15.55 15.55 0 0 0 1.6 7.4 Z ");
+    }
+
     function shape(name: string) -> string {
         if (name == "home") { return "M3 11 L12 3 L21 11 V21 H15 V15 H9 V21 H3 Z"; }
         if (name == "games") { return "M7 6.5 H17 a5 5 0 0 1 5 5 V13 a4 4 0 0 1 -7 2.6 L14.5 15 H9.5 L9 15.6 a4 4 0 0 1 -7 -2.6 V11.5 a5 5 0 0 1 5 -5 Z M7 9 V10.5 H5.5 V12 H7 V13.5 H8.5 V12 H10 V10.5 H8.5 V9 Z M14.6 11 H16.4 V12.8 H14.6 Z M17 9 H18.8 V10.8 H17 Z"; }
@@ -20,6 +28,17 @@ export component Icon inherits Rectangle {
         if (name == "sound") { return "M3 9 H7 L13 4 V20 L7 15 H3 Z M16 7.5 a6 6 0 0 1 0 9 Z M16 3 a10 10 0 0 1 0 18 V18.7 a7.8 7.8 0 0 0 0 -13.4 Z"; }
         if (name == "gamepads") { return "M9 3 H15 V9 H21 V15 H15 V21 H9 V15 H3 V9 H9 Z M12 5 L10.3 7.6 H13.7 Z M12 19 L10.3 16.4 H13.7 Z M5 12 L7.6 10.3 V13.7 Z M19 12 L16.4 10.3 V13.7 Z"; }
         if (name == "keyboard") { return "M1 5 H23 V19 H1 Z M4 8 V10 H6 V8 Z M8 8 V10 H10 V8 Z M12 8 V10 H14 V8 Z M16 8 V10 H18 V8 Z M4 11.500 V13.5 H6 V11.500 Z M8 11.500 V13.5 H10 V11.500 Z M12 11.500 V13.5 H14 V11.500 Z M16 11.500 V13.5 H20 V11.500 Z M7 15 V17 H17 V15 Z"; }
+        if (name == "wifi-0") { return root.wifi(0); }
+        if (name == "wifi-1") { return root.wifi(1); }
+        if (name == "wifi-2") { return root.wifi(2); }
+        if (name == "wifi-3") { return root.wifi(3); }
+        if (name == "wifi-4") { return root.wifi(4); }
+        if (name == "wifi-0-locked") { return root.wifi(0) + "M16.5 15.5 H23.5 V22 H16.5 Z M17.8 15.5 V14.2 a2.2 2.2 0 0 1 4.4 0 V15.5 H20.8 V14.2 a0.8 0.8 0 0 0 -1.6 0 V15.5 Z"; }
+        if (name == "wifi-1-locked") { return root.wifi(1) + "M16.5 15.5 H23.5 V22 H16.5 Z M17.8 15.5 V14.2 a2.2 2.2 0 0 1 4.4 0 V15.5 H20.8 V14.2 a0.8 0.8 0 0 0 -1.6 0 V15.5 Z"; }
+        if (name == "wifi-2-locked") { return root.wifi(2) + "M16.5 15.5 H23.5 V22 H16.5 Z M17.8 15.5 V14.2 a2.2 2.2 0 0 1 4.4 0 V15.5 H20.8 V14.2 a0.8 0.8 0 0 0 -1.6 0 V15.5 Z"; }
+        if (name == "wifi-3-locked") { return root.wifi(3) + "M16.5 15.5 H23.5 V22 H16.5 Z M17.8 15.5 V14.2 a2.2 2.2 0 0 1 4.4 0 V15.5 H20.8 V14.2 a0.8 0.8 0 0 0 -1.6 0 V15.5 Z"; }
+        if (name == "wifi-4-locked") { return root.wifi(4) + "M16.5 15.5 H23.5 V22 H16.5 Z M17.8 15.5 V14.2 a2.2 2.2 0 0 1 4.4 0 V15.5 H20.8 V14.2 a0.8 0.8 0 0 0 -1.6 0 V15.5 Z"; }
+        if (name == "bluetooth") { return "M10.8 1.5 L18.6 7.6 L13.2 12 L18.6 16.4 L10.8 22.5 V14.1 L6 18 L4.6 16.3 L10 12 L4.6 7.7 L6 6 L10.8 9.9 Z M13 6 L15.1 7.6 L13 9.4 Z M13 14.6 L15.1 16.4 L13 18 Z"; }
         if (name == "folder") { return "M2 5 H9 L11 7.5 H22 V20 H2 Z"; }
         if (name == "utilities") { return "M8 3 H16 V7 H22 V20 H2 V7 H8 Z M10 5 V7 H14 V5 Z M2 12 V13.8 H10 V15.5 H14 V13.8 H22 V12 H14 V10.8 H10 V12 Z"; }
         if (name == "globe") { return "M12 2 a10 10 0 1 0 0 20 a10 10 0 1 0 0 -20 Z M11 4.6 V11 H8 C8.2 8 9.4 5.6 11 4.600 Z M13 4.6 C14.6 5.6 15.8 8 16 11 H13 Z M7.6 5.6 C6.6 7.2 6.1 9 6 11 H4.1 C4.400 8.700 5.700 6.800 7.600 5.600 Z M16.4 5.6 C18.3 6.8 19.600 8.700 19.900 11 H18 C17.900 9 17.400 7.200 16.400 5.600 Z M4.1 13 H6 C6.1 15 6.600 16.800 7.600 18.400 C5.700 17.200 4.400 15.300 4.100 13 Z M8 13 H11 V19.4 C9.400 18.400 8.200 16 8 13 Z M13 13 H16 C15.800 16 14.600 18.400 13 19.400 Z M18 13 H19.900 C19.600 15.300 18.300 17.200 16.400 18.400 C17.400 16.800 17.900 15 18 13 Z"; }

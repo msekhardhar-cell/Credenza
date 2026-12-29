@@ -21,6 +21,7 @@ hub-input = { path = "../hub-input" }
 hub-installer = { path = "../hub-installer" }
 hub-library = { path = "../hub-library" }
 hub-metadata = { path = "../hub-metadata" }
+hub-netmgr = { path = "../hub-netmgr" }
 hub-pipe = { path = "../hub-pipe" }
 hub-players = { path = "../hub-players" }
 hub-recorder = { path = "../hub-recorder" }

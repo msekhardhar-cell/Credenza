@@ -7,6 +7,9 @@ use crate::view::{ViewDialog, Zone};
 
 /// The answer that leaves Hub, of the [`leave_options`](Texts::leave_options).
 pub(crate) const LEAVE: usize = 1;
+/// The answer that opens the page of the network, of the
+/// [`sign_in_options`](crate::language::NetworkTexts::sign_in_options).
+pub(crate) const SIGN_IN: usize = 1;
 
 /// What there is to say or ask about BIOS files that are missing (ADR-0048).
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -47,6 +50,8 @@ pub enum BiosStage {
 pub(crate) enum About {
     /// Whether to leave Hub.
     Leaving,
+    /// Whether to open the page that a network wants to be seen first.
+    SigningIn,
     Bios(BiosQuestion),
 }
 
@@ -63,6 +68,7 @@ impl Asking {
     pub(crate) fn options(&self, texts: &'static Texts) -> &'static [&'static str] {
         match &self.about {
             About::Leaving => &texts.leave_options,
+            About::SigningIn => &texts.network.sign_in_options,
             About::Bios(question) => match question.stage {
                 BiosStage::Looking => &texts.bios.looking_options,
                 BiosStage::Missing | BiosStage::NotThere => &texts.bios.options,
@@ -73,6 +79,7 @@ impl Asking {
     pub(crate) fn view(&self, texts: &'static Texts) -> ViewDialog {
         let title = match &self.about {
             About::Leaving => texts.leave_question.into(),
+            About::SigningIn => texts.network.sign_in_question.into(),
             About::Bios(question) => {
                 let title = match question.stage {
                     BiosStage::Looking => texts.bios.looking,

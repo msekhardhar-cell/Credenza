@@ -5,6 +5,7 @@ mod cards;
 mod collections;
 mod input;
 mod menu;
+mod network;
 mod panel;
 mod search;
 mod shown;

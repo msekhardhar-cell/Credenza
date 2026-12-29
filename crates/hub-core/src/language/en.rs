@@ -4,9 +4,9 @@ use hub_traits::{Control, Key};
 
 use super::{
     BiosTexts, BootTexts, CaptureTexts, CollectionTexts, DateTexts, DetailTexts, FilterTexts,
-    KeyTexts, ListeningTexts, MatchingTexts, MessageTexts, OverlayTexts, PlayerTexts, PlayingTexts,
-    ReaderTexts, SettingsTexts, StartTexts, Texts, TroubleTexts, UiTexts, WatchedTexts,
-    WatchingTexts, thousands,
+    KeyTexts, ListeningTexts, MatchingTexts, MessageTexts, NetworkTexts, OverlayTexts, PlayerTexts,
+    PlayingTexts, ReaderTexts, SettingsTexts, StartTexts, Texts, TroubleTexts, UiTexts,
+    WatchedTexts, WatchingTexts, thousands,
 };
 
 /// `names` as a text lists them.
@@ -16,11 +16,13 @@ fn all(names: &[&str]) -> String {
         _ => names.concat(),
     }
 }
+use crate::bluetooth::BluetoothTrouble;
 use crate::conditions::Status;
 use crate::edits::Field;
 use crate::input::Vibration;
 use crate::layout::ViewType;
 use crate::library::ContentKind;
+use crate::network::NetworkTrouble;
 use crate::player::{
     Aspect, Mode, PageBackground, PageFit, ReadingDirection, ReplayGain, VideoShape,
 };
@@ -197,9 +199,62 @@ pub(super) const TEXTS: Texts = Texts {
     },
     keys: KeyTexts {
         shift: "Shift",
+        symbols: "#+=",
         space: "Space",
         delete: "Delete",
         done: "Done",
+    },
+    network: NetworkTexts {
+        network: "Network",
+        bluetooth: "Bluetooth",
+        cable: "Cable",
+        wifi: "Wi-Fi",
+        connected: "Connected",
+        connecting: "Connecting…",
+        not_connected: "Not connected",
+        out_of_reach: "Out of reach",
+        blocked: "It is turned off by a switch of this computer.",
+        other_security: "This network needs more than a password.",
+        hidden: "Hidden network",
+        name: "Name of the network",
+        password_for: |name| format!("Password for {name}"),
+        connect: "Connect",
+        disconnect: "Disconnect",
+        password: "Password",
+        joins_itself: "Connect automatically",
+        address: "IP address",
+        automatic: "Automatic",
+        gateway: "Gateway",
+        dns: "DNS",
+        apply: "Apply",
+        needs_address: "It needs an IP address.",
+        wrong_address: "That is not an IP address.",
+        forget: "Forget",
+        sign_in: "Sign in to the network",
+        sign_in_question: "This network asks you to sign in on a page.",
+        sign_in_options: ["Later", "Open it"],
+        no_browser: "The browser of Credenza is not installed.",
+        pair: "Pair",
+        cancel: "Cancel",
+        compare_code: |device, code| format!("Does {device} show {code}?"),
+        type_code: |device, code| format!("Type {code} on {device}, then press Enter."),
+        trouble: |trouble| match trouble {
+            NetworkTrouble::Password(name) => format!("The password for {name} is not right."),
+            NetworkTrouble::NoAnswer { name, has_password } => match has_password {
+                true => format!("{name} did not answer. The password may be wrong."),
+                false => format!("{name} did not answer."),
+            },
+            NetworkTrouble::NoAddress(name) => format!("{name} gave no IP address."),
+            NetworkTrouble::AddressBack(name) => {
+                format!("{name} cannot be reached that way. The IP address is as it was before.")
+            }
+            NetworkTrouble::Refused(why) => format!("The system refused: {why}"),
+        },
+        bluetooth_trouble: |trouble| match trouble {
+            BluetoothTrouble::NotPaired(name) => format!("{name} could not be paired."),
+            BluetoothTrouble::NotConnected(name) => format!("{name} does not answer."),
+            BluetoothTrouble::Refused(why) => format!("The system refused: {why}"),
+        },
     },
     settings: SettingsTexts {
         key_for: |service| format!("{service} key"),

@@ -10,6 +10,7 @@
 //! The first page lists the sections. It stays in view beside the page that is open,
 //! or beside a preview of the one the focused section opens.
 
+mod bluetooth;
 mod captures;
 mod collections;
 mod content;
@@ -23,6 +24,7 @@ mod interface;
 mod library;
 mod matching;
 mod menu;
+mod network;
 mod pc;
 mod player;
 mod shelves;
@@ -37,6 +39,7 @@ use std::path::PathBuf;
 use hub_traits::{Device, Gamepad, NavInput};
 
 use crate::asking::BiosQuestion;
+use crate::bluetooth::{Bluetooth, BluetoothRequest};
 use crate::browser::Browser;
 use crate::collections::CollectionChange;
 use crate::controls::Drawing;
@@ -50,6 +53,7 @@ use crate::library::{ContentKind, ItemId};
 use crate::matches::{Match, Question, Service};
 use crate::music::{Adding, Music, MusicPlace, Soundtrack};
 use crate::names::Names;
+use crate::network::{Network, NetworkRequest, WifiId};
 use crate::output::{Output, SystemSound};
 use crate::pc::PcGame;
 use crate::player::{
@@ -67,6 +71,7 @@ use emulators::Part;
 use files::Browse;
 use matching::Asked;
 pub(crate) use menu::Subject;
+use network::{AddressDraft, AddressPart, has_page};
 
 /// How large the interface can be, in percent of what fits the screen best.
 pub const SIZES: [u32; 4] = [80, 90, 100, 110];
@@ -158,6 +163,9 @@ pub struct Preferences {
     /// The one that is chosen, and none if it is up to the system.
     pub output: Option<Output>,
     pub sound: SystemSound,
+    /// Nothing if nobody can be asked about it, here and below.
+    pub network: Option<Network>,
+    pub bluetooth: Option<Bluetooth>,
     /// What is chosen for players but not installed.
     pub gone: Vec<Installed>,
     /// The items the user does not want to see.
@@ -216,6 +224,13 @@ pub struct ThemeChoice {
     pub name: String,
     /// Why it cannot be used, if so.
     pub problem: Option<String>,
+}
+
+/// What is to be looked for while a page about it is open.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Looking {
+    Networks,
+    BluetoothDevices,
 }
 
 /// Text that must not be logged.
@@ -394,6 +409,8 @@ pub enum SettingsRequest {
     Microphone(String),
     /// Make it so loud, in percent.
     MicrophoneVolume(u32),
+    Network(NetworkRequest),
+    Bluetooth(BluetoothRequest),
     /// Take this for a field, or what was found. An image is to be copied.
     Edit(Target, Field, Option<Edit>),
     /// Supply the [`Candidate`](crate::Candidate)s for this.
@@ -466,6 +483,17 @@ enum Page {
     Gamepad(u32),
     /// Asking for its buttons.
     Assign,
+    /// How this machine is connected.
+    Network,
+    /// One network that is known or in use.
+    Wifi(WifiId),
+    /// The address in it.
+    Address(WifiId),
+    Bluetooth,
+    /// One device, by its id.
+    BluetoothDevice(String),
+    /// What is asked before one can be used.
+    Pairing,
     /// Where content comes from.
     Library,
     /// Programs beside the content.
@@ -552,7 +580,7 @@ impl Page {
 }
 
 /// What a text is typed for.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 enum Input {
     /// A field of an item.
     Detail(Field),
@@ -570,6 +598,13 @@ enum Input {
     Collection,
     /// The name of a filter to keep.
     Filter,
+    /// The password of a network.
+    WifiPassword(WifiId),
+    /// The name of one that does not say it, and then its password.
+    HiddenName,
+    HiddenPassword(String),
+    /// A part of the address on the page below.
+    Address(AddressPart),
 }
 
 /// What confirming a row does.
@@ -600,6 +635,8 @@ enum Action {
     Add(Adding),
     /// Nothing, for the reason given.
     Refuse(String),
+    /// Takes this as the address that is being set up.
+    Draft(AddressDraft),
 }
 
 /// What left or right does on a row.
@@ -699,6 +736,8 @@ pub(crate) struct SettingsPages {
     /// Which column of these buttons has focus.
     column: Device,
     scanning: bool,
+    /// The address that is being set up, until it is applied.
+    address: AddressDraft,
 }
 
 impl SettingsPages {
@@ -722,6 +761,7 @@ impl SettingsPages {
             hearing: false,
             column: Device::Keyboard,
             scanning: false,
+            address: AddressDraft::default(),
         }
     }
 
@@ -736,7 +776,19 @@ impl SettingsPages {
 
     pub(crate) fn set_preferences(&mut self, preferences: Preferences) {
         let emulator = self.focused_emulator();
+        let network = self.focused_network();
+        let device = self.focused_device();
+        let section = self.section_label();
         self.preferences = preferences;
+        if let Some(section) = section {
+            self.follow_section(&section);
+        }
+        if let Some(network) = network {
+            self.follow_network(&network);
+        }
+        if let Some(device) = device {
+            self.follow_device(&device);
+        }
         if let Some(emulator) = emulator {
             self.follow_emulator(&emulator);
         }
@@ -752,6 +804,23 @@ impl SettingsPages {
             Page::Keyboard | Page::KeyLayouts | Page::Variants(_) => has_keyboard,
             Page::Mouse => has_mouse,
             Page::Gamepads => !gamepads.is_empty(),
+            Page::Network => self.preferences.network.is_some(),
+            Page::Wifi(id) | Page::Address(id) => {
+                let network = &self.preferences.network;
+                network
+                    .as_ref()
+                    .is_some_and(|network| has_page(network, id))
+            }
+            Page::Bluetooth => self.preferences.bluetooth.is_some(),
+            Page::BluetoothDevice(id) => {
+                let bluetooth = self.preferences.bluetooth.iter();
+                let mut devices = bluetooth.flat_map(|bluetooth| &bluetooth.devices);
+                devices.any(|device| device.is_paired && device.id == *id)
+            }
+            Page::Pairing => {
+                let bluetooth = self.preferences.bluetooth.as_ref();
+                bluetooth.is_some_and(|bluetooth| bluetooth.question.is_some())
+            }
             Page::Hidden => hides,
             Page::HiddenCollections => hides_collections,
             Page::Controls => has_controls,
@@ -771,6 +840,7 @@ impl SettingsPages {
         if self.is_choosing() && self.rows().is_empty() {
             self.pages.pop();
         }
+        self.show_question();
         self.clamp();
     }
 
@@ -835,7 +905,10 @@ impl SettingsPages {
         let Page::Text(input) = self.page() else {
             return None;
         };
-        let secret = matches!(input, Input::Key(_));
+        let secret = matches!(
+            input,
+            Input::Key(_) | Input::WifiPassword(_) | Input::HiddenPassword(_)
+        );
         Some(self.typing.view(secret, texts))
     }
 
@@ -848,10 +921,14 @@ impl SettingsPages {
 
     /// Takes the text typed where a page asks for one, and leaves the page.
     pub(crate) fn submit(&mut self, text: &str) -> Option<SettingsRequest> {
-        let Page::Text(input) = *self.page() else {
+        let Page::Text(input) = self.page().clone() else {
             return None;
         };
-        let text = text.trim();
+        let text = match input {
+            // There can be spaces at its ends.
+            Input::WifiPassword(_) | Input::HiddenPassword(_) => text,
+            _ => text.trim(),
+        };
         let text = (!text.is_empty()).then(|| text.to_string());
         let edit = match input {
             Input::Detail(field) => match self.enter_detail(field, text.as_deref()) {
@@ -862,6 +939,14 @@ impl SettingsPages {
                     return None;
                 }
             },
+            Input::Address(part) => {
+                if let Err(problem) = self.enter_address(part, text.as_deref()) {
+                    self.typing.set_text(&text.unwrap_or_default());
+                    self.message = problem.into();
+                    return None;
+                }
+                None
+            }
             Input::Filter => match self.name_filter(text.as_deref()) {
                 Ok(request) => request,
                 Err(problem) => {
@@ -875,7 +960,21 @@ impl SettingsPages {
         self.finish();
         self.typing = Typing::default();
         match input {
-            Input::Detail(_) | Input::Filter => edit,
+            Input::Detail(_) | Input::Filter | Input::Address(_) => edit,
+            Input::WifiPassword(id) => {
+                let join = NetworkRequest::Join(id, Some(Secret(text?)));
+                Some(SettingsRequest::Network(join))
+            }
+            Input::HiddenName => {
+                self.pages
+                    .push((Page::Text(Input::HiddenPassword(text?)), 0));
+                self.typing = Typing::new("");
+                None
+            }
+            Input::HiddenPassword(name) => {
+                let join = NetworkRequest::JoinHidden(name, text.map(Secret));
+                Some(SettingsRequest::Network(join))
+            }
             Input::Match(service) => self.ask(service, text),
             Input::Emulator(part) => self.enter_part(part, text),
             Input::PcArguments => self.enter_pc_arguments(text),
@@ -905,6 +1004,7 @@ impl SettingsPages {
             Page::Text(Input::Match(_)) => self.asked_name(),
             Page::Text(Input::Emulator(part)) => self.part(*part),
             Page::Text(Input::PcArguments) => self.pc_arguments(),
+            Page::Text(Input::Address(part)) => self.address.text(*part),
             _ => String::new(),
         }
     }
@@ -933,6 +1033,8 @@ impl SettingsPages {
                 Some(Page::Input) if self.input().is_empty() => {
                     self.texts().settings.no_gamepad.into()
                 }
+                Some(Page::Pairing) => self.pairing_note(),
+                Some(Page::Text(input)) => self.network_note(input),
                 _ => String::new(),
             }
         } else {
@@ -1011,6 +1113,10 @@ impl SettingsPages {
             NavInput::Left => return self.step(|row| row.left),
             NavInput::Right => return self.step(|row| row.right),
             NavInput::Back if self.in_sections() => return Outcome::Leave,
+            NavInput::Back if *self.page() == Page::Pairing => {
+                let no = SettingsRequest::Bluetooth(BluetoothRequest::Answer(false));
+                return Outcome::Request(no);
+            }
             NavInput::Back => {
                 self.pages.pop();
             }
@@ -1079,6 +1185,9 @@ impl SettingsPages {
                 Outcome::Handled
             }
             Action::Open(page) => {
+                if let Page::Address(id) = &page {
+                    self.address = self.address_of(id);
+                }
                 self.typing = Typing::new(&self.text_of(&page));
                 let request = SettingsRequest::Refresh;
                 // Among so many, the one that is chosen is where to begin.
@@ -1131,6 +1240,10 @@ impl SettingsPages {
             }
             Action::Refuse(reason) => {
                 self.message = reason;
+                Outcome::Handled
+            }
+            Action::Draft(address) => {
+                self.address = address;
                 Outcome::Handled
             }
         }
@@ -1194,6 +1307,34 @@ impl SettingsPages {
         }
     }
 
+    /// What the section that has focus or whose page is open is called.
+    fn section_label(&self) -> Option<String> {
+        let section = self.sections().into_iter().nth(self.pages[0].1)?;
+        Some(section.shown.label)
+    }
+
+    /// Stays in the section with this `label`, as others come and go with what they are about.
+    fn follow_section(&mut self, label: &str) {
+        let mut sections = self.sections().into_iter();
+        if let Some(at) = sections.position(|section| section.shown.label == label) {
+            self.pages[0].1 = at;
+        }
+    }
+
+    /// Whether `page` is open, though others can be over it.
+    fn is_open(&self, page: &Page) -> bool {
+        self.pages.iter().any(|(open, _)| open == page)
+    }
+
+    /// What is to be looked for, for the page that is open.
+    pub(crate) fn looking(&self) -> Option<Looking> {
+        if *self.page() == Page::Network {
+            return Some(Looking::Networks);
+        }
+        self.is_open(&Page::Bluetooth)
+            .then_some(Looking::BluetoothDevices)
+    }
+
     fn page(&self) -> &Page {
         &self.pages[self.pages.len() - 1].0
     }
@@ -1236,6 +1377,12 @@ impl SettingsPages {
             Page::Gamepads => self.gamepads(),
             Page::Gamepad(id) => self.gamepad(*id),
             Page::Assign => self.controls(),
+            Page::Network => self.network(),
+            Page::Wifi(id) => self.wifi_rows(id),
+            Page::Address(id) => self.address_rows(id),
+            Page::Bluetooth => self.bluetooth(),
+            Page::BluetoothDevice(id) => self.device_rows(id),
+            Page::Pairing => self.pairing_rows(),
             Page::Library => self.library(),
             Page::Utilities => self.utilities(),
             Page::RemoveBrowser => self.remove_browser(),
@@ -1313,6 +1460,12 @@ impl SettingsPages {
             ),
             (texts.settings.sound, Page::Sound, ViewIcon::Sound),
             (texts.settings.input, Page::Input, ViewIcon::Gamepads),
+            (texts.network.network, Page::Network, ViewIcon::Network),
+            (
+                texts.network.bluetooth,
+                Page::Bluetooth,
+                ViewIcon::Bluetooth,
+            ),
             (texts.settings.library, Page::Library, ViewIcon::Library),
             (
                 texts.settings.utilities,
@@ -1324,7 +1477,12 @@ impl SettingsPages {
             let label = (texts.kinds)(kind);
             (label, Page::Kind(kind), ViewIcon::Kind(kind))
         });
-        let sections = shared.into_iter().chain(kinds);
+        let shared = shared.into_iter().filter(|(_, page, _)| match page {
+            Page::Network => self.preferences.network.is_some(),
+            Page::Bluetooth => self.preferences.bluetooth.is_some(),
+            _ => true,
+        });
+        let sections = shared.chain(kinds);
         sections
             .map(|(label, page, icon)| Row::new(label, Action::Open(page)).icon(icon))
             .collect()

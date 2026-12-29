@@ -14,6 +14,8 @@ back to the console, and ends what is still played.
 - Linux with systemd. It was tried on Fedora 44, in a virtual machine only: no real graphics card, display or gamepad yet.
 - A login at the machine itself. Over SSH nobody gives it the screen.
 - The drivers of the graphics card (`mesa-dri-drivers`), `libseat`, `libinput`, and PipeWire with WirePlumber for sound.
+- NetworkManager for networks and BlueZ for Bluetooth. That a network wants you to sign in on a page is only noticed if NetworkManager looks for it, as with Fedora's
+  `NetworkManager-config-connectivity-fedora`.
 - A build from the sources, see [`DEVELOPMENT.md`](../DEVELOPMENT.md). The Flatpak is for desktops.
 
 ## Displays
@@ -30,6 +32,13 @@ the vibration of a gamepad count from the next game that RetroArch plays; other 
 
 *Settings › Sound* is that of the whole machine here: what everything is played on, how loud it is, and the microphone. Everything that sound can come out of is in the list, a television
 too that is plugged in just now. What you choose is used again whenever it is plugged in. If it is pulled out, everything goes on with what is left, but music pauses, as PipeWire asks it to.
+
+## Network and Bluetooth
+
+*Settings › Network* has the Wi-Fi networks around. A network that you join is kept for your user, with its password, by NetworkManager; Credenza stores neither. Networks of a company, which want a
+name and a certificate, are in the list but cannot be joined here. An address of your own is only kept if the gateway answers with it.
+
+*Settings › Bluetooth* looks for devices as long as the page is open. A device that shows a code asks whether both are the same; for a keyboard, the code is shown to be typed on it.
 
 ## Keys
 

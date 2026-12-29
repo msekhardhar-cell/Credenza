@@ -6,6 +6,7 @@ mod gamepads;
 mod input;
 mod interface;
 mod library;
+mod network;
 mod pc;
 mod shelves;
 mod sound;

@@ -126,7 +126,7 @@ scripts/vm/trial.sh direct decorated <file in the machine> 9 record
 ```
 
 A trial starts Hub at the console, plays the file, and leaves pictures, the log and the video in `target/vm/trials`. `nested` in place of `direct` has a small
-compositor stand in for a desktop. The data folder there is `~/data`, and `scripts/vm/inside/setup.sh` says where the content is.
+compositor stand in for a desktop. `inside/wifi.sh` and `inside/bluetooth.sh` there make networks and radios that only the kernel has, and `inside/devices.py` a gamepad and a mouse. The data folder there is `~/data`, and `scripts/vm/inside/setup.sh` says where the content is.
 
 There is no graphics card in it, so the processor draws. That tells nothing about speed, except of two trials next to each other, and nothing about drivers.
 
@@ -141,6 +141,7 @@ There is no graphics card in it, so the processor draws. That tells nothing abou
 | `hub-store` | The database: schema and all SQL |
 | `hub-input` | Gamepads (SDL3), and which device is in use |
 | `hub-audio` | Sounds of the interface and background music, and the sound of the system: devices, volume, microphones |
+| `hub-netmgr` | Networks and Bluetooth, by NetworkManager and BlueZ |
 | `hub-supervisor` | Starts players and follows them to their end; the only one that starts them |
 | `hub-pipe` | Messages between Hub and its own programs |
 | `hub-recorder` | Pictures and videos of the screen of Hub (from the `hub-compositor`, GStreamer) |
@@ -158,7 +159,7 @@ There is no graphics card in it, so the processor draws. That tells nothing abou
 several, or the compiler has to enforce the direction of a dependency. Otherwise it is a module.
 
 **Dependencies point toward `hub-core`** (ADR-0013), which depends only on `hub-traits`. `hub-library`, `hub-metadata`,
-`hub-store`, `hub-players` and `hub-display` may use both, and not each other. `hub-input`, `hub-audio` and `hub-supervisor`
+`hub-store`, `hub-players`, `hub-netmgr` and `hub-display` may use both, and not each other. `hub-input`, `hub-audio` and `hub-supervisor`
 need only `hub-traits`; `hub-shader`, `hub-colors`, `hub-recorder` and `hub-pipe` nothing of Hub. `hub-display` uses `hub-shader` and `hub-colors`,
 `hub-players` uses `hub-pipe`, `hub-installer` uses `hub-players`, and
 `hub-browser` uses `hub-installer`. Only `hub-desktop` knows every crate.
@@ -451,6 +452,25 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Tried* in a virtual machine with two cards, one on USB: chosen, pulled out and plugged in again during a game, a video and music, in a window and without a desktop, full screen and decorated, with recordings
     that have the sound of each device; thirty changes one after the other between three places, of which two are profiles of one card; kept after a restart. *Not tried:* HDMI, Bluetooth and a real microphone. For HDMI there is a
     test with what a real notebook says about its cards.
+- **0095 — Hub connects the machine**, in *Settings › Network* and *Settings › Bluetooth*: Wi-Fi with its networks, an address of one's own, pairing. The crate `hub-netmgr` asks NetworkManager and BlueZ for it.
+  *Why:* without a desktop nobody else does, and a gamepad has to be paired before it can be used.
+  - *They do the work*, and keep networks, passwords and what is paired. Hub stores none of it and does not export it; a password is a `Secret`, which no log has. Where one of them is not there, its page is not either.
+    After each change everything is asked for again, as for sound (ADR-0094).
+  - *One crate* for both, as both are D-Bus services that find, list, connect and forget. No port in `hub-traits`, as there is only one way.
+  - *A network is kept for the user who joins it* (`connection.permissions`), which an active session may do without the password of an administrator. It is only kept once it is connected (`volatile` until then), so a wrong
+    password leaves nothing behind. Those of a company (802.1X) are shown and cannot be chosen.
+  - *An address of one's own* is tried: the gateway has to answer within some seconds, or else what was there before is put back. The checkpoints of NetworkManager would do that, but need an administrator.
+  - *A page to sign in on* is opened in the browser of Hub (ADR-0083), if NetworkManager says that there is one. It is asked once for each time, and not while something is played.
+  - *Networks and devices are looked for only while their page is open*, as that slows down what is connected.
+  - *Pairing* is answered by an agent of our own, for what is paired from here alone. It says who it is before each pairing: a BlueZ that was started again in between would otherwise pair without comparing codes. A device that
+    does not answer for 30 seconds is given up, for which BlueZ sometimes has no end. What is paired is trusted, and so connects by itself.
+  - *Bluetooth is turned off with the switch of the kernel* (`/dev/rfkill`), as desktops do, or else nobody could turn on again what they turned off.
+  - *Every character of a password has to be on the keyboard on the screen*, so it got a third layer, for symbols.
+  - *In a Flatpak* both work the same with `--system-talk-name`.
+  - *Left out:* VPN, a hotspot, proxies, IPv6 by hand, a cable by hand, and sending files.
+  - *Tried* in a virtual machine, where the radios are the kernel's (`mac80211_hwsim`, `hci_vhci`): open networks, WPA2, WPA3, hidden ones, wrong passwords, a network that goes away, a cable that is pulled out, wrong addresses, signing in; pairing without
+    a code, with one to compare and one to type, saying no, a device that is gone, BlueZ ending in between; WPA3 and pairing with a virtual gamepad only; the crate alone in the sandbox of a Flatpak. *Not tried:* any real
+    radio, network or device, and the Flatpak as a whole.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and
