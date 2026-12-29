@@ -53,7 +53,8 @@ void main() {
         + last.y * (first.x * at(vec2(before.x, after.y)) + last.x * at(after));
     // Where the player shows nothing, beside a wide movie, is what is next to that.
     vec3 color = all.rgb / max(all.a, 0.01);
-    // Dark colors that go over into each other would show steps.
-    float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    // Dark colors that go over into each other would show steps. Without a sine: Mesa has none for the
+    // large numbers there are in the corner of a screen, where it draws by the processor.
+    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
     gl_FragColor = vec4(color * BRIGHT + noise / 255.0, 1.0) * alpha;
 }
