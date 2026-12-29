@@ -228,6 +228,7 @@ impl SettingsPages {
             ]),
             Scope::Group(_) => {}
         }
+        rows.push(self.mode_of(&set, |settings| &mut settings.mode));
         rows
     }
 

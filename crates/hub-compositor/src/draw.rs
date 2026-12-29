@@ -4,12 +4,14 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use smithay::backend::renderer::damage::Error as DamageError;
+use smithay::backend::renderer::element::render_elements;
 use smithay::backend::renderer::element::surface::{
     WaylandSurfaceRenderElement, render_elements_from_surface_tree,
 };
 use smithay::backend::renderer::element::utils::RescaleRenderElement;
 use smithay::backend::renderer::element::{Kind, RenderElementStates};
 use smithay::backend::renderer::gles::GlesRenderer;
+use smithay::backend::renderer::gles::element::TextureShaderElement;
 use smithay::desktop::PopupManager;
 use smithay::desktop::utils::{
     OutputPresentationFeedback, send_frames_surface_tree,
@@ -19,16 +21,39 @@ use smithay::desktop::utils::{
 use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback;
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+use smithay::utils::Rectangle;
 use smithay::wayland::compositor::CompositorHandler;
 use smithay::wayland::fifo::FifoBarrierCachedState;
 use smithay::wayland::presentation::Refresh;
 
+use crate::glow::Glow;
 use crate::region::Fitted;
-use crate::screen::Screen;
+use crate::screen::{Screen, frame_of};
 
-type Element = RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>;
+type Window = RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>;
+
+render_elements! {
+    Element<=GlesRenderer>;
+    Window=Window,
+    Glow=TextureShaderElement,
+}
 
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+
+/// What there is to draw of a `surface`, which is `at` this place.
+fn elements_of(
+    renderer: &mut GlesRenderer,
+    surface: &WlSurface,
+    at: Fitted,
+    kind: Kind,
+) -> Vec<Window> {
+    // A pixel is a pixel, but for the scale.
+    let place = at.origin.to_i32_round().to_physical(1);
+    let elements: Vec<WaylandSurfaceRenderElement<_>> =
+        render_elements_from_surface_tree(renderer, surface, place, 1.0, 1.0, kind);
+    let scaled = |element| Window::from_element(element, place, at.scale);
+    elements.into_iter().map(scaled).collect()
+}
 
 impl Screen {
     /// Takes in that the desktop wants another frame. Only now programs go on with theirs, so that
@@ -58,16 +83,20 @@ impl Screen {
             // Between two windows, or after the last. What was there stays.
             return;
         }
+        let glows = self.glows();
+        if glows {
+            self.shine();
+        }
+        let size = self.backend.window_size();
         let renderer = self.backend.renderer();
         let elements = surfaces.iter().flat_map(|(surface, at, kind)| {
-            // A pixel is a pixel, but for the scale.
-            let place = at.origin.to_i32_round().to_physical(1);
-            let elements: Vec<WaylandSurfaceRenderElement<_>> =
-                render_elements_from_surface_tree(renderer, surface, place, 1.0, 1.0, *kind);
-            let scaled = move |element| Element::from_element(element, place, at.scale);
-            elements.into_iter().map(scaled)
+            let elements = elements_of(renderer, surface, *at, *kind);
+            elements.into_iter().map(Element::Window)
         });
-        let elements: Vec<Element> = elements.collect();
+        let mut elements: Vec<Element> = elements.collect();
+        if let Some(Some(glow)) = self.glow.as_ref().filter(|_| glows) {
+            elements.push(Element::Glow(glow.element(renderer, size)));
+        }
         let drawn = self.backend.bind().map_err(|error| error.to_string());
         let drawn = drawn.and_then(|(renderer, mut buffer)| {
             // All of it each time: a game changes with every frame, and the desktop, which says when
@@ -94,6 +123,30 @@ impl Screen {
         // Which comes when the desktop has shown this one.
         self.is_wanted = false;
         self.backend.window().request_redraw();
+    }
+
+    /// Has the glow take in what the player shows now.
+    fn shine(&mut self) {
+        let Some(window) = self.played_window().cloned() else {
+            return;
+        };
+        let Some(frame) = frame_of(&window) else {
+            return;
+        };
+        let renderer = self.backend.renderer();
+        let glow = self.glow.get_or_insert_with(|| {
+            let glow = Glow::new(renderer);
+            glow.inspect_err(|error| tracing::warn!("nothing glows: {error:#}"))
+                .ok()
+        });
+        let Some(glow) = glow else { return };
+        let size = Glow::size();
+        let whole = Rectangle::from_size((size.w, size.h).into());
+        let at = Fitted::new(frame, whole, false);
+        let elements = elements_of(renderer, &window, at, Kind::Unspecified);
+        if let Err(error) = glow.take(renderer, &elements) {
+            tracing::warn!("nothing glows: {error:#}");
+        }
     }
 
     /// All that shows, from the front to the back, and where.

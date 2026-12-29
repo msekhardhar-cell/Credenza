@@ -398,6 +398,8 @@ pub struct VideoSettings {
     pub audio_delay: Option<i32>,
     /// The same for the subtitles.
     pub subtitle_delay: Option<i32>,
+    /// How much of the screen it has.
+    pub mode: Option<Mode>,
 }
 
 impl VideoSettings {
@@ -420,6 +422,7 @@ impl VideoSettings {
             subtitle_track: self.subtitle_track.or(other.subtitle_track),
             audio_delay: self.audio_delay.or(other.audio_delay),
             subtitle_delay: self.subtitle_delay.or(other.subtitle_delay),
+            mode: self.mode.or(other.mode),
         }
     }
 }
@@ -552,6 +555,11 @@ impl Players {
     pub(crate) fn videos_in(&self, scopes: &[Scope]) -> VideoSettings {
         let levels = scopes.iter().map(|scope| self.videos(scope));
         levels.fold(VideoSettings::default(), VideoSettings::or)
+    }
+
+    /// The mode for a video in `scopes`, the closest first.
+    pub(crate) fn mode_of_video(&self, scopes: &[Scope]) -> Mode {
+        self.videos_in(scopes).mode.unwrap_or_default()
     }
 
     /// What is set for a video in `scopes`, the closest first, by something closer than all

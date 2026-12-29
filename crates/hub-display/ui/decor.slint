@@ -1,4 +1,4 @@
-// What is around a game that has a part of the screen; see src/window/decor.rs. Nothing moves here,
+// What is around a game or a video that has a part of the screen; see src/window/decor.rs. Nothing moves here,
 // so that nothing is drawn while the game wants the graphics card, but when something changes.
 //
 // All is on a sheet of 1280 by 720, as large as it can be in the middle. Where the game is on it
@@ -176,8 +176,90 @@ component Handheld inherits Rectangle {
     }
 }
 
+// An episode that comes next.
+export struct Episode {
+    name: string,
+    picture: image,
+}
+
+// What the video is and how far, and what comes next. Behind it is what the compositor makes of the
+// colors of the video.
+component Video inherits Rectangle {
+    in property <length> u;
+    in property <string> title;
+    in property <string> line;
+    in property <string> left;
+    in property <float> percent;
+    in property <[Episode]> next;
+    // Where the video begins.
+    in property <length> from-left;
+
+    VerticalLayout {
+        x: root.from-left;
+        y: 590 * root.u;
+        width: 928 * root.u;
+        height: 60 * root.u;
+        spacing: 12 * root.u;
+
+        HorizontalLayout {
+            spacing: 20 * root.u;
+
+            Line {
+                text: root.title;
+                font-size: 28 * root.u;
+                font-weight: 700;
+            }
+            Line {
+                horizontal-stretch: 1;
+                text: root.line;
+                font-size: 22 * root.u;
+            }
+            Line {
+                text: root.left;
+                font-size: 22 * root.u;
+                font-weight: 600;
+            }
+        }
+        Rectangle {
+            height: 6 * root.u;
+            border-radius: self.height / 2;
+            background: #ffffff47;
+
+            Rectangle {
+                x: 0;
+                width: parent.width * root.percent / 100;
+                border-radius: self.height / 2;
+                background: Palette.text;
+            }
+        }
+    }
+    VerticalLayout {
+        x: 1024 * root.u;
+        y: 48 * root.u;
+        width: 208 * root.u;
+        height: 636 * root.u;
+        alignment: start;
+        spacing: 24 * root.u;
+
+        for episode in root.next: VerticalLayout {
+            spacing: 8 * root.u;
+
+            if episode.picture.width > 0: Image {
+                height: 117 * root.u;
+                source: episode.picture;
+                image-fit: cover;
+            }
+            Line {
+                text: episode.name;
+                font-size: 18 * root.u;
+                font-weight: 600;
+            }
+        }
+    }
+}
+
 export component DecorWindow inherits Window {
-    // What is around the game: "console", "handheld", "pc", or nothing for one that has the whole screen.
+    // What is around: "console", "handheld", "pc", "video", or nothing for one that has the whole screen.
     in property <string> kind;
     in property <color> ground: Palette.page;
     in property <image> cover;
@@ -187,6 +269,14 @@ export component DecorWindow inherits Window {
     in property <string> clock;
     in property <image> gamepad;
     in property <[string]> pressed;
+    // Of a video.
+    in property <string> title-of-video;
+    in property <string> line;
+    in property <string> left;
+    in property <float> percent;
+    in property <[Episode]> next;
+    // Whether it is one of several.
+    in property <bool> is-episode;
     // Of a handheld.
     in property <bool> is-light;
     in property <float> title-x;
@@ -198,7 +288,7 @@ export component DecorWindow inherits Window {
 
     title: "Credenza";
     no-frame: true;
-    background: root.kind == "" ? black : root.ground;
+    background: root.kind == "" ? black : root.kind == "video" ? transparent : root.ground;
 
     Rectangle {
         width: 1280 * root.u;
@@ -217,6 +307,15 @@ export component DecorWindow inherits Window {
             clock: root.clock;
             gamepad: root.gamepad;
             pressed: root.pressed;
+        }
+        if root.kind == "video": Video {
+            u: root.u;
+            from-left: (root.is-episode ? 48 : 176) * root.u;
+            title: root.title-of-video;
+            line: root.line;
+            left: root.left;
+            percent: root.percent;
+            next: root.next;
         }
         if root.kind == "handheld": Handheld {
             u: root.u;

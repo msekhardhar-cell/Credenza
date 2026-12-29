@@ -10,7 +10,12 @@ pub enum Asked {
     Hold { on: bool },
     /// The player is to have this part of the sheet, or all of the screen: how far from the left
     /// and from the top, how wide and how high, in fractions of it.
-    Region { part: Option<[f32; 4]> },
+    /// With a `glow`, what is around it has its colors, and the first window is over that.
+    Region {
+        part: Option<[f32; 4]>,
+        #[serde(default)]
+        glow: bool,
+    },
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]

@@ -8,13 +8,14 @@ use anyhow::{Context, Result, bail};
 use crate::region::Region;
 
 pub const USAGE: &str = "\
-Usage: hub-compositor [--region <x,y,width,height>] [--windowed] [--stdio] [--overlay-key]
+Usage: hub-compositor [--region <x,y,width,height>] [--glow] [--windowed] [--stdio] [--overlay-key]
                       (--socket <path> | -- <program> [<argument>...])
 
 Shows the windows of a program in a part of the screen.
 
   --region <x,y,width,height>  which part, in fractions of the largest 16:9 in the
                                middle of the screen; all of the screen if not given
+  --glow                       have the colors of the program around that part
   --windowed                   in a window rather than on the whole screen
   --stdio                      speak with Credenza over the standard input and output
   --overlay-key                have Shift+Tab be for Credenza rather than for the program
@@ -24,6 +25,8 @@ Shows the windows of a program in a part of the screen.
 #[derive(PartialEq, Debug)]
 pub struct Options {
     pub region: Region,
+    /// Whether what is around it has its colors.
+    pub glow: bool,
     pub windowed: bool,
     pub stdio: bool,
     pub overlay_key: bool,
@@ -44,6 +47,7 @@ impl Options {
         let mut arguments = arguments.into_iter();
         let mut region = Region::Whole;
         let (mut windowed, mut stdio, mut overlay_key) = (false, false, false);
+        let mut glow = false;
         let player = loop {
             let option = arguments.next().context("no program is named")?;
             match option.to_str() {
@@ -53,6 +57,7 @@ impl Options {
                     region = Region::parse(&value)
                         .with_context(|| format!("{value:?} is no part of a screen"))?;
                 }
+                Some("--glow") => glow = true,
                 Some("--windowed") => windowed = true,
                 Some("--stdio") => stdio = true,
                 Some("--overlay-key") => overlay_key = true,
@@ -74,6 +79,7 @@ impl Options {
         };
         Ok(Self {
             region,
+            glow,
             windowed,
             stdio,
             overlay_key,

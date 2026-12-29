@@ -9,7 +9,7 @@ use hub_core::{Drawing, System};
 use hub_traits::Control;
 use serde::{Deserialize, Serialize};
 use slint::{Color, Image};
-use slint_interpreter::{ComponentHandle, ComponentInstance, Value};
+use slint_interpreter::{ComponentHandle, ComponentInstance, Struct, Value};
 
 use crate::window::boot;
 use crate::window::render::{model, shared};
@@ -26,6 +26,25 @@ pub struct Shown {
     pub clock: String,
     /// What is pressed on the gamepad of the console, by the places in [`Control::ALL`].
     pub pressed: Vec<usize>,
+    /// The video that it is around, if it is no game.
+    pub video: Option<Video>,
+}
+
+/// What there is to say beside a video.
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize, Debug)]
+pub struct Video {
+    /// Whether it is one of several episodes, with room for the next beside it.
+    pub is_episode: bool,
+    /// The show, or the movie.
+    pub title: String,
+    /// Which episode it is.
+    pub line: String,
+    /// How much is still to come.
+    pub left: String,
+    /// How much of it was seen.
+    pub percent: u8,
+    /// The episodes after it, each with a picture.
+    pub next: Vec<(String, Option<PathBuf>)>,
 }
 
 /// The window.
@@ -59,6 +78,9 @@ impl DecorWindow {
             Decor::Handheld(handheld) => &handheld.drawing,
             _ => Drawing::of(system),
         });
+        if shown.video != before.video {
+            self.show_video(shown.video.as_ref(), before.video.as_ref())?;
+        }
         if shown.cover != before.cover {
             let cover = shown.cover.as_deref().and_then(load).unwrap_or_default();
             self.set("ground", Value::Brush(ground_of(&cover).into()))?;
@@ -104,6 +126,29 @@ impl DecorWindow {
             if text != before {
                 self.set(name, shared(text))?;
             }
+        }
+        Ok(())
+    }
+
+    fn show_video(&self, video: Option<&Video>, before: Option<&Video>) -> Result<()> {
+        let kind = video.map_or("", |_| "video");
+        self.set("kind", shared(kind))?;
+        let Some(video) = video else { return Ok(()) };
+        self.set("title-of-video", shared(&video.title))?;
+        self.set("is-episode", Value::Bool(video.is_episode))?;
+        self.set("line", shared(&video.line))?;
+        self.set("left", shared(&video.left))?;
+        self.set("percent", Value::Number(video.percent.into()))?;
+        if before.map(|before| &before.next) != Some(&video.next) {
+            let next = video.next.iter().map(|(name, picture)| {
+                let picture = picture.as_deref().and_then(load).unwrap_or_default();
+                let fields = [
+                    ("name".to_owned(), shared(name)),
+                    ("picture".to_owned(), Value::Image(picture)),
+                ];
+                Value::Struct(Struct::from_iter(fields))
+            });
+            self.set("next", model(next.collect::<Vec<_>>().into_iter()))?;
         }
         Ok(())
     }

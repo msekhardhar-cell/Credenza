@@ -365,6 +365,11 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Our own programs draw it themselves*, in their window, and are told by `hub-pipe`. The compositor is for programs that know nothing of Hub.
     Beside a comic are those before and after it in its folder. Music is a record that turns while it plays, with the lyrics beside it; the list
     takes the place of the record. What is around has the color of the cover.
+  - *A decorated video has its own colors around it*, with its title, how much is left and the next episodes. The compositor makes 16x9 fields of color of
+    each frame and spreads them over the screen (`glow.rs`). mpv leaves out the black borders of a wide movie there.
+  - *A video on the full screen is still shown by the desktop*, as the compositor has no HDR. So mpv is started once more to have it decorated, and goes on where it was, with
+    the same tracks (`mpv/left.rs`). Back on the full screen it stays in the compositor until it ends, without HDR. *Measured* with 4K at 60 frames a second:
+    no frame is lost while it plays, with the colors around it or without.
   - *What changes around a game is drawn with the next frame of it.* By itself it would take the place of that frame, and the game would be seen later.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.

@@ -107,7 +107,7 @@ impl Handoff {
             }
             Some(ContentKind::Video) => {
                 let viewing = self.viewing.borrow();
-                let told = viewing.as_ref().map(|(viewing, _)| viewing.set_aside(on));
+                let told = viewing.as_ref().map(|viewed| viewed.viewing.set_aside(on));
                 // One that cannot be told is held, as a game is.
                 if !on || told != Some(true) {
                     playing.running.hold(on);

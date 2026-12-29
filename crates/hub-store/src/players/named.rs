@@ -36,6 +36,7 @@ const VIDEOS: Names = &[
     ("resume", RESUME_VIDEO),
     (HARDWARE_DECODING, HARDWARE_DECODING),
     (PASSTHROUGH, PASSTHROUGH),
+    (MODE, VIDEO_MODE),
 ];
 const MUSIC: Names = &[
     (REPLAY_GAIN, REPLAY_GAIN),
@@ -96,7 +97,7 @@ impl PlayerSetting {
             SCALE => numbers(SCALES),
             ANTIALIASING => numbers(SAMPLES),
             ASPECT => names(&ASPECTS),
-            MODE | COMIC_MODE | MUSIC_MODE => names(&MODES),
+            MODE | COMIC_MODE | MUSIC_MODE | VIDEO_MODE => names(&MODES),
             SPEED => numbers(SPEEDS),
             RUN_AHEAD => numbers(0..=MOST_RUN_AHEAD),
             AUDIO_LANGUAGE | SUBTITLE_LANGUAGE => numbers(LANGUAGES),

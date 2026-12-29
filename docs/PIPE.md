@@ -76,7 +76,7 @@ It has no messages of its own. Told to end, it stops copying and deletes what is
 | From | Method | Params | |
 |---|---|---|---|
 | Hub | `hold` | `on` | To hold the player where it is, or let it go on. The window stays and answers the desktop |
-| Hub | `region` | `part` | To have the player in this part of the sheet, or on the whole screen if that is `null`: an array with how far from the left and from the top, how wide and how high, in fractions. The sheet is the largest 16:9 in the middle of the screen |
+| Hub | `region` | `part`, `glow` | To have the player in this part of the sheet, or on the whole screen if that is `null`: an array with how far from the left and from the top, how wide and how high, in fractions. The sheet is the largest 16:9 in the middle of the screen. With `glow`, the colors of the player are all around it, under the window that Hub has there |
 | Program | `listens` | `display` | Hub's own windows can come to the Wayland display of this name. The first is under the player, and any other over it |
 | Program | `shown` | | The player shows something, and with it the window opened |
 | Program | `overlay` | | Shift+Tab was pressed. Only with `--overlay-key`, and then the player does not hear it |

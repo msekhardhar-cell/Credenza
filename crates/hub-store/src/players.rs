@@ -156,6 +156,7 @@ const BACKGROUND: &str = "background";
 /// Not as for games, as names are told apart by themselves.
 const COMIC_MODE: &str = "comic-mode";
 const MUSIC_MODE: &str = "music-mode";
+const VIDEO_MODE: &str = "video-mode";
 
 const REPLAY_GAIN: &str = "replay-gain";
 const GAPLESS: &str = "gapless";
@@ -181,7 +182,7 @@ const AUDIO_DELAY: &str = "audio-delay";
 const SUBTITLE_DELAY: &str = "subtitle-delay";
 
 /// Those for videos.
-const VIDEO_NAMES: [&str; 15] = [
+const VIDEO_NAMES: [&str; 16] = [
     AUDIO_LANGUAGE,
     SUBTITLE_LANGUAGE,
     SUBTITLES,
@@ -197,6 +198,7 @@ const VIDEO_NAMES: [&str; 15] = [
     SUBTITLE_TRACK,
     AUDIO_DELAY,
     SUBTITLE_DELAY,
+    VIDEO_MODE,
 ];
 
 const SHAPES: [(VideoShape, &str); 4] = [
@@ -365,6 +367,7 @@ fn video_rows(settings: &VideoSettings) -> Vec<(&'static str, String)> {
         subtitle_track,
         audio_delay,
         subtitle_delay,
+        mode,
     } = settings;
     let switch = |on: &Option<bool>| on.map(|on| on.to_string());
     let rows = [
@@ -389,6 +392,7 @@ fn video_rows(settings: &VideoSettings) -> Vec<(&'static str, String)> {
             SUBTITLE_DELAY,
             subtitle_delay.map(|delay| delay.to_string()),
         ),
+        (VIDEO_MODE, mode.and_then(|mode| name_in(&MODES, mode))),
     ];
     let set = rows.into_iter();
     set.filter_map(|(name, value)| Some((name, value?)))
@@ -414,6 +418,7 @@ fn set_video(settings: &mut VideoSettings, name: &str, value: &str) -> Option<()
         SUBTITLE_TRACK => settings.subtitle_track = Some(value.parse().ok()?),
         AUDIO_DELAY => settings.audio_delay = Some(value.parse().ok()?),
         SUBTITLE_DELAY => settings.subtitle_delay = Some(value.parse().ok()?),
+        VIDEO_MODE => settings.mode = Some(value_in(&MODES, value)?),
         _ => return None,
     }
     Some(())
@@ -762,6 +767,7 @@ mod tests {
             subtitle_track: Some(3),
             audio_delay: Some(-100),
             subtitle_delay: Some(2500),
+            mode: Some(Mode::Decorated),
         };
         let kind = Scope::Kind(ContentKind::Video);
         store.set_videos(std::slice::from_ref(&kind), None, &everything);

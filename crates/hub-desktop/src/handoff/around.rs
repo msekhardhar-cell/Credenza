@@ -1,4 +1,4 @@
-//! Games that the `hub-compositor` shows (ADR-0088), and what Hub has around them: the program of
+//! Games and videos that the `hub-compositor` shows (ADR-0088), and what Hub has around them: the program of
 //! [`surround`].
 
 use std::cell::{Cell, Ref, RefCell};
@@ -23,7 +23,7 @@ use crate::surround::{self, Asked, Press};
 /// Turns the compositor off if it is `off`: the desktop shows games then, all over the screen.
 const VARIABLE: &str = "CREDENZA_COMPOSITOR";
 
-/// Whether games are shown by the compositor, which there is for Linux only.
+/// Whether the compositor shows anything, which there is for Linux only.
 pub fn compositor_is_on() -> bool {
     cfg!(target_os = "linux") && std::env::var_os(VARIABLE).is_none_or(|value| value != "off")
 }
@@ -32,7 +32,7 @@ pub fn compositor_is_on() -> bool {
 pub struct Frame {
     pub mode: Mode,
     /// What it is, unless there is nothing to show around it.
-    pub game: Option<Played>,
+    pub played: Option<Played>,
 }
 
 impl Frame {
@@ -40,7 +40,7 @@ impl Frame {
     pub fn whole() -> Self {
         Self {
             mode: Mode::Fullscreen,
-            game: None,
+            played: None,
         }
     }
 }
@@ -69,7 +69,7 @@ pub(super) struct Framed {
     /// Nothing if the compositor starts the player.
     apart: Option<Apart>,
     pub(super) mode: Mode,
-    pub(super) game: Option<Played>,
+    pub(super) played: Option<Played>,
     /// When it was seen first.
     pub(super) since: Option<Instant>,
     _awake: Awake,
@@ -219,7 +219,7 @@ impl Handoff {
     ) -> Framed {
         let key = has_overlay && self.storage.settings.borrow().overlay_key();
         let program = own_program(compositor::PROGRAM);
-        let part = frame.game.as_ref().and_then(|game| game.part(frame.mode));
+        let part = frame.played.as_ref().and_then(|it| it.part(frame.mode));
         let socket = plain.is_of_system().then(new_socket).flatten();
         let plan = match &socket {
             Some(socket) => compositor::wait(&program, part, key, socket),
@@ -234,7 +234,7 @@ impl Handoff {
                 beside: None,
             }),
             mode: frame.mode,
-            game: frame.game,
+            played: frame.played,
             since: None,
             _awake: Awake::keep(title),
         }
@@ -367,7 +367,7 @@ mod tests {
             plain: LaunchPlan::new("emulator"),
             apart,
             mode: Mode::Fullscreen,
-            game: None,
+            played: None,
             since: is_shown.then(Instant::now),
             _awake: Awake::nothing(),
         }

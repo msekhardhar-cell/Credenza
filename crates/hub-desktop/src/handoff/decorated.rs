@@ -1,4 +1,4 @@
-//! Games that have a part of the screen, with what is around them (ADR-0090), and going from that to
+//! Games and videos that have a part of the screen, with what is around them (ADR-0090), and going from that to
 //! the whole screen and back.
 
 use std::path::PathBuf;
@@ -7,6 +7,7 @@ use std::time::Duration;
 use hub_core::decor::{self, Area};
 use hub_core::{Buttons, ContentKind, ItemId, Mode, System};
 use hub_display::window::decor::Shown;
+use hub_players::compositor::Part;
 use hub_players::{comic, compositor};
 use hub_traits::Control;
 
@@ -17,8 +18,20 @@ use crate::when;
 /// How often to look at what is pressed: about each frame.
 const LOOK_AT_BUTTONS_EVERY: Duration = Duration::from_millis(16);
 
-/// What there is to show around a game.
-pub struct Played {
+/// What there is to show something around.
+pub enum Played {
+    Game(PlayedGame),
+    Video(PlayedVideo),
+}
+
+/// A video, and where it is then. What there is to say about it changes while it plays.
+pub struct PlayedVideo {
+    pub id: ItemId,
+    pub area: Area,
+}
+
+/// A game.
+pub struct PlayedGame {
     pub id: ItemId,
     pub title: String,
     pub system: System,
@@ -31,10 +44,22 @@ pub struct Played {
 
 impl Played {
     /// Which part of the screen it has.
-    pub(super) fn part(&self, mode: Mode) -> Option<Area> {
-        (mode == Mode::Decorated).then_some(self.area)
+    pub(super) fn part(&self, mode: Mode) -> Option<Part> {
+        let part = match self {
+            Self::Game(game) => Part {
+                area: game.area,
+                glow: false,
+            },
+            Self::Video(video) => Part {
+                area: video.area,
+                glow: true,
+            },
+        };
+        (mode == Mode::Decorated).then_some(part)
     }
+}
 
+impl PlayedGame {
     /// The buttons of the console that are pressed where the user has these `held`.
     fn pressed(&self, held: &[Control]) -> Vec<usize> {
         let pressed = decor::pressed(&self.buttons, held);
@@ -47,12 +72,26 @@ impl Handoff {
     /// Has what is around the game show what is so now.
     pub(super) fn decorate(&self, framed: &Framed) {
         let around = self.over.around.borrow();
-        let (Some(around), Some(game)) = (&*around, &framed.game) else {
+        let (Some(around), Some(played)) = (&*around, &framed.played) else {
             return;
         };
         if framed.mode == Mode::Fullscreen {
             return around.decorate(Shown::default());
         }
+        let game = match played {
+            Played::Game(game) => game,
+            Played::Video(video) => {
+                let (id, reached) = match &*self.viewing.borrow() {
+                    Some(viewed) => (viewed.shown, viewed.reached),
+                    None => (video.id, None),
+                };
+                let video = Some(self.session.beside_video(id, reached));
+                return around.decorate(Shown {
+                    video,
+                    ..Shown::default()
+                });
+            }
+        };
         let texts = self.storage.texts();
         let time = self.storage.settings.borrow().time();
         let played = framed.since.map_or(0, |since| since.elapsed().as_secs());
@@ -73,6 +112,7 @@ impl Handoff {
             },
             clock: time.bar_time(&when::now(time.zone), texts),
             pressed: game.pressed(&held),
+            video: None,
         });
     }
 
@@ -95,7 +135,10 @@ impl Handoff {
     fn show_buttons(&self) {
         let playing = self.playing.borrow();
         let framed = playing.as_ref().and_then(|it| it.framed.as_ref());
-        match framed.filter(|framed| framed.mode == Mode::Decorated) {
+        let is_game = |framed: &&Framed| {
+            framed.mode == Mode::Decorated && matches!(framed.played, Some(Played::Game(_)))
+        };
+        match framed.filter(is_game) {
             Some(framed) => self.decorate(framed),
             None => self.buttons_timer.stop(),
         }
@@ -107,7 +150,7 @@ impl Handoff {
         let now = match playing.as_ref() {
             None => Some(self.music.mode()),
             Some(playing) => match &playing.framed {
-                Some(framed) => framed.game.as_ref().map(|_| framed.mode),
+                Some(framed) => framed.played.as_ref().map(|_| framed.mode),
                 None => playing.own_mode,
             },
         };
@@ -129,7 +172,10 @@ impl Handoff {
             self.music.set_mode(mode);
             return self.frontend.refresh();
         };
-        if let (Some(own), Some(comic)) = (&mut playing.own_mode, playing.shown) {
+        let kind = playing.item.as_ref().map(|item| item.kind);
+        if let (Some(ContentKind::Comic), Some(own), Some(comic)) =
+            (kind, &mut playing.own_mode, playing.shown)
+        {
             *own = mode;
             self.session.set_mode((ContentKind::Comic, comic), mode);
             if let Some(line) = comic::decorated(mode == Mode::Decorated) {
@@ -139,11 +185,29 @@ impl Handoff {
             return self.frontend.refresh();
         }
         let Some(framed) = &mut playing.framed else {
-            return;
+            let video = self.viewing.borrow();
+            let Some(viewed) = &*video else { return };
+            // The desktop shows it all over the screen, and the compositor will have another.
+            let Some(left) = viewed.viewing.left() else {
+                return;
+            };
+            self.session
+                .set_mode((ContentKind::Video, viewed.shown), mode);
+            playing.left = Some(left);
+            return playing.running.stop();
         };
-        let Some(game) = &framed.game else { return };
-        self.session.set_mode((ContentKind::Game, game.id), mode);
-        let line = compositor::region(game.part(mode));
+        let id = match &framed.played {
+            Some(Played::Game(game)) => (ContentKind::Game, game.id),
+            Some(Played::Video(video)) => {
+                let viewing = self.viewing.borrow();
+                let shown = viewing.as_ref().map_or(video.id, |viewed| viewed.shown);
+                (ContentKind::Video, shown)
+            }
+            None => return,
+        };
+        self.session.set_mode(id, mode);
+        let part = framed.played.as_ref().and_then(|played| played.part(mode));
+        let line = compositor::region(part);
         framed.mode = mode;
         // Before there is room for it.
         self.decorate(framed);

@@ -70,8 +70,8 @@ These are project laws. Do not violate them without explicit human approval.
    the audio device and pauses it.
    **The overlay (ADR-0084)** is a window of Hub's own above the player, which is set aside
    meanwhile: a game is held, a video pauses, and our programs leave the gamepad alone.
-   **A game may have a part of the screen (ADR-0088):** the first-party `hub-compositor` shows the finished frames
-   of games where Hub says, and Hub's own windows around and over them (ADR-0090). Hub reads there which buttons are
+   **A game or a video may have a part of the screen (ADR-0088, ADR-0090):** the first-party `hub-compositor` shows the finished frames
+   of the player where Hub says, and Hub's own windows around and over them. Hub reads there which buttons are
    pressed, to show them, and keeps none. The compositor neither emulates nor decodes. Nothing is
    injected into a player, and no button is kept from one that runs. (ADR-0012, ADR-0014)
 3. **No in-app content engines.** Hub decodes and renders no content: comics and
@@ -101,7 +101,7 @@ These are project laws. Do not violate them without explicit human approval.
 5. **Slint presents the UI.** The frontend is a single Slint window using Slint's
    standard renderer. Do **not** build a custom wgpu compositor for it and do **not**
    depend on the `wgpu` crate directly. The `hub-compositor` is no part of the frontend: it only
-   places windows of games and what is around them (ADR-0088). Below the scene, and only there, `hub-shader`
+   places windows of games and videos and what is around them (ADR-0088). Below the scene, and only there, `hub-shader`
    draws the backdrop with OpenGL, through Slint's rendering notifier. All GLSL, OpenGL
    and `unsafe` for it stays in that crate. The `music-player` uses it too, for what moves with
    the music. (ADR-0012, ADR-0032, ADR-0038)
@@ -122,7 +122,7 @@ These are project laws. Do not violate them without explicit human approval.
 | UI engine      | Slint (`~1.19`) + `slint_interpreter` for runtime skins; Slint's standard renderer presents the window |
 | Backdrops      | `hub-shader`: GLSL on `glow`, drawings by `resvg`, below the Slint scene; the theme's `backdrop.slint` where that is not possible (ADR-0032) |
 | Games          | **External RetroArch** (child process), built from `vendor/retroarch` with cores and shaders in fixed versions, SDL2 for gamepads; and emulators that Hub installs or the user adds (ADR-0041); programs of the user, run directly (ADR-0079) |
-| Showing games  | `hub-compositor`: a Wayland compositor on `smithay` in a window of the desktop (`winit`, OpenGL), without X11; started & supervised like a player, with the emulator as its child (ADR-0088), or beside a program of the system (ADR-0089) |
+| Showing games and decorated videos | `hub-compositor`: a Wayland compositor on `smithay` in a window of the desktop (`winit`, OpenGL), without X11; started & supervised like a player, with the emulator as its child (ADR-0088), or beside a program of the system (ADR-0089) |
 | Installing emulators | `hub-installer`: fixed versions, checked by SHA-256, on threads of its own; files come through the `Downloads` port, which the host has on `ureq` (ADR-0081, ADR-0082) |
 | Video          | **External mpv** (child process), with a Lua script for the controls (ADR-0039, ADR-0040) |
 | Comics         | **First-party external app** `comic-reader`: `zip`, `image` (JPEG, PNG, WebP), `fast_image_resize`; its interface is compiled in with `slint-build`; launched & supervised like a player (ADR-0014, ADR-0036) |
@@ -229,7 +229,7 @@ Priority when principles clash: **Correct & Safe → Clear → Simple → Fast.*
 - Embed, wrap, or reimplement a player — hand off to external players (RetroArch,
   mpv, and the first-party `music-player`/`comic-reader`). (ADR-0012, ADR-0014)
 - Draw the UI with a compositor of our own or depend on the `wgpu` crate directly — Slint
-  presents the UI. The `hub-compositor` is for games alone. (ADR-0012, ADR-0088)
+  presents the UI. The `hub-compositor` is for games and videos alone. (ADR-0012, ADR-0088, ADR-0090)
 - Render or decode content inside the Hub process — comics and music run in the
   first-party external apps; hand off and supervise. (ADR-0014)
 - Run audio decode/mix on async tasks instead of dedicated threads.

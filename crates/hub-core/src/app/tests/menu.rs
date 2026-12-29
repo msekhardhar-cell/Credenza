@@ -392,7 +392,7 @@ fn videos_are_set_up_for_all_a_show_and_an_episode() {
     press(&mut app, &[&[PrevTab][..], &[Down; 6], &[Confirm]].concat());
     let first = rows(&app).iter().position(|row| row.0 == "Audio language");
     let first = first.unwrap();
-    assert_eq!(rows(&app).len() - first, 10);
+    assert_eq!(rows(&app).len() - first, 11);
     press(&mut app, &vec![Down; first]);
     press(&mut app, &[Confirm]);
     assert_eq!(
@@ -417,14 +417,14 @@ fn videos_are_set_up_for_all_a_show_and_an_episode() {
     assert_eq!(app.view().heading, "Video");
     press(&mut app, &[Right, Menu, Down, Confirm]);
     assert_eq!(menu_title(&app), "S");
-    assert_eq!(rows(&app).len(), 8);
+    assert_eq!(rows(&app).len(), 9);
     assert_eq!(rows(&app)[0].1, "Not set · Chinese");
     assert_eq!(rows(&app)[2].1, "Not set · Off");
     let show = set_up(&mut app, &[Down, Down, Down, Confirm, Down, Confirm]);
     assert_eq!(show, [Scope::Group(Group::Show("S".into()))]);
     press(&mut app, &[Menu, Confirm, Menu, Down, Down, Confirm]);
     assert_eq!(menu_title(&app), "e");
-    assert_eq!(rows(&app).len(), 13);
+    assert_eq!(rows(&app).len(), 14);
     assert_eq!(rows(&app)[3].1, "Not set · 110%");
     let delayed = set_up(
         &mut app,

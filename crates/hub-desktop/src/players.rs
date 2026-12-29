@@ -10,7 +10,7 @@ use hub_core::{
 use hub_players::comic::{self, ComicReader};
 use hub_players::emulator::Emulators;
 use hub_players::files;
-use hub_players::mpv::VideoPlayer;
+use hub_players::mpv::{Begin, VideoPlayer};
 use hub_players::music::{self, Listening, MusicPlayer, Track};
 use hub_players::retroarch::Install;
 use hub_traits::LaunchPlan;
@@ -134,10 +134,10 @@ impl Players {
     }
 
     /// How to play `video`, and the episodes around it, as is `chosen` for each. The controls
-    /// are in the words of `texts`. If `anew`, it does not go on where it was left.
+    /// are in the words of `texts`.
     pub fn watch(
         &self,
-        (video, anew): (&LibraryItem, bool),
+        (video, begin): (&LibraryItem, &Begin),
         (state, chosen): (&AppState, &Chosen),
         texts: &Texts,
         gamepad_mappings: Vec<String>,
@@ -149,7 +149,7 @@ impl Players {
         });
         let all = chosen.videos(&Scope::Kind(ContentKind::Video));
         self.video
-            .launch_plan(episodes, (start, anew), (&all, texts), gamepad_mappings)
+            .launch_plan(episodes, (start, begin), (&all, texts), gamepad_mappings)
     }
 
     /// How to play the video of the screen `capture`, as is `chosen` for all videos.
@@ -172,7 +172,11 @@ impl Players {
             ..chosen.videos(&Scope::Kind(ContentKind::Video))
         };
         let videos = std::iter::once((&video, VideoSettings::default(), None));
-        self.video
-            .launch_plan(videos, (0, false), (&all, texts), gamepad_mappings)
+        self.video.launch_plan(
+            videos,
+            (0, &Begin::default()),
+            (&all, texts),
+            gamepad_mappings,
+        )
     }
 }

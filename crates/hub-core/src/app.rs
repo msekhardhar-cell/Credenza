@@ -623,6 +623,11 @@ impl AppState {
         players.for_video(&scopes_of(video, &self.names))
     }
 
+    /// The mode that the settings of `players` have for `video`.
+    pub fn video_mode(&self, video: &LibraryItem, players: &Players) -> Mode {
+        players.mode_of_video(&scopes_of(video, &self.names))
+    }
+
     /// How far the user is with each item.
     pub fn progress(&self) -> &Progress {
         &self.progress

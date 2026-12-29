@@ -14,15 +14,30 @@ pub use hub_pipe::compositor::Said;
 /// The file name of the compositor, without what the platform adds to it.
 pub const PROGRAM: &str = "hub-compositor";
 
+/// Tells the player that something of its colors is behind it, where it shows nothing itself.
+const GLOW: &str = "HUB_GLOW";
+
+/// What of the screen the player has.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Part {
+    pub area: Area,
+    /// Whether what is around it has its colors.
+    pub glow: bool,
+}
+
 /// Has what `plan` starts shown by the `compositor`, in this `part` of the sheet or else all over
 /// the screen. If `overlay_key`, Shift+Tab is
 /// heard by that and not by the player.
 pub fn show(
     plan: LaunchPlan,
     compositor: &Path,
-    part: Option<Area>,
+    part: Option<Part>,
     overlay_key: bool,
 ) -> LaunchPlan {
+    let plan = match part {
+        Some(Part { glow: true, .. }) => plan.env(GLOW, "1"),
+        _ => plan,
+    };
     let args = arguments(part, overlay_key).into_iter();
     let args = args.chain(["--".into()]);
     plan.started_by(compositor, args).piped(hub_pipe::quit())
@@ -31,7 +46,7 @@ pub fn show(
 /// Has the `compositor` show in the same way what comes to the `socket`, which is there once it
 /// [listens](Said::Listens). For programs that it cannot start, as they are outside of the sandbox
 /// that it is in.
-pub fn wait(compositor: &Path, part: Option<Area>, overlay_key: bool, socket: &Path) -> LaunchPlan {
+pub fn wait(compositor: &Path, part: Option<Part>, overlay_key: bool, socket: &Path) -> LaunchPlan {
     LaunchPlan::new(compositor)
         .args(arguments(part, overlay_key))
         .arg("--socket")
@@ -57,11 +72,12 @@ const RATHER_WAYLAND: &[(&str, &str)] = &[
     ("SDL_VIDEO_DRIVER", "wayland,x11"),
 ];
 
-fn arguments(part: Option<Area>, overlay_key: bool) -> Vec<String> {
+fn arguments(part: Option<Part>, overlay_key: bool) -> Vec<String> {
     let mut args = vec!["--stdio".into()];
-    if let Some(part) = part {
-        let part = part.fractions().map(|fraction| fraction.to_string());
+    if let Some(Part { area, glow }) = part {
+        let part = area.fractions().map(|fraction| fraction.to_string());
         args.extend(["--region".into(), part.join(",")]);
+        args.extend(glow.then(|| "--glow".into()));
     }
     args.extend(overlay_key.then(|| "--overlay-key".into()));
     args
@@ -73,9 +89,11 @@ pub fn hold(on: bool) -> Option<String> {
 }
 
 /// The line that gives the player this `part`, or all of the screen.
-pub fn region(part: Option<Area>) -> Option<String> {
-    let part = part.map(Area::fractions);
-    hub_pipe::line(&Asked::Region { part })
+pub fn region(part: Option<Part>) -> Option<String> {
+    hub_pipe::line(&Asked::Region {
+        part: part.map(|part| part.area.fractions()),
+        glow: part.is_some_and(|part| part.glow),
+    })
 }
 
 /// What it said with this `line`.
@@ -100,12 +118,13 @@ mod tests {
             height: 540,
         };
         let shown = |part, key| show(plan.clone(), "/opt/hub-compositor".as_ref(), part, key);
-        let left = shown(Some(area), true);
+        let left = shown(Some(Part { area, glow: true }), true);
         assert_eq!(left.program(), Path::new("/opt/hub-compositor"));
         let expected = [
             "--stdio",
             "--region",
             "0.05,0.125,0.75,0.75",
+            "--glow",
             "--overlay-key",
             "--",
             "/opt/emulator",
@@ -113,10 +132,12 @@ mod tests {
             "a b.iso",
         ];
         assert_eq!(left.args_slice(), expected);
-        assert_eq!(left.env_slice(), plan.env_slice());
+        let env = [("A".into(), "1".into()), (GLOW.into(), "1".into())];
+        assert_eq!(left.env_slice(), env);
         assert_eq!(left.files(), plan.files());
         assert!(left.pipe().is_some());
         let whole = shown(None, false);
+        assert_eq!(whole.env_slice(), plan.env_slice());
         assert_eq!(whole.args_slice()[..3], ["--stdio", "--", "/opt/emulator"]);
     }
 

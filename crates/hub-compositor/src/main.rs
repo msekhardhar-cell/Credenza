@@ -3,13 +3,15 @@
 //! It is what the screen is to the player: a Wayland compositor, itself in a window of the desktop.
 //! Players hand it their finished frames in the memory of the graphics card, as they would to the
 //! desktop, so nothing is put into them. [`screen`] is what they speak to, [`draw`] puts their windows
-//! where [`region`] says, [`input`] passes on the keyboard and the mouse, whose pointer a game can
+//! where [`region`] says, [`glow`] makes light
+//! of them, [`input`] passes on the keyboard and the mouse, whose pointer a game can
 //! [`lock`], and [`child`] is the player itself, unless Hub starts that. Gamepads are read by the player from the system, and never come by here.
 
 #![deny(unsafe_code)]
 
 mod child;
 mod draw;
+mod glow;
 mod input;
 mod lock;
 mod mouse;
@@ -76,6 +78,7 @@ fn run(options: &Options) -> Result<u8> {
     let mouse = Mouse::of(backend.window());
     let display = Display::new()?;
     let mut screen = Screen::new(display, &events, backend, options.region)?;
+    screen.has_glow = options.glow;
     let path = match &options.player {
         Whom::Program(..) => None,
         Whom::Comes(path) => Some(path.as_path()),
@@ -121,10 +124,10 @@ fn run(options: &Options) -> Result<u8> {
         handle
             .insert_source(heard, |event, (), screen| match event {
                 Event::Msg(Heard::Asked(Asked::Hold { on })) => screen.hold(on),
-                Event::Msg(Heard::Asked(Asked::Region { part })) => match part {
-                    None => screen.place(Region::Whole),
+                Event::Msg(Heard::Asked(Asked::Region { part, glow })) => match part {
+                    None => screen.place(Region::Whole, glow),
                     Some(part) => match Region::part(part.map(f64::from)) {
-                        Some(region) => screen.place(region),
+                        Some(region) => screen.place(region, glow),
                         None => tracing::warn!(?part, "this is no part of the screen"),
                     },
                 },

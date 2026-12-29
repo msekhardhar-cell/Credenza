@@ -1,4 +1,4 @@
-//! Where games are when they do not have the whole screen, and what is around them (ADR-0090).
+//! Where games and videos are when they do not have the whole screen, and what is around them (ADR-0090).
 //!
 //! All is on a sheet of [`WIDTH`] by [`HEIGHT`], which is as large as it can be in the middle of
 //! the screen.
@@ -44,6 +44,13 @@ const BESIDE_GAMEPAD: Area = Area {
     y: 60,
     width: 800,
     height: 600,
+};
+/// Where videos are, with what comes next beside them.
+const BESIDE_EPISODES: Area = Area {
+    x: 48,
+    y: 48,
+    width: 928,
+    height: 522,
 };
 const ABOVE_TITLE: Area = Area {
     x: 112,
@@ -105,6 +112,21 @@ pub fn area(system: System, aspect: Aspect) -> Area {
         Decor::Handheld(handheld) => handheld.screen.shaped(shape),
         // Games for it take any size, and most are made for a wide one.
         Decor::Pc => ABOVE_TITLE,
+    }
+}
+
+/// How many of the episodes that come next there is room for.
+pub const NEXT_EPISODES: usize = 3;
+
+/// Where a video is: in the middle, unless it is one of several `episodes`.
+pub fn area_of_video(episodes: bool) -> Area {
+    let x = match episodes {
+        true => BESIDE_EPISODES.x,
+        false => (WIDTH - BESIDE_EPISODES.width) / 2,
+    };
+    Area {
+        x,
+        ..BESIDE_EPISODES
     }
 }
 

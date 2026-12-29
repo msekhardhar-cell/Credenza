@@ -6,6 +6,12 @@ Credenza plays videos in [mpv](https://mpv.io) (ADR-0039). It has to be installe
 Opening an episode plays it and then the ones after it in its show. A movie is played alone. Credenza
 is back when the last one ends, or when mpv is left. Music that was playing pauses meanwhile.
 
+## Full screen or decorated
+
+*Display* in *Settings › Video*, and in the menu of a show or a video, says whether a video has the whole screen or a part of it, with
+its colors around it, what it is, how much is left and the next episodes (ADR-0090). The overlay changes that while it plays: mpv is
+started once more then, and goes on at the same place with the same audio and subtitles. A decorated video is shown without HDR.
+
 ## Controls
 
 Credenza brings a script, `hub.lua`, that draws the controls in mpv (ADR-0040). They take the place of

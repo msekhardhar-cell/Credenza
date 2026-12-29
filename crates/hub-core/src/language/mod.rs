@@ -471,6 +471,8 @@ pub struct WatchedTexts {
     pub left_at: fn(u32, u32) -> String,
     /// So many seconds.
     pub duration: fn(u32) -> String,
+    /// So many seconds that are still to come.
+    pub left: fn(u32) -> String,
 }
 
 /// Watching videos in mpv: the menu a gamepad opens there, and setting it up.

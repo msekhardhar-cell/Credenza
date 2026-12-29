@@ -15,9 +15,9 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hub_core::language::MessageTexts;
-use hub_core::{ContentKind, ItemId, KeptItem, Mode, MusicAction};
+use hub_core::{ContentKind, ItemId, KeptItem, Mode, MusicAction, Reached};
 use hub_players::comic;
-use hub_players::mpv::{Viewing, Watched};
+use hub_players::mpv::{Left, Viewing, Watched};
 use hub_players::music::{self, Ask, Listening, Music, Turn};
 use hub_traits::{Ended, LaunchError, LaunchPlan, Report, Reporter, Running, Supervisor};
 
@@ -32,7 +32,7 @@ mod overlay;
 
 use around::Framed;
 pub use around::{Frame, compositor_is_on};
-pub use decorated::Played;
+pub use decorated::{Played, PlayedGame, PlayedVideo};
 use overlay::Over;
 
 /// How often to look for what is reported of a player.
@@ -92,7 +92,7 @@ pub struct Handoff {
     devices_timer: Rc<slint::Timer>,
     playing: RefCell<Option<Playing>>,
     /// What mpv shows, while that has the screen.
-    viewing: RefCell<Option<(Viewing, ItemId)>>,
+    viewing: RefCell<Option<Viewed>>,
     /// Looks for reports.
     timer: slint::Timer,
     music: Music,
@@ -103,6 +103,14 @@ pub struct Handoff {
     buttons_timer: slint::Timer,
     over: Over,
     this: Weak<Self>,
+}
+
+/// The mpv that has the screen.
+struct Viewed {
+    viewing: Viewing,
+    /// The video that it shows now, and how far that is.
+    shown: ItemId,
+    reached: Option<Reached>,
 }
 
 /// The player that has the screen.
@@ -123,9 +131,11 @@ pub struct Playing {
     was_found: bool,
     /// What there is about the compositor that shows it, if one does.
     framed: Option<Framed>,
-    /// The mode of a player of ours, which has what is around in its own window. Nothing if it
-    /// has none, or cannot be told.
+    /// The mode of what has no compositor and can have another one all the same: comics, which
+    /// have what is around in their own window, and videos, which are opened once more.
     own_mode: Option<Mode>,
+    /// Where the video was that is opened once more, when this has ended.
+    left: Option<Left>,
     /// Whether it was counted that the item was played.
     is_counted: bool,
 }
@@ -161,6 +171,7 @@ pub fn still_playing(storage: &Storage, supervisor: &dyn Supervisor) -> Option<P
                     changes_files: false,
                     framed: None,
                     own_mode: None,
+                    left: None,
                     is_counted: true,
                 });
             }
@@ -319,8 +330,11 @@ impl Handoff {
         // The overlay is for what is played.
         let has_overlay = item.is_some();
         let framed = frame.map(|frame| self.frame((&title, has_overlay), plan.clone(), frame));
-        let comic = item.as_ref().filter(|item| item.kind == ContentKind::Comic);
-        let own_mode = comic.map(|comic| self.session.mode_of_comic(comic.id));
+        let own_mode = item.as_ref().and_then(|item| match item.kind {
+            ContentKind::Comic => Some(self.session.mode_of_comic(item.id)),
+            ContentKind::Video if framed.is_none() && compositor_is_on() => Some(Mode::Fullscreen),
+            _ => None,
+        });
         let (report, reports) = reporter();
         let plan = framed.as_ref().map_or(&plan, Framed::plan);
         let running = self.supervisor.start(plan, report);
@@ -335,6 +349,7 @@ impl Handoff {
             changes_files: false,
             framed,
             own_mode,
+            left: None,
             is_counted: false,
         });
     }
@@ -422,8 +437,11 @@ impl Handoff {
             && item.kind == ContentKind::Video
         {
             let viewing = self.session.players().video.follow();
-            self.viewing
-                .replace(viewing.map(|viewing| (viewing, item.id)));
+            self.viewing.replace(viewing.map(|viewing| Viewed {
+                viewing,
+                shown: item.id,
+                reached: None,
+            }));
         }
         self.playing.replace(Some(playing));
         let this = self.this.clone();
@@ -436,19 +454,23 @@ impl Handoff {
             .start(slint::TimerMode::Repeated, POLL_EVERY, poll);
     }
 
-    /// Keeps how far videos were watched, and says which one is on the screen now.
-    fn follow_video(&self) {
-        let mut viewing = self.viewing.borrow_mut();
-        let Some((viewing, shown)) = &mut *viewing else {
-            return;
+    /// Keeps how far videos were watched, and says which one is on the screen now. Returns whether
+    /// there was anything new.
+    fn follow_video(&self) -> bool {
+        let mut viewed = self.viewing.borrow_mut();
+        let Some(viewed) = &mut *viewed else {
+            return false;
         };
-        for watched in viewing.take() {
-            let item = self.keep(&watched);
-            if item.id != *shown {
-                *shown = item.id;
+        let news = viewed.viewing.take();
+        for watched in &news {
+            let item = self.keep(watched);
+            viewed.reached = Some(watched.reached());
+            if item.id != viewed.shown {
+                viewed.shown = item.id;
                 self.session.set_playing(&item.title, Some(item.id));
             }
         }
+        !news.is_empty()
     }
 
     fn keep(&self, watched: &Watched) -> KeptItem {
@@ -489,11 +511,14 @@ impl Handoff {
     }
 
     fn poll(&self) {
-        self.follow_video();
+        let is_further = self.follow_video();
         self.follow_buttons();
         self.follow_overlay();
         let mut current = self.playing.borrow_mut();
         let Some(playing) = &mut *current else { return };
+        if let Some(framed) = playing.framed.as_ref().filter(|_| is_further) {
+            self.decorate(framed);
+        }
         if let Some(framed) = &mut playing.framed
             && self.follow_apart(framed)
         {
@@ -567,16 +592,21 @@ impl Handoff {
             // It could not say what was read since another Hub had started it.
             self.frontend.scans().catch_up();
         }
-        if let Some((viewing, _)) = self.viewing.take() {
-            for watched in viewing.finish() {
+        if let Some(viewed) = self.viewing.take() {
+            for watched in viewed.viewing.finish() {
                 self.keep(&watched);
             }
         }
         self.drop_overlay();
         let title = std::mem::take(&mut playing.title);
         let changes_files = playing.changes_files;
+        let left = playing.left.take();
         *current = None;
         drop(current);
+        if let Some((item, plan, frame)) = left.and_then(|left| self.session.go_on(left)) {
+            tracing::info!(title = item.title, "going on in another mode");
+            return self.start(item.title.clone(), Some(item), plan, frame);
+        }
         self.restore();
         self.music.resume();
         if changes_files {

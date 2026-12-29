@@ -120,6 +120,7 @@ pub(super) const TEXTS: Texts = Texts {
         watched: "Watched",
         left_at: |position, length| format!("{} of {}", duration(position), duration(length)),
         duration,
+        left: |seconds| format!("{} left", duration(seconds)),
     },
     collection: "Collection",
     favorites: "Favorites",

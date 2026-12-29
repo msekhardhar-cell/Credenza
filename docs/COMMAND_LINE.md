@@ -79,6 +79,7 @@ set, and the player decides.
 | `video.subtitles`, `.fill`, `.deinterlace`, `.resume`, `.hardware-decoding`, `.passthrough` | `on`, `off` |
 | `video.subtitle-size` | `50` to `200`, in the steps of the interface |
 | `video.shape` | `file`, `4:3`, `16:9`, `2.35:1` |
+| `video.mode` | `fullscreen`, `decorated` |
 | `music.replay-gain` | `off`, `track`, `album` |
 | `music.gapless` | `on`, `off` |
 | `music.mode` | `fullscreen`, `decorated` |

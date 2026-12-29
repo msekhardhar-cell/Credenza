@@ -68,6 +68,7 @@ use smithay::wayland::tablet_manager::TabletSeatHandler;
 use smithay::wayland::viewporter::ViewporterState;
 
 use crate::child::{Player, exit_code};
+use crate::glow::Glow;
 use crate::input::Pointer;
 use crate::lock::Lock;
 use crate::pace::{CatchUp, Pace, SOON};
@@ -96,6 +97,10 @@ pub struct Screen {
     pub(crate) damage: OutputDamageTracker,
     pub(crate) output: Output,
     region: Region,
+    /// Whether what is around the player has its colors.
+    pub has_glow: bool,
+    /// What makes them, once that was needed. Nothing if it cannot be done.
+    pub(crate) glow: Option<Option<Glow>>,
     /// Speaks with Hub, if that is there.
     pub pipe: Option<Pipe>,
     /// Whether Shift+Tab is for Hub.
@@ -219,6 +224,8 @@ impl Screen {
             backend,
             output,
             region,
+            has_glow: false,
+            glow: None,
             pipe: None,
             has_overlay_key: false,
             windows: Vec::new(),
@@ -296,12 +303,18 @@ impl Screen {
         self.is_due = true;
     }
 
-    /// Gives the player another `region`.
-    pub fn place(&mut self, region: Region) {
+    /// Gives the player another `region`, with a `glow` around it or without.
+    pub fn place(&mut self, region: Region, glow: bool) {
+        self.has_glow = glow;
         if region != self.region {
             self.region = region;
             self.resize();
         }
+    }
+
+    /// Whether there is something around the player that has its colors.
+    pub(crate) fn glows(&self) -> bool {
+        self.has_glow && self.region != Region::Whole
     }
 
     fn refresh(&self) -> i32 {
@@ -376,6 +389,11 @@ impl Screen {
         let is_front = self.has_focus && self.around.len() <= 1;
         let window = self.windows.last().filter(|_| is_front)?;
         Some(window.wl_surface())
+    }
+
+    /// The window of the player that is in front of its others.
+    pub(crate) fn played_window(&self) -> Option<&WlSurface> {
+        self.windows.last().map(ToplevelSurface::wl_surface)
     }
 
     /// Gives the keyboard to the window in front.

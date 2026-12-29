@@ -10,7 +10,19 @@ use hub_core::{
 use hub_traits::LaunchPlan;
 
 use super::launch::{ControlTexts, Files, LaunchOptions, Steps, Video, launch_plan};
+use super::left::Left;
 use super::viewing::Viewing;
+
+/// How a video is to begin.
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
+pub enum Begin {
+    /// Where it was left, if that is known and wanted.
+    #[default]
+    WhereLeft,
+    Anew,
+    /// As if it had not stopped.
+    At(Left),
+}
 
 /// What plays videos.
 pub struct VideoPlayer {
@@ -34,13 +46,13 @@ impl VideoPlayer {
     }
 
     /// How to play the `videos` from the one at the place `start` on. Each has what is set for
-    /// it by more than `all`, which is what goes for all videos, and how far it was watched. If
-    /// `anew`, that one does not go on where it was left. The controls are in the words of `texts`. `gamepad_mappings` say where the buttons of gamepads are, as
-    /// SDL writes it.
+    /// it by more than `all`, which is what goes for all videos, and how far it was watched. That
+    /// one begins like `begin` says. The controls are in the words of `texts`. `gamepad_mappings`
+    /// say where the buttons of gamepads are, as SDL writes it.
     pub fn launch_plan<'a>(
         &self,
         videos: impl Iterator<Item = (&'a LibraryItem, VideoSettings, Option<Reached>)>,
-        (start, anew): (usize, bool),
+        (start, begin): (usize, &Begin),
         (all, texts): (&VideoSettings, &Texts),
         gamepad_mappings: Vec<String>,
     ) -> LaunchPlan {
@@ -48,7 +60,14 @@ impl VideoPlayer {
             .map(|(item, own, reached)| video(item, own, reached, texts))
             .collect();
         if let Some(video) = videos.get_mut(start) {
-            video.anew |= anew;
+            match begin {
+                Begin::WhereLeft => {}
+                Begin::Anew => video.from = Some(0),
+                Begin::At(left) => {
+                    video.from = Some(left.position);
+                    left.chosen.apply(&mut video.settings);
+                }
+            }
         }
         let options = LaunchOptions {
             all: all.clone(),
@@ -107,7 +126,9 @@ fn video(item: &LibraryItem, own: VideoSettings, reached: Option<Reached>, texts
         season: season.map(texts.season),
         seen: reached.map_or(0.0, |reached| reached.part()),
         // mpv may still remember where one was that the user is through with, or says so.
-        anew: reached.is_some_and(|reached| reached.status() != Status::Begun),
+        from: reached
+            .is_some_and(|reached| reached.status() != Status::Begun)
+            .then_some(0),
         settings: own,
     }
 }

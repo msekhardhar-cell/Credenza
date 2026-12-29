@@ -9,19 +9,20 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use hub_core::{
-    Adding, Aspect, BiosQuestion, BiosStage, Candidate, Capture, CollectionChange, ComicSettings,
-    ContentKind, Edits, Flow, GameSettings, Group, Hidden, Hub, Installed, ItemDetails, ItemId,
-    KeptItem, Lack, Layout, Library, LibraryItem, Listing, Matches, Member, Metadata, Mode,
-    MusicSettings, NowPlaying, Own, Preferences, Question, RETROARCH, Reached, Scope,
-    SettingsRequest, System, Tab, Target, decor,
+    Adding, AppState, Aspect, BiosQuestion, BiosStage, Candidate, Capture, CollectionChange,
+    ComicSettings, ContentKind, Edits, Flow, GameSettings, Group, Hidden, Hub, Installed,
+    ItemDetails, ItemId, KeptItem, Lack, Layout, Library, LibraryItem, Listing, Matches, Member,
+    Metadata, Mode, MusicSettings, NowPlaying, Own, Preferences, Question, RETROARCH, Reached,
+    Scope, SettingsRequest, System, Tab, Target, VideoSettings, decor,
 };
+use hub_display::window::decor::Video as VideoDecor;
 use hub_display::window::front::screen_size;
 use hub_display::window::render::{SlintRenderer, set, shared};
 use hub_display::window::screen::Screen;
 use hub_library::Roots;
 use hub_players::comic;
 use hub_players::emulator::{Game, Gamepads};
-use hub_players::mpv::Watched;
+use hub_players::mpv::{Begin, Left, Watched};
 use hub_players::music::Listening;
 use hub_players::output::play_on;
 use hub_players::pc;
@@ -31,7 +32,9 @@ use hub_traits::{LaunchPlan, Pressed};
 use crate::covers::{self, Wanted};
 use crate::dirs::Dirs;
 use crate::fs::DesktopFs;
-use crate::handoff::{Frame, Played, PlayerRequest, compositor_is_on, now};
+use crate::handoff::{
+    Frame, Played, PlayedGame, PlayedVideo, PlayerRequest, compositor_is_on, now,
+};
 use crate::input::SharedInput;
 use crate::players::Players;
 use crate::sounds::Sounds;
@@ -620,8 +623,22 @@ impl Session {
         })
     }
 
-    /// How `item` is shown, if it is a game.
-    fn frame_of(&self, item: &LibraryItem) -> Option<Frame> {
+    /// How the compositor shows `item`, if it does.
+    fn frame_of(&self, item: &LibraryItem, state: &AppState) -> Option<Frame> {
+        if !compositor_is_on() {
+            return None;
+        }
+        if item.kind() == ContentKind::Video {
+            let mode = state.video_mode(item, &self.storage.players.borrow());
+            // All over the screen it is up to the desktop, which can do more: HDR.
+            return (mode == Mode::Decorated).then(|| Frame {
+                mode,
+                played: Some(Played::Video(PlayedVideo {
+                    id: item.id,
+                    area: decor::area_of_video(state.episodes_around(item.id).0.len() > 1),
+                })),
+            });
+        }
         let (system, _) = console_of(item)?;
         let retroarch = &self.players.retroarch;
         let players = self.storage.players.borrow();
@@ -632,15 +649,77 @@ impl Session {
         };
         Some(Frame {
             mode: settings.mode.unwrap_or_default(),
-            game: Some(Played {
+            played: Some(Played::Game(PlayedGame {
                 id: item.id,
                 title: item.title.clone(),
                 system,
                 cover: item.metadata.cover.clone(),
                 area: decor::area(system, aspect),
                 buttons: settings.buttons.unwrap_or_default(),
-            }),
+            })),
         })
+    }
+
+    /// How to have another mpv go on with the video that was `left` there, if it is in the library.
+    pub fn go_on(&self, left: Left) -> Option<(KeptItem, LaunchPlan, Option<Frame>)> {
+        let hub = self.hub.borrow();
+        let state = hub.state();
+        let id = ItemId::for_content(ContentKind::Video, &left.path);
+        let item = state.library().get(id)?;
+        let mappings = self
+            .players
+            .gamepad_mappings(ContentKind::Video, self.gamepads());
+        let plan = self.players.watch(
+            (item, &Begin::At(left)),
+            (state, &self.storage.players.borrow()),
+            self.storage.texts(),
+            mappings,
+        );
+        let output = self.storage.settings.borrow().output();
+        let plan = play_on(plan, output.as_ref());
+        Some((item.kept(), plan, self.frame_of(item, state)))
+    }
+
+    /// What there is to say beside the video with this `id`, of which so much was `reached`.
+    pub fn beside_video(&self, id: ItemId, reached: Option<Reached>) -> VideoDecor {
+        let hub = self.hub.borrow();
+        let texts = self.storage.texts();
+        let (episodes, at) = hub.state().episodes_around(id);
+        let name = |item: &LibraryItem| {
+            let number = match item.details {
+                ItemDetails::Video { episode, .. } => episode,
+                _ => None,
+            };
+            number.map_or_else(
+                || item.title.clone(),
+                |number| format!("{number} · {}", item.title),
+            )
+        };
+        let Some(item) = episodes.get(at) else {
+            return VideoDecor::default();
+        };
+        let (title, line) = match &item.details {
+            ItemDetails::Video {
+                show: Some(show), ..
+            } => (show.clone(), name(item)),
+            _ => (item.title.clone(), String::new()),
+        };
+        let left = reached.and_then(|reached| Some(reached.length?.saturating_sub(reached.place)));
+        let next = episodes.iter().skip(at + 1).take(decor::NEXT_EPISODES);
+        VideoDecor {
+            is_episode: episodes.len() > 1,
+            title,
+            line,
+            left: left.map(texts.watched.left).unwrap_or_default(),
+            percent: reached.map_or(0, |reached| reached.percent()),
+            next: next
+                .map(|item| {
+                    let metadata = &item.metadata;
+                    let picture = metadata.cover.as_ref().or(metadata.background.as_ref());
+                    (name(item), picture.cloned())
+                })
+                .collect(),
+        }
     }
 
     /// The mode that the comic with this `id` is shown in.
@@ -676,7 +755,15 @@ impl Session {
                 store.set_music(std::slice::from_ref(&scope), kept, &settings);
                 players.set_music(scope, settings);
             }
-            ContentKind::Game | ContentKind::Video => {
+            ContentKind::Video => {
+                let settings = VideoSettings {
+                    mode,
+                    ..players.videos(&scope)
+                };
+                store.set_videos(std::slice::from_ref(&scope), kept, &settings);
+                players.set_videos(scope, settings);
+            }
+            ContentKind::Game => {
                 let settings = GameSettings {
                     mode,
                     ..players.games(&scope)
@@ -873,7 +960,8 @@ impl Session {
                     Some(listening.plan)
                 }
                 ItemDetails::Video { .. } => {
-                    Some(players.watch((item, anew), by, self.storage.texts(), mappings))
+                    let begin = if anew { Begin::Anew } else { Begin::WhereLeft };
+                    Some(players.watch((item, &begin), by, self.storage.texts(), mappings))
                 }
             }
         };
@@ -903,7 +991,7 @@ impl Session {
             }
             return;
         }
-        let frame = compositor_is_on().then(|| self.frame_of(item)).flatten();
+        let frame = self.frame_of(item, hub.state());
         tracing::info!(
             title = item.title,
             program = %plan.program().display(),

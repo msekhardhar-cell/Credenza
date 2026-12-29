@@ -16,6 +16,8 @@ pub const PROGRAM: &str = "mpv";
 /// What Hub adds to mpv: controls that a gamepad works with, and keeping the position while a
 /// video plays.
 pub const SCRIPT: &str = concat!(
+    include_str!("script/borders.lua"),
+    "\n",
     include_str!("script/position.lua"),
     "\n",
     include_str!("script/controls.lua")
@@ -94,8 +96,8 @@ pub struct Video {
     pub season: Option<String>,
     /// How much of it was watched, from 0 to 1.
     pub seen: f32,
-    /// Whether it begins at its start, whatever mpv remembers.
-    pub anew: bool,
+    /// Where it begins, in milliseconds, whatever mpv remembers.
+    pub from: Option<u32>,
     /// What is other for it than for the rest.
     pub settings: VideoSettings,
 }
@@ -244,8 +246,8 @@ pub fn launch_plan(
             plan = plan.arg(format!("--force-media-title={}", video.title));
         }
         plan = plan.args(arguments(&video.settings));
-        if video.anew {
-            plan = plan.arg("--start=0");
+        if let Some(from) = video.from {
+            plan = plan.arg(format!("--start={}", f64::from(from) / 1000.0));
         }
         plan = plan.arg(&video.path).arg("--}");
     }
@@ -377,7 +379,7 @@ mod tests {
     #[test]
     fn one_can_begin_anew_while_the_others_go_on() {
         let anew = Video {
-            anew: true,
+            from: Some(0),
             ..video("/v/1.mkv", "")
         };
         let videos = [anew, video("/v/2.mkv", "")];
