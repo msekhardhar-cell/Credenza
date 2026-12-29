@@ -7,6 +7,8 @@
 #   image.sh root <command>   runs it there as root
 #   image.sh user <command>   the same as the user who is at the screen
 #   image.sh stick <folder>   makes a USB stick with a copy of the folder, which is plugged in from the next start on
+#   image.sh plug | unplug    plugs that stick in while the machine runs, or out, whether that is safe or not
+#   image.sh cable on | off   the same for the cable of the network
 #   image.sh shot | key | type | qmp ...     as with vm.sh
 #
 # The image has no way in from outside. So systemd is given one more unit from here, a shell at a port that only
@@ -59,14 +61,15 @@ start() {
     virtio) drive=virtio-blk-pci ;;
     esac
     if [ -f "$here/stick.img" ]; then
-        bus+=(-drive file="$here/stick.img",if=none,id=stick,format=raw -device usb-storage,bus=usb.0,drive=stick,removable=on)
+        bus+=(-blockdev "driver=raw,node-name=stick,file.driver=file,file.filename=$here/stick.img"
+            -device usb-storage,bus=usb.0,id=stick,drive=stick,removable=on)
     fi
     rm -f "$here/shell"
     qemu-system-x86_64 -name credenza-image -machine "$machine" -cpu host -smp "${VM_CPUS:-6}" -m "${VM_MEMORY:-4G}" "${secure[@]}" \
         -drive if=pflash,format=qcow2,readonly=on,file="$firmware/OVMF_CODE_4M$kind.qcow2" \
         -drive if=pflash,format=qcow2,file="$here/vars.qcow2" \
         "${bus[@]}" -drive file="$here/disk.qcow2",if=none,id=disk -device "$drive",drive=disk,bootindex=1 \
-        -nic user,model=virtio-net-pci -vga none -device "$gpu" -display "${VM_DISPLAY:-none}" \
+        -netdev user,id=net -device virtio-net-pci,netdev=net,id=cable -vga none -device "$gpu" -display "${VM_DISPLAY:-none}" \
         -device usb-kbd,bus=usb.0 -device usb-mouse,bus=usb.0 \
         -audiodev none,id=nothing -device ich9-intel-hda -device hda-duplex,audiodev=nothing \
         -device virtio-serial-pci -chardev socket,id=trial,path="$here/shell",server=on,wait=off \
@@ -103,9 +106,24 @@ stick() {
     mcopy -s -Q -i "$here/stick.new" "$1"/* ::/
     mv "$here/stick.new" "$here/stick.img"
 }
+plug() {
+    say '{"execute":"blockdev-add","arguments":{"node-name":"stick","driver":"raw","file":{"driver":"file","filename":"'"$here"'/stick.img"}}}' >/dev/null
+    say '{"execute":"device_add","arguments":{"driver":"usb-storage","bus":"usb.0","id":"stick","drive":"stick","removable":true}}' >/dev/null
+}
+unplug() {
+    say '{"execute":"device_del","arguments":{"id":"stick"}}' >/dev/null
+    sleep 0.5
+    say '{"execute":"blockdev-del","arguments":{"node-name":"stick"}}' >/dev/null
+}
+cable() {
+    local up=true
+    if [ "$1" = off ]; then up=false; fi
+    say '{"execute":"set_link","arguments":{"name":"cable","up":'$up'}}' >/dev/null
+}
 case ${1:-} in
 new | stick) "$1" "${2:-}" ;;
-start | stop) "$1" ;;
+start | stop | plug | unplug) "$1" ;;
+cable) cable "${2:-on}" ;;
 wait) wait_for ;;
 root) ask "${*:2}" ;;
 user) shift; ask "runuser -u credenza -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus HOME=/home/credenza bash -c ${*@Q}" ;;

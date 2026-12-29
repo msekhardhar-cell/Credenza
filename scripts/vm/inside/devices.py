@@ -3,8 +3,8 @@
 
   devices.py mouse                 a mouse, which draws a square with each line on its input
   devices.py gamepad [percent]     one of an Xbox 360, whose left stick is that far to the right by itself;
-                                   a line on its input presses buttons, such as "down down a", or moves the
-                                   stick, such as "stick 100"
+                                   a line on its input presses buttons, such as "down down a", some of them
+                                   together, such as "select+start", or moves the stick, such as "stick 100"
 """
 import select
 import sys
@@ -58,9 +58,11 @@ def gamepad(percent):
                 if words[0] == "stick":
                     move(int(words[1]))
                 for word in words:
-                    kind, (code, on) = (e.EV_ABS, WAYS[word]) if word in WAYS else (e.EV_KEY, (BUTTONS.get(word), 1))
-                    for value in (on, 0) if code is not None else ():
-                        device.write(kind, code, value)
+                    together = [part for part in word.split("+") if part in WAYS or part in BUTTONS]
+                    for is_down in (True, False) if together else ():
+                        for part in together:
+                            kind, (code, on) = (e.EV_ABS, WAYS[part]) if part in WAYS else (e.EV_KEY, (BUTTONS[part], 1))
+                            device.write(kind, code, on if is_down else 0)
                         device.syn()
                         time.sleep(0.08)
                 continue
