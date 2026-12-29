@@ -11,6 +11,9 @@ pub enum Asked {
     /// Something of Hub is over the window, or not any more. Gamepads are not for the reader until
     /// then, which hears them all the same.
     Aside { on: bool },
+    /// Whether the pages have only a part of the window, with what the reader has around them
+    /// (ADR-0090).
+    Decorated { on: bool },
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]

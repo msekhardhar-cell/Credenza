@@ -25,9 +25,10 @@ use crate::positions;
 use crate::press::{self, Press};
 use crate::reader::{Answer, Overlay, Placed, Reader, Request, SLOTS};
 use crate::settings::{Background, Choices, Layers};
+use crate::shelf::Shelf;
 use crate::spreads::Leaf;
 use crate::store::{Progress, Store};
-use crate::{MenuRow, Picture, Place, ReaderWindow, texts, trial};
+use crate::{MenuRow, Picture, Place, ReaderWindow, Volume, texts, trial};
 
 /// How often to look what gamepads do, and how long a frame takes unless it is known.
 const FRAME: Duration = Duration::from_millis(16);
@@ -35,6 +36,13 @@ const FRAME: Duration = Duration::from_millis(16);
 const MAX_FRAME: Duration = Duration::from_millis(50);
 /// How often to store what changed. Whatever ends the reader, no more is lost.
 const STORE_EVERY: Duration = Duration::from_millis(500);
+
+/// What everything is laid out for, which is as much larger as the screen is.
+const SHEET: (f32, f32) = (1280.0, 720.0);
+/// Where the pages are on it, if there is something around them: x, y, width and height.
+const PAGES: (f32, f32, f32, f32) = (64.0, 24.0, 896.0, 672.0);
+/// How high the largest cover beside them is.
+const COVER: f32 = 222.0;
 
 /// The comic that is being read.
 struct Open {
@@ -73,6 +81,8 @@ pub struct App {
     pub input: RefCell<Input>,
     /// Whether something of Hub is over the window, for which gamepads are.
     aside: Arc<AtomicBool>,
+    /// The comics beside it, for around the pages.
+    shelf: RefCell<Shelf>,
     pictures: Rc<VecModel<Picture>>,
     places: Rc<VecModel<Place>>,
     /// What is in each slot, and the number of its picture.
@@ -96,8 +106,10 @@ pub fn run(options: Options) -> Result<()> {
     let mut pipe = pipe.transpose().context("speaking to Hub")?;
     let window = ReaderWindow::new().context("opening a window")?;
     let aside = Arc::new(AtomicBool::new(false));
+    window.set_decorated(options.decorated);
     if let Some(pipe) = &mut pipe {
         let told = aside.clone();
+        let shown = window.as_weak();
         let hear = move |heard: Heard<Asked>| match heard {
             Heard::Quit => {
                 let _ = slint::quit_event_loop();
@@ -105,6 +117,13 @@ pub fn run(options: Options) -> Result<()> {
             // Whoever reads goes on without Hub.
             Heard::Gone => told.store(false, Ordering::Relaxed),
             Heard::Asked(Asked::Aside { on }) => told.store(on, Ordering::Relaxed),
+            Heard::Asked(Asked::Decorated { on }) => {
+                // The window may be gone.
+                let _ = shown.upgrade_in_event_loop(move |window| {
+                    window.set_decorated(on);
+                    window.invoke_resized();
+                });
+            }
         };
         pipe.listen(hear).context("listening to Hub")?;
     }
@@ -132,6 +151,7 @@ pub fn run(options: Options) -> Result<()> {
         // Gamepads can take a while to open. The pages do not wait for that.
         input: RefCell::new(Input::scripted(None)),
         aside,
+        shelf: RefCell::default(),
         pictures,
         places,
         shown: RefCell::new([(None, 0); SLOTS]),
@@ -477,11 +497,64 @@ impl App {
         })
     }
 
-    /// The size of the window in pixels.
-    fn screen(&self) -> (f32, f32) {
+    /// How many pixels of the window one of [`SHEET`] is, and where the pages are on it.
+    fn area(&self) -> (f32, Place) {
         let size = self.window.window().size();
         // There is no size before the window is open.
-        (size.width.max(1) as f32, size.height.max(1) as f32)
+        let (width, height) = (size.width.max(1) as f32, size.height.max(1) as f32);
+        let unit = (width / SHEET.0).min(height / SHEET.1);
+        if !self.window.get_decorated() {
+            let (x, y) = (0.0, 0.0);
+            return (
+                unit,
+                Place {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+            );
+        }
+        let (left, top) = (width - SHEET.0 * unit, height - SHEET.1 * unit);
+        let (x, y, width, height) = PAGES;
+        let area = Place {
+            x: (left / 2.0 + x * unit).round(),
+            y: (top / 2.0 + y * unit).round(),
+            width: (width * unit).round().max(1.0),
+            height: (height * unit).round().max(1.0),
+        };
+        (unit, area)
+    }
+
+    /// How much room there is for the pages, in pixels.
+    fn screen(&self) -> (f32, f32) {
+        let (_, area) = self.area();
+        (area.width, area.height)
+    }
+
+    /// Shows the comics beside this `book`, if there is room for them.
+    fn show_shelf(&self, book: &Book, unit: f32) {
+        if !self.window.get_decorated() {
+            return;
+        }
+        let mut shelf = self.shelf.borrow_mut();
+        let weak = self.window.as_weak();
+        let side = (COVER * unit).round().max(1.0) as u32;
+        shelf.want(&book.path, side, move || {
+            // The window may be gone.
+            let _ = weak.upgrade_in_event_loop(|window| window.invoke_arrived());
+        });
+        let [red, green, blue] = shelf.ground();
+        self.window
+            .set_ground(Color::from_rgb_f32(red, green, blue));
+        let volumes = shelf.covers().map(|(cover, is_current)| Volume {
+            has_cover: cover.size().width > 0,
+            cover,
+            is_current,
+        });
+        let volumes: Vec<_> = volumes.collect();
+        self.window
+            .set_volumes(ModelRc::new(VecModel::from(volumes)));
     }
 
     /// Takes in pages that were made.
@@ -490,7 +563,8 @@ impl App {
             Some(open) => open.pages.collect(&mut open.reader),
             None => false,
         };
-        if any {
+        let has_covers = self.shelf.borrow_mut().collect();
+        if any || has_covers {
             self.refresh();
         }
     }
@@ -515,10 +589,13 @@ impl App {
             return;
         };
         let Open { reader, pages, .. } = open;
-        reader.set_screen(self.screen());
+        let (unit, area) = self.area();
+        reader.set_screen((area.width, area.height));
+        self.window.set_area(area);
         pages.want(reader);
         self.show_pages(reader, pages);
         self.show_overlay(open);
+        self.show_shelf(&open.book, unit);
         let goes_on = open.reader.is_moving() || self.held().is_some();
         if !goes_on {
             self.last_frame.take();

@@ -28,6 +28,15 @@ export struct MenuRow {
     value: string,
 }
 
+// A comic beside the pages.
+export struct Volume {
+    cover: image,
+    // Not until it was made.
+    has-cover: bool,
+    // The one that is read.
+    is-current: bool,
+}
+
 // Everything is laid out for a screen of 1280x720 and as much larger as the screen is.
 global Unit {
     in-out property <length> u: 1px;
@@ -130,12 +139,52 @@ component MenuLine inherits Rectangle {
     }
 }
 
+// The comics around the one that is read, one below the other.
+component Shelf inherits VerticalLayout {
+    in property <[Volume]> volumes;
+
+    alignment: center;
+    spacing: 36 * Unit.u;
+
+    for volume in root.volumes: HorizontalLayout {
+        alignment: center;
+
+        Rectangle {
+            property <length> outline: volume.is-current ? 8 * Unit.u : 0px;
+            width: (volume.is-current ? 148 : 112) * Unit.u + 2 * self.outline;
+            height: (volume.is-current ? 222 : 168) * Unit.u + 2 * self.outline;
+            border-width: volume.is-current ? 3 * Unit.u : 0px;
+            border-color: #eef2ff;
+            border-radius: 6 * Unit.u;
+
+            Rectangle {
+                width: parent.width - 2 * parent.outline;
+                height: parent.height - 2 * parent.outline;
+                background: volume.has-cover ? transparent : #ffffff1a;
+                opacity: volume.is-current ? 1 : 0.75;
+
+                if volume.has-cover: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: volume.cover;
+                    image-fit: cover;
+                }
+            }
+        }
+    }
+}
+
 export component ReaderWindow inherits Window {
     // The slots for pages. Apart from their places, so that moving a page leaves its picture
     // alone.
     in property <[Picture]> pictures;
     in property <[Place]> places;
     in property <color> paper-surround: black;
+    // What the pages have of the window, in pixels: all of it, unless there is something around.
+    in property <Place> area;
+    in property <bool> decorated;
+    in property <color> ground;
+    in property <[Volume]> volumes;
 
     // Instead of everything, when there is no comic.
     in property <string> failure;
@@ -180,7 +229,7 @@ export component ReaderWindow inherits Window {
     title: root.comic-title;
     preferred-width: 1280px;
     preferred-height: 720px;
-    background: root.paper-surround;
+    background: root.decorated ? root.ground : root.paper-surround;
     forward-focus: keys;
 
     changed width => { root.resized(); }
@@ -213,36 +262,55 @@ export component ReaderWindow inherits Window {
         }
     }
 
-    for picture[index] in root.pictures: Rectangle {
-        property <Place> at: root.places[index];
-        visible: at.width > 0;
-        x: at.x * 1phx;
-        y: at.y * 1phx;
-        width: at.width * 1phx;
-        height: at.height * 1phx;
+    Rectangle {
+        x: root.area.x * 1phx;
+        y: root.area.y * 1phx;
+        width: root.area.width * 1phx;
+        height: root.area.height * 1phx;
+        clip: root.decorated;
 
-        for band in picture.bands: Image {
-            y: band.from * parent.height;
-            width: 100%;
-            height: band.height * parent.height;
-            source: band.image;
-            image-fit: fill;
-        }
-        if picture.problem != "": Rectangle {
-            background: #80808030;
-            Label {
-                width: 90%;
-                text: picture.problem;
-                color: #909090;
-                horizontal-alignment: center;
-                wrap: word-wrap;
+        for picture[index] in root.pictures: Rectangle {
+            property <Place> at: root.places[index];
+            visible: at.width > 0;
+            x: at.x * 1phx;
+            y: at.y * 1phx;
+            width: at.width * 1phx;
+            height: at.height * 1phx;
+
+            for band in picture.bands: Image {
+                y: band.from * parent.height;
+                width: 100%;
+                height: band.height * parent.height;
+                source: band.image;
+                image-fit: fill;
+            }
+            if picture.problem != "": Rectangle {
+                background: #80808030;
+                Label {
+                    width: 90%;
+                    text: picture.problem;
+                    color: #909090;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
             }
         }
     }
 
+    if root.decorated: Shelf {
+        x: root.width / 2 + 384 * Unit.u;
+        width: 192 * Unit.u;
+        volumes: root.volumes;
+    }
+
     pages := TouchArea {
         mouse-cursor: root.gamepad || !(root.pointer-moved || root.menu-open || root.end-open) ? MouseCursor.none : MouseCursor.default;
-        clicked => { root.click(self.mouse-x / self.width); }
+        clicked => {
+            // Beside the pages there is nothing to click.
+            if (self.mouse-x >= root.area.x * 1phx && self.mouse-x <= (root.area.x + root.area.width) * 1phx) {
+                root.click((self.mouse-x - root.area.x * 1phx) / (root.area.width * 1phx));
+            }
+        }
         pointer-event(event) => {
             if (event.kind == PointerEventKind.move) {
                 root.pointer-moved = true;

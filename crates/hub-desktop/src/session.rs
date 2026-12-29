@@ -9,10 +9,11 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use hub_core::{
-    Adding, Aspect, BiosQuestion, BiosStage, Candidate, Capture, CollectionChange, ContentKind,
-    Edits, Flow, GameSettings, Group, Hidden, Hub, Installed, ItemDetails, ItemId, KeptItem, Lack,
-    Layout, Library, LibraryItem, Listing, Matches, Member, Metadata, Mode, NowPlaying, Own,
-    Preferences, Question, RETROARCH, Reached, Scope, SettingsRequest, System, Tab, Target, decor,
+    Adding, Aspect, BiosQuestion, BiosStage, Candidate, Capture, CollectionChange, ComicSettings,
+    ContentKind, Edits, Flow, GameSettings, Group, Hidden, Hub, Installed, ItemDetails, ItemId,
+    KeptItem, Lack, Layout, Library, LibraryItem, Listing, Matches, Member, Metadata, Mode,
+    NowPlaying, Own, Preferences, Question, RETROARCH, Reached, Scope, SettingsRequest, System,
+    Tab, Target, decor,
 };
 use hub_display::window::front::screen_size;
 use hub_display::window::render::{SlintRenderer, set, shared};
@@ -642,21 +643,41 @@ impl Session {
         })
     }
 
-    /// Has the item with this `id` shown in this `mode` from now on.
-    pub fn set_mode(&self, id: ItemId, mode: Mode) {
+    /// The mode that the comic with this `id` is shown in.
+    pub fn mode_of_comic(&self, id: ItemId) -> Mode {
+        let hub = self.hub.borrow();
+        let players = self.storage.players.borrow();
+        let comic = hub.state().library().get(id);
+        let mode = comic.and_then(|comic| hub.state().comic_settings(comic, &players).0.mode);
+        mode.unwrap_or_default()
+    }
+
+    /// Has the item of this `kind` with this `id` shown in this `mode` from now on.
+    pub fn set_mode(&self, (kind, id): (ContentKind, ItemId), mode: Mode) {
         let scope = Scope::Item(id);
+        let store = &self.storage.store;
         let mut players = self.storage.players.borrow_mut();
-        let settings = GameSettings {
-            mode: Some(mode),
-            ..players.games(&scope)
-        };
-        match self
-            .storage
-            .store
-            .set_games(&scope, self.kept(id), &settings)
-        {
-            Ok(()) => players.set_games(scope, settings),
-            Err(error) => tracing::error!(%error, "the mode is not kept"),
+        let mode = Some(mode);
+        let kept = self.kept(id);
+        match kind {
+            ContentKind::Comic => {
+                let settings = ComicSettings {
+                    mode,
+                    ..players.comics(&scope)
+                };
+                store.set_comics(std::slice::from_ref(&scope), kept, &settings);
+                players.set_comics(scope, settings);
+            }
+            _ => {
+                let settings = GameSettings {
+                    mode,
+                    ..players.games(&scope)
+                };
+                match store.set_games(&scope, kept, &settings) {
+                    Ok(()) => players.set_games(scope, settings),
+                    Err(error) => tracing::error!(%error, "the mode is not kept"),
+                }
+            }
         }
     }
 

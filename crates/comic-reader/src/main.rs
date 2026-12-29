@@ -21,6 +21,7 @@ mod positions;
 mod press;
 mod reader;
 mod settings;
+mod shelf;
 mod spreads;
 mod store;
 #[cfg(test)]
@@ -33,7 +34,7 @@ mod trial;
 mod window {
     slint::include_modules!();
 }
-use window::{Band, MenuRow, Picture, Place, ReaderWindow};
+use window::{Band, MenuRow, Picture, Place, ReaderWindow, Volume};
 
 use anyhow::Result;
 use options::{Options, USAGE};

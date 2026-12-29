@@ -32,6 +32,7 @@ what changed. Names in `params` that are not known are ignored, and so are lines
 | From | Method | Params | |
 |---|---|---|---|
 | Hub | `aside` | `on` | The overlay is over the window, or not any more. The program ignores gamepads meanwhile (ADR-0084) |
+| Hub | `decorated` | `on` | The pages are to have a part of the window, with the comics around it beside them, or all of it (ADR-0090) |
 | Program | `progress` | `path`, `page`, `pages`, `finished`, `time` | Another page shows. At most every half second |
 
 `path` is absolute, and another one after going on to the next comic. `page` counts from 1, `finished` says

@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use hub_core::decor::{self, Area};
-use hub_core::{Buttons, ItemId, Mode, System};
+use hub_core::{Buttons, ContentKind, ItemId, Mode, System};
 use hub_display::window::decor::Shown;
-use hub_players::compositor;
+use hub_players::{comic, compositor};
 use hub_traits::Control;
 
 use super::Handoff;
@@ -104,9 +104,12 @@ impl Handoff {
     /// The mode that what is played can have instead of the one it has.
     pub(super) fn other_mode(&self) -> Option<Mode> {
         let playing = self.playing.borrow();
-        let framed = playing.as_ref()?.framed.as_ref()?;
-        framed.game.as_ref()?;
-        Some(match framed.mode {
+        let playing = playing.as_ref()?;
+        let now = match &playing.framed {
+            Some(framed) => framed.game.as_ref().map(|_| framed.mode),
+            None => playing.own_mode,
+        };
+        Some(match now? {
             Mode::Fullscreen => Mode::Decorated,
             Mode::Decorated => Mode::Fullscreen,
         })
@@ -116,12 +119,21 @@ impl Handoff {
     pub(super) fn change_mode(&self, mode: Mode) {
         let mut current = self.playing.borrow_mut();
         let Some(playing) = &mut *current else { return };
+        tracing::info!(?mode, "changing the mode");
+        if let (Some(own), Some(comic)) = (&mut playing.own_mode, playing.shown) {
+            *own = mode;
+            self.session.set_mode((ContentKind::Comic, comic), mode);
+            if let Some(line) = comic::decorated(mode == Mode::Decorated) {
+                playing.running.say(line);
+            }
+            drop(current);
+            return self.frontend.refresh();
+        }
         let Some(framed) = &mut playing.framed else {
             return;
         };
         let Some(game) = &framed.game else { return };
-        tracing::info!(?mode, "changing the mode");
-        self.session.set_mode(game.id, mode);
+        self.session.set_mode((ContentKind::Game, game.id), mode);
         let line = compositor::region(game.part(mode));
         framed.mode = mode;
         // Before there is room for it.

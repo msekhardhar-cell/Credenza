@@ -216,6 +216,8 @@ pub struct ComicSettings {
     pub crop: Option<bool>,
     /// What is around the pages.
     pub background: Option<PageBackground>,
+    /// How much of the screen they have.
+    pub mode: Option<Mode>,
 }
 
 impl ComicSettings {
@@ -230,6 +232,7 @@ impl ComicSettings {
             split_wide: self.split_wide.or(other.split_wide),
             crop: self.crop.or(other.crop),
             background: self.background.or(other.background),
+            mode: self.mode.or(other.mode),
         }
     }
 }

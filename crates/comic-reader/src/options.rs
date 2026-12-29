@@ -25,6 +25,7 @@ How to show comics, instead of what is set in the menu, until the reader is clos
   --background black|gray|white        what is around the pages
 
   --page <number>                      where to begin, instead of where the comic was left
+  --decorated                          smaller, with the comics of its folder beside it
   --stdio                              speak to Hub over the standard input and output
   --windowed                           in a window rather than the whole screen
   --gamepad-mapping <mapping>          where the buttons of a gamepad are, as SDL writes it;
@@ -45,6 +46,7 @@ pub struct Options {
     pub page: Option<usize>,
     pub stdio: bool,
     pub windowed: bool,
+    pub decorated: bool,
     pub gamepad_mappings: Vec<String>,
 }
 
@@ -59,6 +61,7 @@ impl Options {
             page: None,
             stdio: false,
             windowed: false,
+            decorated: false,
             gamepad_mappings: Vec::new(),
         };
         while let Some(argument) = arguments.next() {
@@ -96,6 +99,7 @@ impl Options {
                 }
                 "--stdio" => options.stdio = true,
                 "--windowed" => options.windowed = true,
+                "--decorated" => options.decorated = true,
                 "--gamepad-mapping" => {
                     let mapping = value()?.into_string();
                     let mapping = mapping.map_err(|text| anyhow!("{text:?} is not text"))?;
@@ -157,6 +161,7 @@ mod tests {
             "12",
             "--stdio",
             "--windowed",
+            "--decorated",
             "--gamepad-mapping",
             "0300,Pad,a:b0",
             "--gamepad-mapping",
@@ -177,6 +182,7 @@ mod tests {
             page: Some(12),
             stdio: true,
             windowed: true,
+            decorated: true,
             gamepad_mappings: vec!["0300,Pad,a:b0".into(), "0301,Pad,a:b1".into()],
         };
         assert_eq!(options.unwrap(), expected);

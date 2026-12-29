@@ -153,6 +153,8 @@ const FIT: &str = "fit";
 const SPLIT_WIDE: &str = "split-wide";
 const CROP: &str = "crop";
 const BACKGROUND: &str = "background";
+/// Not as for games, as names are told apart by themselves.
+const COMIC_MODE: &str = "comic-mode";
 
 const REPLAY_GAIN: &str = "replay-gain";
 const GAPLESS: &str = "gapless";
@@ -207,7 +209,7 @@ const SHAPES: [(VideoShape, &str); 4] = [
 const MUSIC_NAMES: [&str; 5] = [REPLAY_GAIN, GAPLESS, VOLUME, UNSHUFFLED, RESUME_TRACK];
 
 /// Those for comics; the rest are for games.
-const COMIC_NAMES: [&str; 7] = [
+const COMIC_NAMES: [&str; 8] = [
     DIRECTION,
     TWO_PAGES,
     COVER_ALONE,
@@ -215,6 +217,7 @@ const COMIC_NAMES: [&str; 7] = [
     SPLIT_WIDE,
     CROP,
     BACKGROUND,
+    COMIC_MODE,
 ];
 
 const DIRECTIONS: [(ReadingDirection, &str); 3] = [
@@ -259,6 +262,7 @@ fn comic_rows(settings: &ComicSettings) -> Vec<(&'static str, String)> {
         split_wide,
         crop,
         background,
+        mode,
     } = *settings;
     let direction = direction.and_then(|direction| name_in(&DIRECTIONS, direction));
     let background = background.and_then(|background| name_in(&BACKGROUNDS, background));
@@ -270,6 +274,7 @@ fn comic_rows(settings: &ComicSettings) -> Vec<(&'static str, String)> {
         (SPLIT_WIDE, split_wide.map(|on| on.to_string())),
         (CROP, crop.map(|on| on.to_string())),
         (BACKGROUND, background),
+        (COMIC_MODE, mode.and_then(|mode| name_in(&MODES, mode))),
     ];
     let set = rows.into_iter();
     set.filter_map(|(name, value)| Some((name, value?)))
@@ -287,6 +292,7 @@ fn set_comic(settings: &mut ComicSettings, name: &str, value: &str) -> Option<()
         SPLIT_WIDE => settings.split_wide = Some(on()?),
         CROP => settings.crop = Some(on()?),
         BACKGROUND => settings.background = Some(value_in(&BACKGROUNDS, value)?),
+        COMIC_MODE => settings.mode = Some(value_in(&MODES, value)?),
         _ => return None,
     }
     Some(())
@@ -682,6 +688,7 @@ mod tests {
             split_wide: Some(true),
             crop: Some(false),
             background: Some(PageBackground::Gray),
+            mode: Some(Mode::Decorated),
         };
         let id = ItemId::new(7);
         let item = KeptItem {

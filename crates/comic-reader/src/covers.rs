@@ -10,6 +10,7 @@ use image::codecs::jpeg::JpegEncoder;
 use serde::Deserialize;
 
 use crate::book;
+use crate::crop::Region;
 use crate::pages::scale;
 
 /// The longest side of an image: enough for a cover over half the height of a 4K screen.
@@ -61,7 +62,7 @@ pub fn make(list: &Path) -> Result<()> {
 }
 
 fn make_one(wanted: &Wanted) -> Result<()> {
-    let image = shrink(book::cover(&wanted.comic)?)?;
+    let image = shrink(book::cover(&wanted.comic)?, MAX_SIDE)?;
     let mut jpeg = Vec::new();
     JpegEncoder::new_with_quality(&mut jpeg, QUALITY).encode_image(&image)?;
     // Under another name first: whoever waits for it must not see half of it.
@@ -73,9 +74,10 @@ fn make_one(wanted: &Wanted) -> Result<()> {
     Ok(())
 }
 
-fn shrink((image, region): (RgbImage, crate::crop::Region)) -> Result<RgbImage> {
+/// This `region` of an image, with no side longer than `most`.
+pub fn shrink((image, region): (RgbImage, Region), most: u32) -> Result<RgbImage> {
     let (width, height) = (region.width, region.height);
-    let by = (f64::from(MAX_SIDE) / f64::from(width.max(height))).min(1.0);
+    let by = (f64::from(most) / f64::from(width.max(height))).min(1.0);
     let side = |side: u32| ((f64::from(side) * by).round() as u32).max(1);
     let size = (side(width), side(height));
     let pixels = scale(&image, region, size, &mut Resizer::new())?;

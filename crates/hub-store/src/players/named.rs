@@ -46,6 +46,7 @@ const COMICS: Names = &[
     (SPLIT_WIDE, SPLIT_WIDE),
     (CROP, CROP),
     (BACKGROUND, BACKGROUND),
+    (MODE, COMIC_MODE),
 ];
 
 /// The name, and not the values.
@@ -91,7 +92,7 @@ impl PlayerSetting {
             SCALE => numbers(SCALES),
             ANTIALIASING => numbers(SAMPLES),
             ASPECT => names(&ASPECTS),
-            MODE => names(&MODES),
+            MODE | COMIC_MODE => names(&MODES),
             SPEED => numbers(SPEEDS),
             RUN_AHEAD => numbers(0..=MOST_RUN_AHEAD),
             AUDIO_LANGUAGE | SUBTITLE_LANGUAGE => numbers(LANGUAGES),

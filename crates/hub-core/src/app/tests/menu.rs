@@ -280,7 +280,8 @@ fn a_series_and_a_comic_are_set_up_in_their_menus() {
     press(&mut app, &[PrevTab, PrevTab, Right, Menu]);
     assert_eq!(app.view().settings.unwrap().sections[1].label, "Reader");
     press(&mut app, &[Down, Confirm]);
-    assert_eq!(values(&app), ["Not set"; 7]);
+    assert_eq!(values(&app)[..7], ["Not set"; 7]);
+    assert_eq!(values(&app)[7..], ["Not set · Full screen"]);
     let series = Scope::Group(Group::Series("Akira".into()));
     let only_series = std::slice::from_ref(&series);
     let last = [&[Confirm][..], &[Down; 9], &[Confirm]].concat();

@@ -846,6 +846,7 @@ dependencies = [
  "anyhow",
  "directories",
  "fast_image_resize",
+ "hub-colors",
  "hub-input",
  "hub-pipe",
  "image",

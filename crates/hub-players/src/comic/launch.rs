@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use hub_core::{ComicSettings, PageBackground, PageFit, ReadingDirection};
+use hub_core::{ComicSettings, Mode, PageBackground, PageFit, ReadingDirection};
 use hub_traits::LaunchPlan;
 use serde::Serialize;
 
@@ -59,6 +59,7 @@ pub fn launch_plan(
 ) -> LaunchPlan {
     LaunchPlan::new(program)
         .args(arguments(settings, usual, gamepad_mappings))
+        .args((settings.mode == Some(Mode::Decorated)).then_some("--decorated"))
         .args(if anew { &["--page", "1"][..] } else { &[] })
         .arg("--stdio")
         .arg(comic)
@@ -137,13 +138,14 @@ mod tests {
             split_wide: Some(true),
             crop: Some(false),
             background: Some(PageBackground::Gray),
+            mode: Some(Mode::Decorated),
         };
         let usual = Some(ReadingDirection::RightToLeft);
         let pads = ["03,Pad,a:b0".into(), "04,Pad,a:b1".into()];
         let expected = "--direction strip --default-direction rtl --two-pages yes \
                         --cover-alone no --fit width --split-wide yes --crop no \
                         --background gray --gamepad-mapping 03,Pad,a:b0 \
-                        --gamepad-mapping 04,Pad,a:b1 --stdio /c/Một 1.cbz";
+                        --gamepad-mapping 04,Pad,a:b1 --decorated --stdio /c/Một 1.cbz";
         assert_eq!(arguments(&everything, usual, &pads).join(" "), expected);
     }
 

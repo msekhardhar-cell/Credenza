@@ -15,6 +15,11 @@ pub fn aside(on: bool) -> Option<String> {
     hub_pipe::line(&hub_pipe::comic::Asked::Aside { on })
 }
 
+/// The line that has the pages in a part of the window, with something around them, or not.
+pub fn decorated(on: bool) -> Option<String> {
+    hub_pipe::line(&hub_pipe::comic::Asked::Decorated { on })
+}
+
 /// The file name of the reader, without what the platform adds to it.
 pub const PROGRAM: &str = "comic-reader";
 

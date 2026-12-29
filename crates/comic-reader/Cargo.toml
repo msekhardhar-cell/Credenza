@@ -1,9 +1,9 @@
 # comic-reader — a standalone reader of comics in CBZ files (ADR-0014, ADR-0036).
 #
 # A program of its own: it opens a comic without Hub, and has its own interface, settings and
-# reading positions. Hub starts it as it starts any other player. It shares only the crate
-# for gamepads with Hub, which brings hub-traits with it, and what they say to each other; it
-# knows nothing of hub-core.
+# reading positions. Hub starts it as it starts any other player. It shares only the crates
+# for gamepads and for the colors of covers with Hub, and what they say to each other; it knows
+# nothing of hub-core.
 [package]
 name = "comic-reader"
 version.workspace = true
@@ -12,6 +12,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+hub-colors = { path = "../hub-colors" }
 hub-input = { path = "../hub-input" }
 hub-pipe = { path = "../hub-pipe" }
 

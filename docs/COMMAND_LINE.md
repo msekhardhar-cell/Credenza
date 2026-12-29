@@ -84,6 +84,7 @@ set, and the player decides.
 | `comics.direction` | `ltr`, `rtl`, `strip` |
 | `comics.fit` | `screen`, `width` |
 | `comics.background` | `black`, `gray`, `white` |
+| `comics.mode` | `fullscreen`, `decorated` |
 | `comics.two-pages`, `.cover-alone`, `.split-wide`, `.crop` | `on`, `off` |
 
 What is set for games can be set for one console too, as in `games.playstation-2.scale`. The name is that

@@ -49,6 +49,7 @@ They count until the reader is closed, and outrank what is set in its menu.
 | `--background` | `black`, `gray`, `white` | What is around the pages |
 | `--page` | a number from 1 on | Where to begin, instead of where the comic was left |
 | `--windowed` | | In a window |
+| `--decorated` | | Smaller pages, with the comics before and after it in its folder beside them |
 | `--gamepad-mapping` | an SDL mapping | Where the buttons of a gamepad are. Can be given several times |
 | `--stdio` | | See below |
 

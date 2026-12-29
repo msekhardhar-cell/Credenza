@@ -362,6 +362,8 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *All is laid out on a sheet of 16:9*, as large as it can be in the middle of the screen, so that the game is where the drawing around it has room for it.
   - *Buttons are read, not taken:* the gamepad stays open for reading while a player has it, as for the overlay. They are shown by what the user assigned (ADR-0051).
     A keyboard is not shown, as Hub does not hear that while a game runs.
+  - *Our own programs draw it themselves*, in their window, and are told by `hub-pipe`. The compositor is for programs that know nothing of Hub.
+    Beside a comic are those before and after it in its folder, and what is around has the color of its cover.
   - *What changes around a game is drawn with the next frame of it.* By itself it would take the place of that frame, and the game would be seen later.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.

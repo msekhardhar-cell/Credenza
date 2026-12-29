@@ -92,6 +92,7 @@ impl SettingsPages {
                 |settings| &mut settings.background,
                 |background| (names.color)(background).into(),
             ),
+            self.mode_of(&set, |settings| &mut settings.mode),
         ]
     }
 
@@ -406,26 +407,24 @@ impl SettingsPages {
 
     /// The row for how much of the screen a game has, if that can be chosen.
     fn mode_row(&self, set: &Changes<'_, GameSettings>) -> Option<Row> {
+        let row = || self.mode_of(set, |settings| &mut settings.mode);
+        self.preferences.decorates.then(row)
+    }
+
+    /// The row for how much of the screen something has, in this `field`.
+    fn mode_of<S: Clone>(&self, set: &Changes<'_, S>, field: Field<S, Mode>) -> Row {
         let names = &self.texts().player;
-        let usual = Mode::default();
+        let mut counts = set.counts.clone();
+        // Hub decides it where nobody else does.
+        field(&mut counts).get_or_insert_default();
         let set = Changes {
             own: set.own.clone(),
-            counts: GameSettings {
-                mode: set.counts.mode.or(Some(usual)),
-                ..set.counts.clone()
-            },
+            counts,
             request: set.request,
         };
-        let row = || {
-            self.optional(
-                names.mode,
-                &Mode::ALL,
-                &set,
-                |settings| &mut settings.mode,
-                |mode| (names.mode_name)(mode).into(),
-            )
-        };
-        self.preferences.decorates.then(row)
+        self.optional(names.mode, &Mode::ALL, &set, field, |mode| {
+            (names.mode_name)(mode).into()
+        })
     }
 
     /// How the emulator with this id can draw 3D. That is known of those Hub installed.

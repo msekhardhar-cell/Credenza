@@ -15,7 +15,7 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hub_core::language::MessageTexts;
-use hub_core::{ContentKind, ItemId, KeptItem, MusicAction};
+use hub_core::{ContentKind, ItemId, KeptItem, Mode, MusicAction};
 use hub_players::comic;
 use hub_players::mpv::{Viewing, Watched};
 use hub_players::music::{self, Ask, Listening, Music, Turn};
@@ -123,6 +123,9 @@ pub struct Playing {
     was_found: bool,
     /// What there is about the compositor that shows it, if one does.
     framed: Option<Framed>,
+    /// The mode of a player of ours, which has what is around in its own window. Nothing if it
+    /// has none, or cannot be told.
+    own_mode: Option<Mode>,
     /// Whether it was counted that the item was played.
     is_counted: bool,
 }
@@ -157,6 +160,7 @@ pub fn still_playing(storage: &Storage, supervisor: &dyn Supervisor) -> Option<P
                     ticket: Some(session.ticket),
                     changes_files: false,
                     framed: None,
+                    own_mode: None,
                     is_counted: true,
                 });
             }
@@ -315,6 +319,8 @@ impl Handoff {
         // The overlay is for what is played.
         let has_overlay = item.is_some();
         let framed = frame.map(|frame| self.frame((&title, has_overlay), plan.clone(), frame));
+        let comic = item.as_ref().filter(|item| item.kind == ContentKind::Comic);
+        let own_mode = comic.map(|comic| self.session.mode_of_comic(comic.id));
         let (report, reports) = reporter();
         let plan = framed.as_ref().map_or(&plan, Framed::plan);
         let running = self.supervisor.start(plan, report);
@@ -328,6 +334,7 @@ impl Handoff {
             ticket: None,
             changes_files: false,
             framed,
+            own_mode,
             is_counted: false,
         });
     }
