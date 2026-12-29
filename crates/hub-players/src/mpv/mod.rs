@@ -8,7 +8,7 @@ mod player;
 mod viewing;
 mod watch;
 
-pub use launch::may_draw_by_processor;
+pub use launch::{CODEC, NO_PICTURE, may_draw_by_processor, with_codec};
 pub use player::{Begin, VideoPlayer};
 pub use viewing::Viewing;
 pub use watch::Watched;

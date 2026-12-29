@@ -207,6 +207,12 @@ where
         is_there
     }
 
+    /// Shows what can be set up at the first start; see [`AppState::open_first_start`].
+    pub fn open_first_start(&mut self) {
+        self.state.open_first_start();
+        self.renderer.present(&self.state.view());
+    }
+
     /// Shows the emulators there are in the settings; see [`AppState::show_emulators`].
     pub fn show_emulators(&mut self) {
         self.state.show_emulators();

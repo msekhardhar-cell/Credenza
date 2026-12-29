@@ -177,3 +177,26 @@ fn what_a_theme_lets_users_change_has_a_control_of_its_kind() {
     let reset = press(&mut pages, &[Down, Confirm]);
     assert_eq!(reset, Some(SettingsRequest::ResetTheme(ContentKind::Game)));
 }
+
+#[test]
+fn the_codec_of_cisco_can_be_turned_off_where_its_name_is_read() {
+    let row = |codec| {
+        let mut pages = pages(Preferences {
+            codec,
+            ..preferences()
+        });
+        open(&mut pages, &["Video"]);
+        let last = pages.view().rows.len() - 1;
+        let row = pages.view().rows[last].clone();
+        press(&mut pages, &vec![Down; last]);
+        (row, press(&mut pages, &[Confirm]))
+    };
+    for on in [true, false] {
+        let (row, asked) = row(Some(on));
+        // The license has these words.
+        let words = "OpenH264 Video Codec provided by Cisco Systems, Inc.";
+        assert_eq!((&*row.label, row.control), (words, ViewControl::Switch(on)));
+        assert_eq!(asked, Some(SettingsRequest::Codec(!on)));
+    }
+    assert!(!row(None).0.label.contains("Cisco"));
+}

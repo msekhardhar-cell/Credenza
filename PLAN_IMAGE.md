@@ -2,7 +2,7 @@
 
 > Viết bằng tiếng Việt theo yêu cầu. Mã, chú thích, commit và tài liệu khác vẫn bằng tiếng Anh.
 
-**Trạng thái (2026-12-30):** đã được duyệt, giai đoạn 0 đã xong, đang làm giai đoạn 1. Nối tiếp [`PLAN.md`](./PLAN.md), nhánh `session-6-leave`.
+**Trạng thái (2026-12-30):** đã được duyệt, giai đoạn 0 và 1 đã xong, đang làm giai đoạn 2. Nối tiếp [`PLAN.md`](./PLAN.md), nhánh `session-6-leave`.
 
 ## 1. Mục tiêu
 
@@ -34,7 +34,7 @@ Người dùng ghi `.img` vào ổ cứng, bật máy, trả lời vài câu h�
 | RetroArch và các core | 120 MB |
 | Các chương trình của Credenza | 56 MB |
 
-Vậy image vào khoảng **1 GB khi nén**, chưa tính phân vùng khởi động. GitHub nhận mỗi file dưới 2 GiB.
+Ước lượng lúc đó là khoảng **1 GB khi nén**. Đo thật sau giai đoạn 1: **1027 MB**. GitHub nhận mỗi file dưới 2 GiB.
 
 - **Phần nặng nhất:** `mesa-vulkan-drivers` 182 MB, `llvm-libs` 147 MB, kernel và module 248 MB, firmware 271 MB.
 - **GPU AMD chỉ cần thêm firmware**, gói `amd-gpu-firmware`, 31 MB, chưa tính trong bảng. Kernel và Mesa đã có phần còn lại.
@@ -45,7 +45,7 @@ Vậy image vào khoảng **1 GB khi nén**, chưa tính phân vùng khởi đ�
 ### 4.1 Nền: Fedora tối thiểu, dựng bằng mkosi
 Không dùng bootc. Nó nặng hơn hẳn, và `/usr` chỉ đọc nên gói cài lúc đang chạy sẽ mất khi khởi động lại, trái với quyết định 1. Đánh đổi: không có sẵn cách quay lại cả hệ thống, nên dùng snapshot của btrfs trước mỗi lần cập nhật.
 
-- **Khởi động:** `shim` (Microsoft ký) → `grub2` (Fedora ký) → kernel. Fedora không có `systemd-boot` đã ký. `grub2` đọc thẳng các mục mà `kernel-install` ghi vào phân vùng khởi động, nên kernel cập nhật sau này đi đúng đường đó, và các kernel cũ vẫn còn trong menu (giữ Shift).
+- **Khởi động:** `shim` (Microsoft ký) → `grub2` (Fedora ký) → kernel. Fedora không có `systemd-boot` đã ký. `grub2` đọc thẳng các mục mà `kernel-install` ghi, nên kernel cập nhật sau này đi đúng đường đó, và các kernel cũ vẫn còn trong menu (giữ Shift hoặc Esc). Kernel nằm trong btrfs cùng hệ thống, nên snapshot có cả kernel. Phân vùng EFI (100 MB) chỉ có `shim` và `grub`.
 - `packaging/image/`: cấu hình mkosi, danh sách gói, file đặt thêm. Dựng trong container, như `scripts/vm/build.sh`.
 - Một danh sách gói duy nhất, mỗi gói một lý do. Không cài gói "nên có" (`install_weak_deps=False`), không tài liệu.
 - Script dựng báo lỗi khi file nén vượt **1,2 GB**, để image không phình dần.
@@ -55,7 +55,7 @@ Không dùng bootc. Nó nặng hơn hẳn, và `/usr` chỉ đọc nên gói cà
 Firmware → kernel → tự đăng nhập người dùng `credenza` ở tty1 → `hub-desktop`. Thoát thì về dòng lệnh. Hub hỏng thì chạy lại, quá ba lần trong một phút thì dừng ở dòng lệnh kèm lý do.
 
 ### 4.3 Quyền
-Credenza **không** chạy bằng root. Việc cần quyền đi qua dịch vụ hệ thống sẵn có và luật polkit hẹp: NetworkManager, BlueZ, logind, `timedated`, `udisks2`, và về sau đúng một service của ta để cài driver NVIDIA. Không có SSH, không dịch vụ nào nghe từ mạng, không mật khẩu mặc định.
+Credenza **không** chạy bằng root. Việc cần quyền đi qua dịch vụ hệ thống sẵn có và luật polkit hẹp: NetworkManager, BlueZ, logind, `udisks2`, và về sau đúng một service của ta để cài driver NVIDIA. Không có SSH, không dịch vụ nào nghe từ mạng, không mật khẩu mặc định.
 
 ### 4.4 Driver NVIDIA (giai đoạn 5)
 `credenza-drivers.service` (root, chạy một lần rồi thoát):
@@ -67,7 +67,21 @@ Credenza **không** chạy bằng root. Việc cần quyền đi qua dịch vụ
 Không có mạng thì vẫn dùng được bằng CPU, và thử lại khi có mạng. Cài hỏng thì máy vẫn như trước khi cài.
 
 ### 4.5 Cập nhật
-Credenza thành một gói RPM trong kho riêng có chữ ký, nên `dnf` cập nhật cả hệ thống lẫn Credenza theo một đường. Chỉ tải khi người dùng chọn, cài lúc khởi động lại, có snapshot trước đó để quay về.
+Credenza thành một gói RPM trong kho riêng có chữ ký, nên `dnf` cập nhật cả hệ thống lẫn Credenza theo một đường. Chỉ tải khi người dùng chọn.
+
+**Không bao giờ sửa hệ thống đang chạy.** Mỗi lần cập nhật:
+1. Chụp `root` thành `root-next` (snapshot của btrfs, tức thì và gần như không tốn chỗ).
+2. `dnf` cập nhật bên trong `root-next`. Người dùng vẫn chơi bình thường. Mất điện hay lỗi mạng ở bước này thì chỉ cần xoá `root-next`.
+3. Đổi chỗ `root-next` và `root` bằng một thao tác nguyên tử của kernel. Bản cũ thành `root-previous`.
+4. Lần khởi động sau là bản mới.
+
+**Tự quay về.** Lần khởi động đầu sau cập nhật là lần thử. Nếu Credenza không chạy ổn được một phút thì lần bật máy sau `grub` tự chọn `root-previous`, không cần bàn phím. Người dùng cũng tự quay về được trong *Settings*.
+
+**Cách chia ổ phải đổi trước bản phát hành đầu.** Thêm `var` cạnh `root` và `home`, và chuyển mật khẩu Wi-Fi sang `/var`. Nếu không, quay về bản cũ sẽ mất cả Wi-Fi đã lưu lẫn tay cầm đã ghép.
+
+**Quyền:** Hub chỉ được khởi động đúng ba service của ta (tìm, cập nhật, quay về) qua một luật polkit nêu đích danh. Tên gói và kho không nhận từ bên ngoài.
+
+**Không quay về được:** `shim` và `grub` trên phân vùng EFI, vì cả hai bản hệ thống dùng chung.
 
 ## 5. Các giai đoạn
 
@@ -84,33 +98,51 @@ Credenza thành một gói RPM trong kho riêng có chữ ký, nên `dnf` cập 
 - **Chưa thử:** GNOME trên máy thật với card đồ hoạ thật, hai màn hình, ghép Bluetooth.
 
 ### Giai đoạn 1: `.img` khởi động thẳng vào Credenza
-- [ ] 1.1 `packaging/image/`: cấu hình mkosi và script dựng trong container
-- [ ] 1.2 Người dùng, tự đăng nhập, tự mở Credenza, luật polkit
-- [ ] 1.3 Dựng RetroArch trên Fedora thay vì trên runtime của Flatpak
-- [ ] 1.4 Bỏ gói thừa: tìm xem ai kéo theo `gtk3`, `flite`, `iso-codes`, `python3-libs` và có bỏ được không
-- [ ] 1.5 `scripts/vm`: khởi động máy ảo bằng UEFI từ `.img`
-- [ ] 1.6 Codec: H.264, H.265, AV1 phát được bằng gói nào của Fedora
+- [x] 1.1 `packaging/image/`: cấu hình mkosi và script dựng trong container
+- [x] 1.2 Người dùng, tự đăng nhập, tự mở Credenza, luật polkit
+- [x] 1.3 Dựng RetroArch trên Fedora thay vì trên runtime của Flatpak
+- [x] 1.4 Bỏ gói thừa: tìm xem ai kéo theo `gtk3`, `flite`, `iso-codes`, `python3-libs` và có bỏ được không
+- [x] 1.5 `scripts/vm`: khởi động máy ảo bằng UEFI từ `.img`
+- [x] 1.6 Codec: H.264, H.265, AV1 phát được bằng gói nào của Fedora
   - AV1 và VP9 có sẵn. **H.265 không có** trong `ffmpeg` của Fedora.
   - **H.264 không được đóng sẵn.** Fedora giải mã bằng `openh264` của Cisco, mà Cisco chỉ trả phí bằng sáng chế cho bản do chính máy người dùng tải từ Cisco. Trong image chỉ có gói rỗng `noopenh264`.
   - Vậy phim H.264 chỉ phát được sau khi máy đã tải codec, xem 2.5.
-- [ ] 1.7 Các emulator tải về ở lần đầu (ADR-0078) có chạy khi không có X11 không
-- [ ] 1.8 Secure Boot: khởi động được khi đang bật không, bằng shim của Fedora
+- [x] 1.7 Các emulator tải về ở lần đầu (ADR-0078) có chạy khi không có X11 không
+- [x] 1.8 Secure Boot: khởi động được khi đang bật không, bằng shim của Fedora
 
 **Thử:** ghi vào ổ ảo 16 GB và 64 GB, từ ổ SATA, NVMe và USB. Đo thời gian từ lúc bật tới Home, RAM lúc rảnh, dung lượng.
 **Xong khi** ghi file vào một ổ trống, bật máy là thấy Home, chơi được cả bốn loại nội dung, và file nén dưới 1,2 GB.
 
+**Kết quả (2026-12-30):** đạt, trong máy ảo UEFI, vẽ bằng CPU.
+- **Dung lượng:** 539 gói. File tải về 1027 MB, ghi ra ổ 4,2 GB. Nén sẵn bên trong btrfs thì ghi ra ổ chỉ 2,5 GB nhưng file tải về là 1163 MB, nên không dùng.
+- **Khởi động:** khoảng 12 giây từ lúc bật tới Home, trong đó Linux chiếm 4–5 giây. RAM lúc đó 760–784 MB. Phân vùng gốc tự nới hết ổ 16 GB và 64 GB.
+- **Ổ và Secure Boot:** NVMe, SATA, USB đều vào được Home. Bật Secure Boot cũng vào được.
+- **Nội dung:** game, phim AV1, nhạc, truyện, mỗi loại ở cả hai chế độ, mất 0–1 khung hình.
+- **1.7:** Flycast, PCSX2, PPSSPP, RPCS3, xemu và trình duyệt đều mở được khi không có X11.
+- **Thoát và hỏng:** về dòng lệnh, `exit` để vào lại, hỏng ba lần thì dừng kèm lý do, tắt máy từ Home.
+- **1.4:** không bỏ được gói nào trong số đó. Chúng là phụ thuộc cứng: `python3` do mpv, `gtk3` và `iso-codes` do GStreamer, `flite` do ffmpeg. Tổng khoảng 170 MB trên ổ. Muốn bỏ thì phải tự dựng mpv và GStreamer, rồi tự vá lỗi bảo mật cho chúng.
+- **Phim H.264 chưa phát được**, chờ 2.5. Hub lúc này chỉ báo "ended with an error".
+- **Chưa thử:** máy thật; cập nhật kernel và `grub` bằng `dnf` (để ở 3.2).
+
 ### Giai đoạn 2: lần chạy đầu
-- [ ] 2.1 Chuỗi trang: ngôn ngữ, bàn phím, mạng, múi giờ, màn hình, âm thanh. Dùng lại các trang của *Settings*, chỉ thêm múi giờ
-- [ ] 2.2 Đi hết được bằng tay cầm, bỏ qua được từng trang
-- [ ] 2.3 USB và ổ ngoài tự gắn bằng `udisks2`, chép game và phim vào máy bằng *Files*, rút ra an toàn
-- [ ] 2.5 Codec tự tải ở lần đầu có mạng, bằng một service riêng chạy root: `openh264` từ kho của Cisco. H.265 cần `libavcodec-freeworld` của RPM Fusion: **người bảo trì quyết định trước khi phát hành**, vì liên quan bằng sáng chế
-- [ ] 2.4 Trang *Hardware*: cái gì chạy, cái gì thiếu driver, bằng lời dễ hiểu
+- [x] 2.1 Màn hình *Welcome*: bàn phím, mạng, múi giờ, màn hình, âm thanh. Dùng lại các trang của *Settings*.
+  **Kết quả:** một bảng duy nhất thay cho chuỗi trang, vì máy nào cũng chỉ cần sửa một hai mục (ADR-0099). Không có mục ngôn ngữ, vì mới có tiếng Anh. Những gì tải ở lần đầu tự tải lại khi có mạng: rút dây mạng lúc khởi động rồi cắm lại thì mọi thứ tự tải
+- [x] 2.2 Đi hết được bằng tay cầm, bỏ qua được từng mục.
+  **Kết quả:** đi từ *Welcome* đến lúc chơi game chỉ bằng tay cầm (tay cầm giả lập của kernel). Nút Back hoặc *Start* là kết thúc, không hiện lại
+- [x] 2.3 USB và ổ ngoài tự gắn bằng `udisks2`, chép game và phim vào máy bằng *Files*, rút ra an toàn.
+  **Kết quả:** cắm là gắn, rút là mất khỏi thư viện (ADR-0100). Chép thư mục game sang *ROMs* rồi chơi được ngay. *Take out* báo khi rút được, và báo khi ổ đang được dùng
+- [x] 2.4 Trang *Hardware*: cái gì chạy, cái gì thiếu driver, bằng lời dễ hiểu.
+  **Kết quả:** đọc từ kernel và udev (ADR-0102). Máy ảo hiện đúng card hình (vẽ bằng CPU), âm thanh và mạng dây. **Chưa thử** với Wi-Fi, Bluetooth, card NVIDIA thật; mới có test bằng thư mục giả
+- [x] 2.5 H.264: Hub tự tải codec của Cisco khi có mạng, tắt được trong *Settings › Video* (ADR-0101).
+  **Kết quả:** không dùng service chạy root như dự định, vì giấy phép của Cisco đòi người dùng tự tắt được. Phim H.264 chạy toàn màn hình; tắt đi thì codec bị xoá. Phim không giải mã được thì Hub báo, thay vì phát mỗi tiếng.
+  **H.265 chưa chạy**: cần `libavcodec-freeworld` của RPM Fusion, **người bảo trì quyết định trước khi phát hành**, vì liên quan bằng sáng chế
 
 **Xong khi** một người chỉ có tay cầm đi từ máy mới tới lúc chơi một game chép từ USB.
 
 ### Giai đoạn 3: cập nhật và phát hành
+- [ ] 3.0 Chia thêm `var`, chuyển mật khẩu Wi-Fi sang đó
 - [ ] 3.1 Gói RPM và kho có chữ ký
-- [ ] 3.2 *Settings*: tìm bản mới, tải, cài khi khởi động lại; snapshot và quay về bản trước
+- [ ] 3.2 *Settings*: tìm bản mới, cập nhật, quay về; tự quay về khi bản mới không chạy
 - [ ] 3.3 CI: tag phiên bản dựng ra Flatpak, RPM và `.img` nén, kèm checksum
 - [ ] 3.4 Nhận diện: thay logo và gói nhận diện của Fedora theo luật thương hiệu, tệp giấy phép của các gói đi kèm
 - [ ] 3.5 Hướng dẫn ghi `.img` từ Windows, macOS và Linux, cảnh báo rõ là **xoá sạch ổ**

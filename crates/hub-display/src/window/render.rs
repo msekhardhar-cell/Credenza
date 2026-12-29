@@ -290,6 +290,7 @@ fn icon_name(icon: ViewIcon) -> &'static str {
         ViewIcon::Captures => "captures",
         ViewIcon::Settings | ViewIcon::Player => "settings",
         ViewIcon::Interface => "interface",
+        ViewIcon::Time => "time",
         ViewIcon::Display => "display",
         ViewIcon::Sound => "sound",
         ViewIcon::Network => "wifi-4",

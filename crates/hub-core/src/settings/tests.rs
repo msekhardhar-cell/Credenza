@@ -3,6 +3,7 @@ mod controls;
 mod display;
 mod emulators;
 mod files;
+mod first_start;
 mod gamepads;
 mod input;
 mod interface;

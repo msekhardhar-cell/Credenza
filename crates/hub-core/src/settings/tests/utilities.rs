@@ -1,5 +1,7 @@
 use super::*;
 use crate::browser::Browser;
+use crate::drives::Drive;
+use crate::hardware::{Part, PartKind, PartState};
 
 fn with(browser: Option<Browser>) -> SettingsPages {
     pages(Preferences {
@@ -47,6 +49,64 @@ fn what_the_browser_keeps_goes_only_if_that_is_wanted() {
         ..preferences()
     });
     assert_eq!(pages.view().page, "Utilities");
+}
+
+#[test]
+fn a_drive_can_be_taken_out_once_it_is_ready() {
+    let drive = Drive {
+        id: "stick".into(),
+        name: "FILMS".into(),
+        folders: vec!["/run/media/me/FILMS".into()],
+        is_leaving: false,
+    };
+    let with = |drive| {
+        let mut pages = pages(Preferences {
+            drives: vec![drive],
+            ..preferences()
+        });
+        open(&mut pages, &["Utilities"]);
+        press(&mut pages, &[Down]);
+        pages
+    };
+    let mut pages = with(drive.clone());
+    assert_eq!(labels(&pages), ["Files ", "Take out FILMS "]);
+    let asked = press(&mut pages, &[Confirm]);
+    assert_eq!(asked, Some(SettingsRequest::TakeOut("stick".into())));
+    let mut pages = with(Drive {
+        is_leaving: true,
+        ..drive
+    });
+    assert_eq!(labels(&pages), ["Files ", "Take out FILMS Finishing"]);
+    let asked = press(&mut pages, &[Confirm]);
+    assert_eq!(asked, Some(SettingsRequest::Refresh));
+}
+
+#[test]
+fn the_hardware_that_does_not_work_is_counted() {
+    let part = |kind, name: &str, state| Part {
+        kind,
+        name: name.into(),
+        state,
+    };
+    let with = |wifi| {
+        pages(Preferences {
+            hardware: vec![
+                part(PartKind::Graphics, "Intel UHD", PartState::Works),
+                part(PartKind::Wifi, "Acme 1", wifi),
+            ],
+            ..preferences()
+        })
+    };
+    let mut fine = with(PartState::Works);
+    open(&mut fine, &["Utilities"]);
+    assert_eq!(labels(&fine), ["Files ", "Hardware "]);
+    let mut lacking = with(PartState::NoDriver);
+    open(&mut lacking, &["Utilities"]);
+    assert_eq!(labels(&lacking)[1], "Hardware 1 needs a driver");
+    let mut pages = with(PartState::NoDriver);
+    open(&mut pages, &["Utilities", "Hardware"]);
+    let shown = ["Graphics Intel UHD", "Wi-Fi No driver · Acme 1"];
+    assert_eq!(labels(&pages), shown);
 }
 
 #[test]

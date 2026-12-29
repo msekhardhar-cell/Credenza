@@ -15,6 +15,15 @@ pub struct Network {
     pub sign_in: Option<String>,
 }
 
+impl Network {
+    /// Whether others can be reached, as far as that is known.
+    pub fn is_connected(&self) -> bool {
+        let mut wifi = self.wifi.iter().flat_map(|wifi| &wifi.networks);
+        let has_link = self.cable == Some(true) || wifi.any(|one| one.link == Link::Connected);
+        has_link && self.sign_in.is_none()
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Default, Debug)]
 pub struct Wifi {
     pub is_on: bool,

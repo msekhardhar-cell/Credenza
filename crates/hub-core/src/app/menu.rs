@@ -18,6 +18,9 @@ impl AppState {
 
     /// Opens the menu of the focused item or collection, or closes the one that is open.
     pub(super) fn toggle_menu(&mut self) -> Option<Effect> {
+        if self.settings.is_first_start() {
+            return self.after_first_start();
+        }
         if self.in_menu() {
             self.settings.reset();
             return None;
@@ -46,6 +49,17 @@ impl AppState {
         }
         self.in_menu()
             .then_some(Effect::Settings(SettingsRequest::Refresh))
+    }
+
+    /// Shows what can be set up at the first start, over the page that is open.
+    pub fn open_first_start(&mut self) {
+        self.settings.open_first_start();
+        self.zone = Zone::Grid;
+    }
+
+    fn after_first_start(&mut self) -> Option<Effect> {
+        let outcome = self.settings.end_first_start();
+        self.after_settings(outcome)
     }
 
     /// The open menu. The card it is about can be gone from the screen because of what was

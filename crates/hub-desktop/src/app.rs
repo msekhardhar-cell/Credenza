@@ -26,7 +26,7 @@ use crate::dirs::Dirs;
 use crate::frontend::Frontend;
 use crate::handoff::{Handoff, Playing};
 use crate::input::{SharedInput, ShownCombo};
-use crate::own_screen::OwnScreen;
+use crate::own_screen::{self, OwnScreen};
 use crate::players::Players;
 use crate::session::{Scan, Session};
 use crate::setup::Setup;
@@ -262,6 +262,10 @@ impl App {
         }
         if !is_sample && std::env::var_os("HUB_DESKTOP_NO_INSTALLS").is_none() {
             frontend.begin_installs();
+            let is_new = !storage.settings.borrow().had_first_start();
+            if is_new && own_screen::is_all_there_is() {
+                session.open_first_start();
+            }
         }
 
         if is_booting {

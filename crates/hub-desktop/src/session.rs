@@ -10,11 +10,11 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 use hub_core::{
     Adding, AppState, Aspect, BiosQuestion, BiosStage, Bluetooth, Candidate, Capture,
-    CollectionChange, ComicSettings, ContentKind, Displays, Edits, Flow, GameSettings, Group,
-    Hidden, Hub, Installed, ItemDetails, ItemId, KeptItem, Lack, Layout, Library, LibraryItem,
-    Listing, Looking, Matches, Member, Metadata, Mode, MusicSettings, Network, NowPlaying, Own,
-    Preferences, Question, RETROARCH, Reached, Scope, SettingsRequest, System, Tab, Target,
-    VideoSettings, decor,
+    CollectionChange, ComicSettings, ContentKind, Displays, Drive, Edits, Flow, GameSettings,
+    Group, Hidden, Hub, Installed, ItemDetails, ItemId, KeptItem, Lack, Layout, Library,
+    LibraryItem, Listing, Looking, Matches, Member, Metadata, Mode, MusicSettings, Network,
+    NowPlaying, Own, Preferences, Question, RETROARCH, Reached, Scope, SettingsRequest, System,
+    Tab, Target, VideoSettings, decor,
 };
 use hub_display::window::decor::Video as VideoDecor;
 use hub_display::window::front::screen_size;
@@ -252,10 +252,16 @@ impl Session {
     }
 
     /// Supplies what it shows about networks and Bluetooth, which changes all the time.
-    pub fn set_connections(&self, network: Option<Network>, bluetooth: Option<Bluetooth>) {
+    pub fn set_connections(
+        &self,
+        network: Option<Network>,
+        bluetooth: Option<Bluetooth>,
+        drives: Vec<Drive>,
+    ) {
         let mut preferences = self.hub.borrow().state().preferences().clone();
         preferences.network = network;
         preferences.bluetooth = bluetooth;
+        preferences.drives = drives;
         self.set_preferences(preferences);
     }
 
@@ -292,6 +298,11 @@ impl Session {
         let state = hub.state();
         let is_other = state.now_playing().is_some();
         self.sounds.play_music(state.tab_kind(), is_other);
+    }
+
+    /// Shows what can be set up at the first start.
+    pub fn open_first_start(&self) {
+        self.hub.borrow_mut().open_first_start();
     }
 
     /// Arranges the screens by `layout`, leaving the user where they are.

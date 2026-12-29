@@ -1,4 +1,4 @@
-# hub-netmgr — networks and Bluetooth, by the services of the system for them (ADR-0095).
+# hub-netmgr — networks, Bluetooth and drives, by the services of the system for them (ADR-0095, ADR-0100).
 #
 # Says what there is to connect to and does what the settings ask for. What is shown about it is up
 # to hub-core. Nothing is stored here: NetworkManager and BlueZ keep what they know themselves.

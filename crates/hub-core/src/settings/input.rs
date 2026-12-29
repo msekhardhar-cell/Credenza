@@ -161,7 +161,7 @@ impl SettingsPages {
         layouts.filter(move |one| one.layout.layout == layout)
     }
 
-    fn layout_name(&self, layout: Option<&KeyLayout>) -> String {
+    pub(super) fn layout_name(&self, layout: Option<&KeyLayout>) -> String {
         let Some(layout) = layout else {
             return self.texts().settings.system_layout.into();
         };

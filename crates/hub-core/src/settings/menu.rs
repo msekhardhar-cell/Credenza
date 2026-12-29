@@ -193,6 +193,10 @@ impl SettingsPages {
                     .is_some()
                     .then_some(self.texts().collections.new)
             })
+            .or_else(|| {
+                self.is_first_start
+                    .then_some(self.texts().settings.first_start)
+            })
     }
 
     /// The same for the screen.

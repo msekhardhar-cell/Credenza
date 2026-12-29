@@ -101,7 +101,7 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
 - `HUB_DESKTOP_SNAPSHOT` writes a frame and quits; `HUB_DESKTOP_SNAPSHOT_BOOT` writes the boot screen and goes on.
 - `HUB_DESKTOP_SUPERVISOR=processes` starts players without systemd, as in a Flatpak.
 - `HUB_DESKTOP_NO_INSTALLS=1` keeps a new data folder from downloading all emulators (ADR-0078), some 500 MB,
-  and the browser (ADR-0083), 210 MB.
+  and the browser (ADR-0083), 210 MB, and from asking what a new machine needs (ADR-0099).
   To try that as well, keep the data folder out of `/tmp`, where RPCS3 refuses its firmware.
 - `CREDENZA_COMPOSITOR=off` has the desktop show Hub and all players instead of the `hub-compositor` (ADR-0091). Then there are no pictures or videos of
   the screen. By hand: `hub-compositor --windowed --folder /run/user/$UID/try`, and a program with `WAYLAND_DISPLAY=/run/user/$UID/try/player`;
@@ -149,7 +149,7 @@ There is no graphics card in it, so the processor draws. That tells nothing abou
 | `hub-store` | The database: schema and all SQL |
 | `hub-input` | Gamepads (SDL3), and which device is in use |
 | `hub-audio` | Sounds of the interface and background music, and the sound of the system: devices, volume, microphones |
-| `hub-netmgr` | Networks and Bluetooth, by NetworkManager and BlueZ |
+| `hub-netmgr` | Networks, Bluetooth and drives, by NetworkManager, BlueZ and UDisks |
 | `hub-supervisor` | Starts players and follows them to their end; the only one that starts them |
 | `hub-pipe` | Messages between Hub and its own programs |
 | `hub-recorder` | Pictures and videos of the screen of Hub (from the `hub-compositor`, GStreamer) |
@@ -521,9 +521,25 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *The user `credenza` is logged in at the first console*, by getty and not by a service, so that there is a session as after any login, and a command line once Hub is left. Hub starts again when it fails, but not after three times within a minute.
     Neither that user nor `root` has a password, so neither can be logged in to; Hub is never `root`. What it asks for, such as Wi-Fi or turning off, everybody at the screen may do as Fedora has it. No service listens to the network.
   - *All firmware for Wi-Fi, Bluetooth, sound, Intel and AMD is there*, as nothing can be downloaded without Wi-Fi. NVIDIA is for later: until then the firmware draws, and the processor.
-  - *H.264 and H.265 cannot be played yet.* The ffmpeg of Fedora has no H.265, and the H.264 of Cisco is only paid for if the machine of the user downloads it from there.
   - *Trying it:* `scripts/vm/image.sh` starts it as a computer would. It has no way in, so systemd is handed a shell by the firmware of QEMU (`systemd.extra-unit`), and nothing in the image is made for trials.
   - *Tried* in a virtual machine only: from NVMe, SATA and USB, on 16 and 64 GB, with Secure Boot; all four kinds of content, full screen and decorated; the five emulators of ADR-0078 and the browser, without X11. *Not tried:* any real machine, so no firmware, Wi-Fi or graphics card.
+- **0099 — At the first start of a machine that is Hub, one sheet has what can be set up**: keyboard, network, time zone, display, sound, each with how it is now. They are the pages of *Settings*, shown as a menu.
+  *Why not one page after the other:* that is as many steps for everybody as for those who need all of them. Here the last row, or going back, is enough. A desktop has asked all of it before.
+  - A setting that this machine cannot have is not there, and neither is the language while there is only one.
+  - *What Hub installs by itself* (ADR-0078, ADR-0083) is tried again as soon as there is a network, and not only at the next start: with Wi-Fi alone there is none before the user has chosen one.
+- **0100 — Drives that are plugged in are opened, and let go of in *Settings › Utilities***, by UDisks, in `hub-netmgr`, and only where no desktop does it.
+  - Only drives that UDisks says are to be plugged in and out. The others in a machine are for whoever set it up, and opening them takes `root`.
+  - Taking one out writes what is still to be written, which the row shows, then turns the drive off. One that is in use stays, and Hub says so. It is not opened again before it was gone.
+  - If a folder of the library is on a drive that comes or goes, all folders are scanned again. The file browser of the settings lists drives in the home of the user, as nobody looks for them in `/run/media`.
+- **0101 — H.264 is played by the codec of Cisco, which Hub downloads where there is none** (`Codec` in `hub-installer`), into the data folder, and mpv finds it by `LD_LIBRARY_PATH`.
+  *Why:* Fedora may not hand one out. Cisco pays for the patents of its own build if the machine of the user gets it from there, if the user can turn it off, and if one sentence is read at that place. So that is the name of the switch in *Settings › Video*, in the words of the license, and `packaging/image/licenses` has the rest of it.
+  - *Why not the package of Fedora for it:* that takes `root`, and a second package to turn it off again.
+  - Only where Hub is all there is. The Flatpak has its own codecs, and a desktop its own ways.
+  - *A video that nothing can decode* ends mpv with a code of ours (`NO_PICTURE`, `picture.lua`), and Hub says so, also in the Flatpak. mpv alone goes on with the sound, without a window, so the launch screen would stay.
+  - *H.265 is not played.* Fedora has nothing for it. RPM Fusion has, but whether Hub may point to that is not decided.
+  - *Videos of the screen* are still only encoded by a graphics card (ADR-0064), and the drivers of Fedora leave H.264 out for some. *Not tried*, as that takes such a card.
+- **0102 — *Settings › Utilities › Hardware* says what has no driver**, by what the kernel and udev know, and only where no desktop shows it. Graphics, sound, networks and Bluetooth are always listed, other things only when they lack one.
+  A graphics card has a driver and can still leave the drawing to the processor, which is said too. `hardware.rs` reads a folder, so that tests can have any machine; finding NVIDIA cards will begin there.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

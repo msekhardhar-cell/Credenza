@@ -13,15 +13,20 @@ use super::WATCHED_PERCENT;
 /// The name of the player.
 pub const PROGRAM: &str = "mpv";
 
-/// What Hub adds to mpv: controls that a gamepad works with, and keeping the position while a
-/// video plays.
+/// What Hub adds to mpv: controls that a gamepad works with, keeping the position while a video
+/// plays, and ending if it cannot be shown.
 pub const SCRIPT: &str = concat!(
     include_str!("script/borders.lua"),
     "\n",
     include_str!("script/position.lua"),
     "\n",
+    include_str!("script/picture.lua"),
+    "\n",
     include_str!("script/controls.lua")
 );
+
+/// What mpv ends with if there is nothing here to decode the video. Its own codes are smaller.
+pub const NO_PICTURE: i32 = 40;
 
 /// What the settings over a video change, which is only for as long as it plays. mpv would
 /// remember it for the file.
@@ -194,6 +199,17 @@ pub fn may_draw_by_processor(plan: LaunchPlan) -> LaunchPlan {
     plan.arg("--gpu-sw=yes").arg("--profile=fast")
 }
 
+/// The file that plays H.264, by the name that ffmpeg looks for.
+pub const CODEC: &str = "libopenh264.so.8";
+
+/// Has mpv take the codec that is in this `folder`, if it is, before that of the system.
+pub fn with_codec(plan: LaunchPlan, folder: &Path) -> LaunchPlan {
+    match (folder.join(CODEC).is_file(), folder.to_str()) {
+        (true, Some(folder)) => plan.env("LD_LIBRARY_PATH", folder),
+        _ => plan,
+    }
+}
+
 /// Has mpv play the `videos` from the one at the place `start` on.
 pub fn launch_plan(
     videos: &[Video],
@@ -221,6 +237,7 @@ pub fn launch_plan(
             "--osc=no",
             "--osd-bar=no",
             &format!("--script-opts-append=hub-watched={WATCHED_PERCENT}"),
+            &format!("--script-opts-append=hub-no-picture={NO_PICTURE}"),
         ])
         .args(FOR_NOW.map(|name| format!("--watch-later-options-remove={name}")))
         .arg(option("script-opts-append=hub-about", files.about))
@@ -307,6 +324,7 @@ mod tests {
             "--osc=no",
             "--osd-bar=no",
             "--script-opts-append=hub-watched=90",
+            "--script-opts-append=hub-no-picture=40",
             "--watch-later-options-remove=vid",
             "--watch-later-options-remove=aid",
             "--watch-later-options-remove=sid",

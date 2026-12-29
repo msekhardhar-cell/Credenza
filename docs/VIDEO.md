@@ -35,6 +35,8 @@ Held, left and right begin to go on after 0.4 seconds: at 10 seconds of the vide
 each second, up to all of the video in 15 seconds, or 30 seconds per second for a short one. When the button is let go,
 nothing moves any more. It is the same in the [music-player](./MUSIC_PLAYER.md#controls).
 
+A video in a format that nothing here can decode does not start, and Credenza says so.
+
 Moving the mouse shows the controls too. A click on the bar goes there, and one on the video pauses.
 
 While paused, the controls stay until B closes them. The next episode is announced

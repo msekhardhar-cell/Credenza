@@ -25,6 +25,8 @@ const FULLSCREEN: &str = "fullscreen";
 const SIZE: &str = "size";
 const ACCENT: &str = "accent";
 const OVERLAY_KEY: &str = "overlay.key";
+const HAS_CODEC: &str = "video.openh264";
+const HAD_FIRST_START: &str = "first-start.over";
 const CLOCK: &str = "time.format";
 const SHOWS_DATE: &str = "time.date";
 const DATE: &str = "time.date-format";
@@ -347,6 +349,24 @@ impl Settings {
 
     pub fn set_overlay_key(&mut self, on: bool) {
         self.put_json(OVERLAY_KEY, Some(on));
+    }
+
+    /// Whether the codec of Cisco is wanted where one is lacking.
+    pub fn has_codec(&self) -> bool {
+        self.json(HAS_CODEC).unwrap_or(true)
+    }
+
+    pub fn set_codec(&mut self, on: bool) {
+        self.put_json(HAS_CODEC, Some(on));
+    }
+
+    /// Whether the user was shown what can be set up at the first start.
+    pub fn had_first_start(&self) -> bool {
+        self.json(HAD_FIRST_START).unwrap_or(false)
+    }
+
+    pub fn end_first_start(&mut self) {
+        self.put_json(HAD_FIRST_START, Some(true));
     }
 
     /// How loud the sounds of the interface are, in percent.
@@ -680,6 +700,9 @@ pub(crate) mod tests {
         assert!(!settings.overlay_key());
         settings.set_overlay_key(true);
         assert!(settings.overlay_key());
+        assert!(settings.has_codec() && !settings.had_first_start());
+        settings.set_codec(false);
+        settings.end_first_start();
         let time = TimeStyle {
             clock: ClockStyle::Hours12,
             shows_date: true,
@@ -704,6 +727,7 @@ pub(crate) mod tests {
         assert_eq!(read.language(), Some(Language::English));
         assert_eq!((read.fullscreen(), read.size()), (Some(false), Some(90)));
         assert_eq!(read.accent(), Some([95, 208, 197]));
+        assert!(read.had_first_start() && !read.has_codec());
         assert_eq!(read.time(), time);
         let volumes = (read.sound_volume(), read.music_volume());
         assert_eq!(volumes, (Some(70), Some(0)));

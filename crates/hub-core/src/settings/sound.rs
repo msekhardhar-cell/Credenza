@@ -86,7 +86,7 @@ impl SettingsPages {
     }
 
     /// What all sound is played on.
-    fn output_row(&self) -> Row {
+    pub(super) fn output_row(&self) -> Row {
         let texts = &self.texts().settings;
         let used = self.preferences.output.as_ref();
         let choice = |label: &str, output: Option<&Output>, is_used| {

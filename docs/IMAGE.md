@@ -23,6 +23,27 @@ Credenza: no desktop, no password, no command to type. On a computer with a desk
 
 Do not keep two drives with the same image plugged in: they cannot be told apart.
 
+## The first start
+
+A sheet asks for what a new computer needs: keyboard, network, time zone, display, sound. Leave out what is right already, and choose *Start*. All of it is in *Settings* too.
+
+As soon as there is a network, Credenza downloads the emulators, the browser and the codec for most videos, some 700 MB. You can play meanwhile.
+
+## Games, films, music and comics
+
+Plug in a USB stick or drive, and it is opened by itself.
+
+- **To copy from it:** *Settings › Utilities › Files*.
+- **To leave them there:** *Settings › Library*, a type, *Add a folder*. The drive is the first in the list. When it is plugged in again later, what is on it is there again.
+- **Before you unplug it:** *Settings › Utilities › Take out …*, and wait until it says that you can.
+
+## What does not work
+
+- *Settings › Utilities › Hardware* says what this computer has, and what lacks a driver.
+- **Videos in H.265 (HEVC)** are not played. Those in H.264, AV1 and VP9 are.
+- H.264 is played by the OpenH264 Video Codec provided by Cisco Systems, Inc., which Credenza downloads from there. *Settings › Video* turns it off. Its license is in `/usr/share/licenses/credenza/openh264.txt`, and
+  [here](../packaging/image/licenses/openh264.txt).
+
 ## Leaving it, and helping yourself
 
 Going back on *Home* asks whether to leave, restart or turn off. *Leave* leads to a command line, as the user `credenza`, and `exit` starts Credenza again. If Credenza fails three times

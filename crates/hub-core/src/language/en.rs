@@ -18,7 +18,9 @@ fn all(names: &[&str]) -> String {
 }
 use crate::bluetooth::BluetoothTrouble;
 use crate::conditions::Status;
+use crate::drives::DriveNotice;
 use crate::edits::Field;
+use crate::hardware::{PartKind, PartState};
 use crate::input::Vibration;
 use crate::layout::ViewType;
 use crate::library::ContentKind;
@@ -285,6 +287,31 @@ pub(super) const TEXTS: Texts = Texts {
 
         browser: "Browser",
         remove_browser: "Remove browser",
+        hardware: "Hardware",
+        lacking: |count| match count {
+            1 => "1 needs a driver".into(),
+            _ => format!("{count} need a driver"),
+        },
+        part: |kind| match kind {
+            PartKind::Graphics => "Graphics",
+            PartKind::Sound => "Sound",
+            PartKind::Cable => "Cable",
+            PartKind::Wifi => "Wi-Fi",
+            PartKind::Bluetooth => "Bluetooth",
+            PartKind::Other => "Unknown",
+        },
+        part_state: |state| match state {
+            PartState::Works => "",
+            PartState::Replaced => "Drawn by the processor",
+            PartState::NoDriver => "No driver",
+        },
+        take_out: |drive| format!("Take out {drive}"),
+        drive_leaving: "Finishing",
+        drive_notice: |notice| match notice {
+            DriveNotice::Out(drive) => format!("{drive} can be unplugged now."),
+            DriveNotice::InUse(drive) => format!("{drive} is still in use."),
+            DriveNotice::Failed(drive, why) => format!("{drive}: {why}"),
+        },
         keep_browsing: "Remove, keep browsing data",
         delete_browsing: "Remove with browsing data",
         files: "Files",
@@ -308,6 +335,8 @@ pub(super) const TEXTS: Texts = Texts {
         date: "Date in the top bar",
         date_style: "Date format",
         time_zone: "Time zone",
+        first_start: "Welcome",
+        first_start_over: "Start",
         system_zone: "Same as the system",
         display: "Display",
         best_display: "Automatic",
@@ -704,6 +733,7 @@ pub(super) const TEXTS: Texts = Texts {
         incomplete: "Credenza cannot play this: a part of it is missing.",
         not_started: |title, error| format!("Cannot play {title}: {error}"),
         script_failed: |title| format!("Cannot play {title}: the script before the start failed."),
+        no_picture: |title| format!("{title} is in a format that cannot be played here."),
         ended_badly: |title| format!("{title} ended with an error. The log says more."),
         not_captured: |error| format!("Nothing was captured: {error}"),
         no_overlay_key: "The desktop did not allow Shift+Tab.",

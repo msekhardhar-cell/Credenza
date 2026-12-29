@@ -454,7 +454,7 @@ impl AppState {
         }
     }
 
-    fn after_settings(&mut self, outcome: Outcome) -> Option<Effect> {
+    pub(super) fn after_settings(&mut self, outcome: Outcome) -> Option<Effect> {
         self.end_settings();
         match outcome {
             Outcome::Handled => {}

@@ -27,6 +27,8 @@ pub struct Players {
     pub video: VideoPlayer,
     pub music: MusicPlayer,
     pub comics: ComicReader,
+    /// Where what mpv lacks is.
+    codecs: PathBuf,
     /// Knows the gamepads.
     input: SharedInput,
 }
@@ -47,6 +49,7 @@ impl Players {
             video: VideoPlayer::new(dirs.mpv_script.clone(), dirs.mpv_about.clone(), socket),
             music: MusicPlayer::new(own_program(music::PROGRAM)),
             comics: ComicReader::new(own_program(comic::PROGRAM)),
+            codecs: dirs.codecs.clone(),
             input,
         }
     }
@@ -157,7 +160,7 @@ impl Players {
         let plan =
             self.video
                 .launch_plan(episodes, (start, begin), (&all, texts), gamepad_mappings);
-        drawn(plan)
+        self.fitted(plan)
     }
 
     /// How to play the video of the screen `capture`, as is `chosen` for all videos.
@@ -180,19 +183,21 @@ impl Players {
             ..chosen.videos(&Scope::Kind(ContentKind::Video))
         };
         let videos = std::iter::once((&video, VideoSettings::default(), None));
-        drawn(self.video.launch_plan(
+        self.fitted(self.video.launch_plan(
             videos,
             (0, &Begin::default()),
             (&all, texts),
             gamepad_mappings,
         ))
     }
-}
 
-/// How mpv starts by its `plan` where no graphics card draws.
-fn drawn(plan: LaunchPlan) -> LaunchPlan {
-    match own_screen::is_by_processor() {
-        true => mpv::may_draw_by_processor(plan),
-        false => plan,
+    /// How mpv starts by its `plan` on this machine: with what it lacks, and where no graphics card
+    /// draws, without that.
+    fn fitted(&self, plan: LaunchPlan) -> LaunchPlan {
+        let plan = mpv::with_codec(plan, &self.codecs);
+        match own_screen::is_by_processor() {
+            true => mpv::may_draw_by_processor(plan),
+            false => plan,
+        }
     }
 }

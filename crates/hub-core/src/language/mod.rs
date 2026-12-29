@@ -16,7 +16,9 @@ use hub_traits::{Control, Key};
 
 use crate::bluetooth::BluetoothTrouble;
 use crate::conditions::Status;
+use crate::drives::DriveNotice;
 use crate::edits::Field;
+use crate::hardware::{PartKind, PartState};
 use crate::input::Vibration;
 use crate::layout::ViewType;
 use crate::library::ContentKind;
@@ -278,6 +280,16 @@ pub struct SettingsTexts {
     /// The row that opens the browser.
     pub browser: &'static str,
     pub remove_browser: &'static str,
+    /// What the machine is made of, how many of that Hub cannot use, what one is, and what is wrong with
+    /// it, which can be nothing.
+    pub hardware: &'static str,
+    pub lacking: fn(usize) -> String,
+    pub part: fn(PartKind) -> &'static str,
+    pub part_state: fn(PartState) -> &'static str,
+    /// What has a drive with this name ready to be taken out, while that goes on, and what came of it.
+    pub take_out: fn(&str) -> String,
+    pub drive_leaving: &'static str,
+    pub drive_notice: fn(&DriveNotice) -> String,
     /// Removes it without what it keeps about the user, and with that.
     pub keep_browsing: &'static str,
     pub delete_browsing: &'static str,
@@ -305,6 +317,9 @@ pub struct SettingsTexts {
     pub date: &'static str,
     pub date_style: &'static str,
     pub time_zone: &'static str,
+    /// What is set up at the first start is called this, and what ends it.
+    pub first_start: &'static str,
+    pub first_start_over: &'static str,
     /// It is the one of the system.
     pub system_zone: &'static str,
     /// The page about displays, and the one to show on.
@@ -777,6 +792,8 @@ pub struct MessageTexts {
     pub not_started: fn(&str, &dyn Display) -> String,
     /// The item that was not started, as the script before that failed.
     pub script_failed: fn(&str) -> String,
+    /// The video that nothing here can decode.
+    pub no_picture: fn(&str) -> String,
     /// The item whose player ended with an error.
     pub ended_badly: fn(&str) -> String,
     /// Why there is no picture or video of the screen.

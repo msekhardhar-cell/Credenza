@@ -19,6 +19,7 @@ mod details;
 mod display;
 mod emulators;
 mod files;
+mod first_start;
 mod gamepads;
 mod input;
 mod interface;
@@ -45,8 +46,10 @@ use crate::browser::Browser;
 use crate::collections::CollectionChange;
 use crate::controls::Drawing;
 use crate::display::{DisplayRequest, Displays};
+use crate::drives::Drive;
 use crate::edits::{Edit, Field, Target};
 use crate::emulator::{Emulator, Offer, Upkeep};
+use crate::hardware;
 use crate::hidden::Hidden;
 use crate::input::{GamepadStyle, InputStyle, KeyboardStyle, MouseStyle};
 use crate::language::{Language, Texts};
@@ -148,6 +151,8 @@ pub struct Preferences {
     pub cores: Vec<Core>,
     /// The emulators besides the RetroArch that comes with Hub.
     pub emulators: Vec<Emulator>,
+    /// Whether H.264 is played by the codec of Cisco. Nothing if this machine has one of its own.
+    pub codec: Option<bool>,
     /// How it is with the browser that comes with Hub, if there is one for this machine.
     pub browser: Option<Browser>,
     /// Whether content can have a part of the screen, with something around it.
@@ -170,6 +175,10 @@ pub struct Preferences {
     /// Nothing if nobody can be asked about it, here and below.
     pub network: Option<Network>,
     pub bluetooth: Option<Bluetooth>,
+    /// What the machine is made of. Nothing on a desktop, which can show that.
+    pub hardware: Vec<hardware::Part>,
+    /// The drives that can be taken out. None on a desktop, which sees to that.
+    pub drives: Vec<Drive>,
     /// Whether the computer can be started again and turned off from here.
     pub ends_computer: bool,
     /// What is chosen for players but not installed.
@@ -332,6 +341,10 @@ pub enum SettingsRequest {
     Rescan,
     /// Open the program for files.
     OpenFiles,
+    /// Play H.264 by the codec of Cisco, or do without.
+    Codec(bool),
+    /// Have the drive with this id ready to be taken out.
+    TakeOut(String),
     /// Opens the browser.
     OpenBrowser,
     /// Installs it.
@@ -353,6 +366,8 @@ pub enum SettingsRequest {
     Fullscreen(bool),
     /// End, and start anew.
     Restart,
+    /// Do not show again what can be set up at the first start.
+    EndFirstStart,
     /// End, and have the computer do so.
     EndComputer(Ending),
     /// Ask the desktop to hear Shift+Tab for the overlay, or do without.
@@ -511,6 +526,8 @@ enum Page {
     Utilities,
     /// What to do with what the browser keeps when it is removed.
     RemoveBrowser,
+    /// What the machine is made of.
+    Hardware,
     /// What is looked up online, and the keys for that.
     Online,
     /// The hidden items.
@@ -640,6 +657,8 @@ enum Action {
     Start {
         anew: bool,
     },
+    /// Leaves what can be set up at the first start.
+    EndFirstStart,
     /// Marks what the menu is about as a favorite, or no longer.
     Favorite,
     /// Adds what the menu is about to the music that plays.
@@ -738,6 +757,8 @@ pub(crate) struct SettingsPages {
     bios: Option<BiosQuestion>,
     /// Whether that is all there is, as it did not begin in the settings.
     is_apart: bool,
+    /// Whether they are what can be set up at the first start.
+    is_first_start: bool,
     /// A filter that is about to be kept.
     naming: Option<Naming>,
     /// While the buttons of a gamepad are asked for, whether it has each of those so far.
@@ -767,6 +788,7 @@ impl SettingsPages {
             asked: None,
             bios: None,
             is_apart: false,
+            is_first_start: false,
             naming: None,
             assigning: Vec::new(),
             hearing: false,
@@ -1030,6 +1052,7 @@ impl SettingsPages {
         self.asked = None;
         self.bios = None;
         self.is_apart = false;
+        self.is_first_start = false;
         self.naming = None;
         self.pages = vec![(Page::Sections, 0)];
         self.typing = Typing::default();
@@ -1125,6 +1148,9 @@ impl SettingsPages {
             }
             NavInput::Left => return self.step(|row| row.left),
             NavInput::Right => return self.step(|row| row.right),
+            NavInput::Back if self.in_sections() && self.is_first_start => {
+                return self.end_first_start();
+            }
             NavInput::Back if self.in_sections() => return Outcome::Leave,
             NavInput::Back if *self.page() == Page::Pairing => {
                 let no = SettingsRequest::Bluetooth(BluetoothRequest::Answer(false));
@@ -1244,6 +1270,7 @@ impl SettingsPages {
             Action::Request(request) => Outcome::Request(request),
             Action::Nothing => Outcome::Handled,
             Action::Start { anew } => Outcome::Start { anew },
+            Action::EndFirstStart => self.end_first_start(),
             Action::Favorite => Outcome::Favorite,
             Action::Add(place) => {
                 if let Some(subject) = &mut self.subject {
@@ -1400,6 +1427,7 @@ impl SettingsPages {
             Page::Library => self.library(),
             Page::Utilities => self.utilities(),
             Page::RemoveBrowser => self.remove_browser(),
+            Page::Hardware => self.hardware(),
             Page::Online => self.online(),
             Page::Hidden => self.hidden_items(),
             Page::HiddenCollections => self.hidden_collection_rows(),
@@ -1458,6 +1486,9 @@ impl SettingsPages {
         }
         if let Some((_, which)) = &self.fixed {
             return self.fixed_sections(which);
+        }
+        if self.is_first_start {
+            return self.first_start_sections();
         }
         let texts = self.texts();
         if self.naming.is_some() {

@@ -6,10 +6,12 @@
 //! not while something is being played. Whoever asked looks now and then what
 //! [changed](Installer::changes); what is stored and shown is up to them.
 //!
-//! The steps are there for what installs something else, such as `hub-browser`.
+//! The steps are there for what installs something else, such as `hub-browser`. [`Codec`] is what
+//! mpv lacks on a machine that is made of what may be handed out.
 
 #![forbid(unsafe_code)]
 
+mod codec;
 mod gate;
 mod supplies;
 mod work;
@@ -28,6 +30,7 @@ use hub_players::bios::Needs;
 use hub_players::emulator::{self, Build, Emulators, REPLACEABLE};
 use hub_traits::Downloads;
 
+pub use codec::Codec;
 pub use gate::Gate;
 pub use hub_players::download::Download;
 pub use hub_players::emulator::{PROGRAM, STARTED};

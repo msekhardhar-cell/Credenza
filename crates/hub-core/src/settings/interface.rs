@@ -32,7 +32,7 @@ impl SettingsPages {
     }
 
     /// The setting for the language.
-    fn languages(&self) -> Row {
+    pub(super) fn languages(&self) -> Row {
         self.choice(
             self.texts().settings.language,
             Language::ALL,

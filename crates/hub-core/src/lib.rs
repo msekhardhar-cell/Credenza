@@ -30,10 +30,12 @@ mod controls;
 pub mod cues;
 pub mod decor;
 mod display;
+mod drives;
 mod edits;
 mod emulator;
 pub mod favorites;
 mod genres;
+mod hardware;
 pub mod hidden;
 pub mod hub;
 mod input;
@@ -69,10 +71,12 @@ pub use collections::{CollectionChange, Collections, Contents, Member, Own, Play
 pub use conditions::{Conditions, Status};
 pub use controls::{Assigned, Buttons, Drawing, Handheld, Keys, Spot, can_be_assigned};
 pub use display::{Display, DisplayChoice, DisplayMode, DisplayRequest, Displays};
+pub use drives::{Drive, DriveNotice};
 pub use edits::{Edit, Edits, Field, Target};
 pub use emulator::{Emulator, GAME, Offer, RETROARCH, Upkeep};
 pub use favorites::Favorites;
 pub use genres::Genre;
+pub use hardware::{Part, PartKind, PartState};
 pub use hidden::Hidden;
 pub use hub::{Flow, Hub, TickOutcome};
 pub use input::{

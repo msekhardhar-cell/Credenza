@@ -15,7 +15,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use hub_core::language::MessageTexts;
 use hub_core::{ContentKind, ItemId, KeptItem, Mode, MusicAction, Output, Reached};
-use hub_players::mpv::{Viewing, Watched};
+use hub_players::mpv::{NO_PICTURE, Viewing, Watched};
 use hub_players::music::{self, Ask, Listening, Music, Turn};
 use hub_players::{comic, compositor};
 use hub_traits::{Ended, LaunchError, LaunchPlan, Report, Reporter, Running, Supervisor};
@@ -389,7 +389,7 @@ impl Handoff {
             None => {}
         }
         if let Some(over) = over {
-            self.tell(&over.title, over.report);
+            self.tell(&over.title, None, over.report);
         }
     }
 
@@ -653,16 +653,16 @@ impl Handoff {
         if changes_files {
             self.frontend.scan_anew();
         }
-        self.tell(&title, report);
+        self.tell(&title, kind, report);
     }
 
     /// Says what went wrong with the player of the item called `title`, if anything did.
-    fn tell(&self, title: &str, report: Report) {
+    fn tell(&self, title: &str, kind: Option<ContentKind>, report: Report) {
         let failure = match report {
             Report::Running { .. } | Report::Said(_) => None,
             Report::Ended(ended) => {
                 tracing::info!(?ended, "the player is gone");
-                Failure::of(ended)
+                Failure::of(ended, kind)
             }
             Report::Failed(error) => {
                 tracing::error!(%error, "nothing was started");
@@ -720,13 +720,15 @@ pub fn now() -> i64 {
 /// What the user has to know about a player that is gone.
 enum Failure {
     NotStarted(LaunchError),
+    NoPicture,
     EndedBadly,
 }
 
 impl Failure {
-    /// What is wrong with having `ended`, if anything is.
-    fn of(ended: Ended) -> Option<Self> {
+    /// What is wrong with the player of this `kind` having `ended`, if anything is.
+    fn of(ended: Ended, kind: Option<ContentKind>) -> Option<Self> {
         match ended {
+            Ended::Exited(NO_PICTURE) if kind == Some(ContentKind::Video) => Some(Self::NoPicture),
             Ended::Exited(0) | Ended::Stopped | Ended::Unknown => None,
             Ended::Exited(_) | Ended::Crashed(_) => Some(Self::EndedBadly),
         }
@@ -738,6 +740,7 @@ impl Failure {
             Self::NotStarted(LaunchError::NotFound(player)) => (texts.no_player)(&player.display()),
             Self::NotStarted(LaunchError::Spawn(error)) => (texts.not_started)(title, error),
             Self::NotStarted(LaunchError::Script) => (texts.script_failed)(title),
+            Self::NoPicture => (texts.no_picture)(title),
             Self::EndedBadly => (texts.ended_badly)(title),
         }
     }
@@ -752,13 +755,19 @@ mod tests {
     #[test]
     fn only_what_went_wrong_is_told() {
         let texts = &Language::English.texts().messages;
-        let told = |ended| Failure::of(ended).map(|failure| failure.message("Zelda", texts));
+        let about = |ended, kind| {
+            let failure = Failure::of(ended, Some(kind));
+            failure.map(|failure| failure.message("Zelda", texts))
+        };
+        let told = |ended| about(ended, ContentKind::Game);
         for fine in [Ended::Exited(0), Ended::Stopped, Ended::Unknown] {
             assert_eq!(told(fine), None);
         }
         for bad in [Ended::Exited(1), Ended::Crashed(11)] {
             assert!(told(bad).unwrap().contains("Zelda"));
         }
+        let unseen = Ended::Exited(NO_PICTURE);
+        assert_ne!(told(unseen), about(unseen, ContentKind::Video));
         let missing = Failure::NotStarted(LaunchError::NotFound("retroarch".into()));
         assert!(missing.message("Zelda", texts).starts_with("retroarch"));
     }

@@ -40,11 +40,15 @@ impl SettingsPages {
             |date| with_date(date).day(&EXAMPLE, self.texts()),
             |date| SettingsRequest::Time(with_date(date)),
         );
-        let zone = Row::new(texts.time_zone, Action::Open(Page::Regions)).value(
-            time.zone
-                .map_or(texts.system_zone.into(), |zone| zone.city()),
-        );
-        vec![clock, date, style, zone]
+        vec![clock, date, style, self.zone_setting()]
+    }
+
+    /// The setting for the time zone.
+    pub(super) fn zone_setting(&self) -> Row {
+        let texts = &self.texts().settings;
+        let zone = self.preferences.time.zone;
+        let zone = zone.map_or(texts.system_zone.into(), TimeZone::city);
+        Row::new(texts.time_zone, Action::Open(Page::Regions)).value(zone)
     }
 
     /// The parts of the world, after what the system says. One without cities is a time zone by

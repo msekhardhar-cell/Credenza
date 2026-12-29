@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes the image of a machine that is Credenza, to be written to a drive (ADR-0098):
 #   build.sh            target/image/credenza-<version>-x86_64.img.xz
-#   build.sh --quick    only target/image/credenza.raw, for a virtual machine, and larger
+#   build.sh --quick    only target/image/credenza.raw, for a virtual machine
 # Needs podman. Everything goes in target/image, but the programs are built by scripts/vm/build.sh, and RetroArch in
 # target/retroarch.
 set -euo pipefail
@@ -28,18 +28,13 @@ install -t "$to" "$programs"/{hub-desktop,hub-compositor,music-player,comic-read
 strip "$to"/*
 cp -r "$root/crates/hub-display/ui" "$root/crates/hub-library/consoles" "$root/target/retroarch" "$to/"
 ln -s ../lib/credenza/hub-desktop "$work/tree/usr/bin/credenza"
-cp "$root/LICENSE" "$work/tree/usr/share/licenses/credenza/"
-
-# Pressing it as small as it gets takes minutes.
-rm -rf "$work/repart"
-cp -r "$here/repart" "$work/repart"
-if [ -n "$quick" ]; then sed -i 's/^CompressionLevel=.*/CompressionLevel=1/' "$work/repart/10-root.conf"; fi
+cp "$root/LICENSE" "$here"/licenses/* "$work/tree/usr/share/licenses/credenza/"
 
 podman image exists credenza-image-builder || podman build -t credenza-image-builder "$here"
 # --privileged gives no more rights than this user has.
 podman run --rm --privileged -v "$root:$root" -w "$here" credenza-image-builder \
     mkosi --force --output-directory "$work" --output credenza --cache-directory "$work/cache" \
-    --package-cache-dir "$work/packages" --workspace-directory "$work" --extra-tree "$work/tree" --repart-directory "$work/repart" build
+    --package-cache-dir "$work/packages" --workspace-directory "$work" --extra-tree "$work/tree" --repart-directory "$here/repart" build
 echo "the drive: $(du -m --apparent-size "$work/credenza.raw" | cut -f1) MB"
 if [ -n "$quick" ]; then exit; fi
 

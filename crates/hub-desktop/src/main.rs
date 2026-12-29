@@ -47,6 +47,7 @@ mod frontend;
 mod fs;
 mod gallery;
 mod handoff;
+mod hardware;
 mod http;
 mod input;
 mod key_and_mouse;

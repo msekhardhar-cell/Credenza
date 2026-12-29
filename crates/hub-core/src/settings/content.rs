@@ -4,6 +4,9 @@ use crate::library::ContentKind;
 
 use super::{Action, Page, Row, SettingsPages, SettingsRequest, Step, ThemeField, ViewControl};
 
+/// What its license wants to be read where it can be turned off, in these words (ADR-0101).
+const CODEC_NOTICE: &str = "OpenH264 Video Codec provided by Cisco Systems, Inc.";
+
 impl SettingsPages {
     /// How one content type looks and is played.
     pub(super) fn kind(&self, kind: ContentKind) -> Vec<Row> {
@@ -31,7 +34,13 @@ impl SettingsPages {
                     rows.push(Row::new(texts.controls, Action::Open(Page::Controls)));
                 }
             }
-            ContentKind::Video => rows.extend(self.video_rows()),
+            ContentKind::Video => {
+                rows.extend(self.video_rows());
+                rows.extend(preferences.codec.map(|on| {
+                    let other = Action::Request(SettingsRequest::Codec(!on));
+                    Row::new(CODEC_NOTICE, other).control(ViewControl::Switch(on))
+                }));
+            }
             ContentKind::Music => rows.extend(self.track_rows()),
             ContentKind::Comic => rows.extend(self.comic_rows()),
         }

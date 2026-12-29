@@ -4,7 +4,7 @@
 //! in effect afterwards.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -13,14 +13,14 @@ use std::time::{Duration, Instant};
 use hub_browser::Browser;
 use hub_core::language::MessageTexts;
 use hub_core::{
-    BiosQuestion, BiosStage, ContentKind, Core, DisplayRequest, Edit, Emulator, Field, Files,
-    GameSettings, Group, InputStyle, KeptItem, Lack, Layout, Match, NetworkRequest, Preferences,
-    RETROARCH, Scope, Secret, Service, SettingsRequest, Target, Upkeep,
+    BiosQuestion, BiosStage, ContentKind, Core, DisplayRequest, Drive, Edit, Emulator, Field,
+    Files, GameSettings, Group, InputStyle, KeptItem, Lack, Layout, Match, NetworkRequest,
+    Preferences, RETROARCH, Scope, Secret, Service, SettingsRequest, Target, Upkeep,
 };
 use hub_display::images::own::OwnImages;
 use hub_display::theme::look::default_theme;
 use hub_input::Assigned;
-use hub_installer::{Change, End, Installer, Outcome};
+use hub_installer::{Change, Codec, End, Installer, Outcome};
 use hub_netmgr::News;
 use hub_players::compositor::Said;
 use hub_players::emulator::Emulators;
@@ -39,6 +39,7 @@ use crate::displays::Displays;
 use crate::first_installs::FirstInstalls;
 use crate::folders;
 use crate::handoff::now;
+use crate::hardware;
 use crate::http::DesktopHttp;
 use crate::input::SharedInput;
 use crate::key_and_mouse::KeysAndMouse;
@@ -85,8 +86,15 @@ pub struct Frontend {
     /// Looks what the installer did, while it does something.
     installs_timer: slint::Timer,
     first_installs: FirstInstalls,
+    /// Whether anything is installed without being asked for.
+    installs_itself: Cell<bool>,
+    /// Whether the network is there, and whether what broke off without it is still to be tried again.
+    is_connected: Cell<bool>,
+    tries_again: Cell<bool>,
     /// The one that comes with Hub, if there is one for this machine.
     browser: Option<Browser>,
+    /// What mpv lacks where Hub is all there is. A desktop has its own ways to get it.
+    codec: Option<Codec>,
     captures: Rc<Captures>,
     /// While the desktop asks the user whether Shift+Tab may be heard.
     overlay_key: RefCell<Option<OverlayKey>>,
@@ -133,6 +141,9 @@ impl Frontend {
         let emulators = session.players().emulators.clone();
         let http = Arc::new(DesktopHttp::new());
         let browser = Browser::new(dirs.browser.clone(), http.clone());
+        let codec = own_screen::is_all_there_is()
+            .then(|| Codec::new(dirs.codecs.clone(), http.clone()))
+            .flatten();
         let installer = Installer::new(dirs.emulators.clone(), emulators, http);
         let first_installs = FirstInstalls::new(storage.clone());
         let captures = Captures::new(
@@ -162,7 +173,11 @@ impl Frontend {
             installer,
             installs_timer: slint::Timer::default(),
             first_installs,
+            installs_itself: Cell::default(),
+            is_connected: Cell::default(),
+            tries_again: Cell::default(),
             browser,
+            codec,
             captures,
             overlay_key: RefCell::default(),
             overlay_key_timer: slint::Timer::default(),
@@ -320,6 +335,14 @@ impl Frontend {
                 self.session.open_files(places);
                 String::new()
             }
+            SettingsRequest::Codec(on) => {
+                settings().set_codec(on);
+                self.follow_codec()
+            }
+            SettingsRequest::TakeOut(drive) => {
+                self.connections.services().take_out(drive);
+                String::new()
+            }
             SettingsRequest::OpenBrowser => {
                 let plan = self.browser.as_ref().and_then(Browser::launch_plan);
                 if let Some(plan) = plan {
@@ -355,6 +378,10 @@ impl Frontend {
             // Refreshing applies these.
             SettingsRequest::Language(language) => {
                 settings().set_language(language);
+                String::new()
+            }
+            SettingsRequest::EndFirstStart => {
+                settings().end_first_start();
                 String::new()
             }
             SettingsRequest::Size(size) => {
@@ -751,11 +778,43 @@ impl Frontend {
 
     /// Shows what is new about networks and Bluetooth.
     fn hear_of_connections(&self, news: News) {
+        let before = self.connections.drives();
         let message = self.connections.hear(news, self.storage.texts());
         let (network, bluetooth) = (self.connections.network(), self.connections.bluetooth());
-        self.session.set_connections(network, bluetooth);
+        let is_connected = network
+            .as_ref()
+            .is_some_and(|network| network.is_connected());
+        let drives = self.connections.drives();
+        self.follow_drives(&before, &drives);
+        self.session.set_connections(network, bluetooth, drives);
+        if !self.is_connected.replace(is_connected) && is_connected {
+            self.tries_again.set(true);
+            self.try_again();
+        }
         if let Some(message) = message {
             self.session.say_about_connections(&message);
+        }
+    }
+
+    /// Looks for content again if folders of the library are on a drive that came or went.
+    fn follow_drives(&self, before: &[Drive], now: &[Drive]) {
+        let folders = |drives: &[Drive]| -> HashSet<PathBuf> {
+            let folders = drives.iter().flat_map(|drive| drive.folders.clone());
+            folders.collect()
+        };
+        let (before, now) = (folders(before), folders(now));
+        if before == now {
+            return;
+        }
+        let roots = self.setup().roots;
+        let mut roots = [roots.games, roots.video, roots.music, roots.comics].into_iter();
+        let is_on = |root: &PathBuf| {
+            before
+                .symmetric_difference(&now)
+                .any(|at| root.starts_with(at))
+        };
+        if roots.any(|roots| roots.iter().any(is_on)) {
+            self.rescan();
         }
     }
 
@@ -843,6 +902,38 @@ impl Frontend {
 
     /// Installs what is to be there without being asked for, one after the other.
     pub fn begin_installs(&self) {
+        self.installs_itself.set(true);
+        self.install_all();
+    }
+
+    /// Gets the codec if it is wanted, and else deletes it.
+    fn follow_codec(&self) -> String {
+        let Some(codec) = &self.codec else {
+            return String::new();
+        };
+        if self.storage.settings.borrow().has_codec() {
+            codec.get();
+            return String::new();
+        }
+        let removed = codec.remove();
+        removed.map_or_else(
+            |error| (self.texts().nothing_changed)(&error),
+            |()| String::new(),
+        )
+    }
+
+    /// Once the network is there, tries again what broke off without it, after what goes on now.
+    fn try_again(&self) {
+        let is_busy = self.installer.is_busy()
+            || self.browser.as_ref().is_some_and(Browser::is_busy)
+            || self.first_installs.current().is_some();
+        if self.installs_itself.get() && !is_busy && self.tries_again.take() {
+            self.install_all();
+        }
+    }
+
+    fn install_all(&self) {
+        self.follow_codec();
         if let Some(browser) = &self.browser {
             let awaited = self.storage.settings.borrow().awaited_emulators();
             browser.begin(awaited.is_none(), now());
@@ -920,6 +1011,7 @@ impl Frontend {
         for Change { id, end } in changes {
             self.follow_install(&id, end);
         }
+        self.try_again();
     }
 
     /// Shows how far installing the emulator with this id is, or how it ended.
@@ -1184,7 +1276,13 @@ impl Frontend {
             Files::Shaders | Files::None | Files::Programs => self.dirs.home.clone(),
         });
         match folders::list(&folder, files) {
-            Ok(listing) => {
+            Ok(mut listing) => {
+                // Nobody finds them by the folders of the system.
+                if folder == self.dirs.home {
+                    let drives = self.connections.drives().into_iter();
+                    let folders = drives.flat_map(|drive| drive.folders);
+                    listing.folders.splice(0..0, folders);
+                }
                 self.session.set_listing(listing);
                 String::new()
             }
@@ -1252,6 +1350,10 @@ impl Frontend {
             players: self.storage.players.borrow().clone(),
             cores: self.cores.borrow().clone(),
             emulators: self.storage.emulators.borrow().clone(),
+            codec: self
+                .codec
+                .as_ref()
+                .map(|_| self.storage.settings.borrow().has_codec()),
             browser: self.browser.as_ref().map(|browser| match browser.state() {
                 hub_browser::State::NotInstalled => hub_core::Browser::NotInstalled,
                 hub_browser::State::Installing(percent) => hub_core::Browser::Installing(percent),
@@ -1270,6 +1372,8 @@ impl Frontend {
             displays: self.displays.there(setup.displays),
             network: self.connections.network(),
             bluetooth: self.connections.bluetooth(),
+            drives: self.connections.drives(),
+            hardware: hardware::look(),
             output: setup.output,
             ends_computer: self.ends_computer.get(),
             hidden: self.storage.hidden.borrow().clone(),

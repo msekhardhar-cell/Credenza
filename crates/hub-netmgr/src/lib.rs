@@ -1,5 +1,5 @@
-//! `hub-netmgr` — networks and Bluetooth, by the services of the system for them: NetworkManager
-//! and BlueZ (ADR-0095).
+//! `hub-netmgr` — networks, Bluetooth and drives that are plugged in, by the services of the system
+//! for them: NetworkManager, BlueZ (ADR-0095) and UDisks (ADR-0100).
 //!
 //! [`Connections`] says what there is whenever that changes, and does what the settings ask for.
 //! Each service has a thread of its own. Where one is not there, or does not let the user do
@@ -8,13 +8,16 @@
 #![forbid(unsafe_code)]
 
 use hub_core::{
-    Bluetooth, BluetoothRequest, BluetoothTrouble, Looking, Network, NetworkRequest, NetworkTrouble,
+    Bluetooth, BluetoothRequest, BluetoothTrouble, Drive, DriveNotice, Looking, Network,
+    NetworkRequest, NetworkTrouble,
 };
 
 #[cfg(target_os = "linux")]
 mod bluetooth;
 #[cfg(target_os = "linux")]
 mod bus;
+#[cfg(target_os = "linux")]
+mod drives;
 #[cfg(target_os = "linux")]
 mod network;
 #[cfg(target_os = "linux")]
@@ -28,6 +31,9 @@ pub enum News {
     NetworkTrouble(NetworkTrouble),
     Bluetooth(Option<Bluetooth>),
     BluetoothTrouble(BluetoothTrouble),
+    /// The drives that can be taken out now.
+    Drives(Vec<Drive>),
+    Drive(DriveNotice),
 }
 
 /// Hears the news, on a thread of its own.
@@ -40,19 +46,23 @@ pub struct Connections {
     network: Option<std::sync::mpsc::Sender<network::Event>>,
     #[cfg(target_os = "linux")]
     bluetooth: Option<std::sync::mpsc::Sender<bluetooth::Event>>,
+    #[cfg(target_os = "linux")]
+    drives: Option<std::sync::mpsc::Sender<drives::Event>>,
 }
 
 impl Connections {
-    /// Begins to listen. Nothing is known before `tell` was called.
-    pub fn open(tell: &Tell) -> Self {
+    /// Begins to listen. Nothing is known before `tell` was called. Drives are only opened if nobody
+    /// else does, such as a desktop.
+    pub fn open(tell: &Tell, opens_drives: bool) -> Self {
         #[cfg(target_os = "linux")]
         return Self {
             network: network::open(tell.clone()),
             bluetooth: bluetooth::open(tell.clone()),
+            drives: opens_drives.then(|| drives::open(tell.clone())).flatten(),
         };
         #[cfg(not(target_os = "linux"))]
         {
-            let _ = tell;
+            let _ = (tell, opens_drives);
             Self::default()
         }
     }
@@ -90,5 +100,15 @@ impl Connections {
         }
         #[cfg(not(target_os = "linux"))]
         let _ = request;
+    }
+
+    /// Has everything written on the drive with this `id`, so that it can be taken out.
+    pub fn take_out(&self, id: String) {
+        #[cfg(target_os = "linux")]
+        if let Some(drives) = &self.drives {
+            let _ = drives.send(drives::Event::TakeOut(id));
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = id;
     }
 }

@@ -222,6 +222,7 @@ pub enum ViewIcon {
     Captures,
     Settings,
     Interface,
+    Time,
     Display,
     Sound,
     Network,

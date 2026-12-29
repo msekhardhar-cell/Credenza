@@ -47,6 +47,8 @@ pub struct Dirs {
     pub emulators: PathBuf,
     /// Where the browser is that Hub installs, with what it keeps; the same.
     pub browser: PathBuf,
+    /// Where that is what mpv lacks to play some videos.
+    pub codecs: PathBuf,
     /// The file with what Hub adds to mpv.
     pub mpv_script: PathBuf,
     /// The file with what that is told about the videos.
@@ -104,6 +106,7 @@ impl Dirs {
             games: data.join("games"),
             emulators: data.join("emulators"),
             browser: data.join("browser"),
+            codecs: data.join("codecs"),
             mpv_script: data.join("hub.lua"),
             mpv_about: data.join("hub-videos.json"),
             mpv_socket: socket(base.runtime_dir(), &data),
@@ -144,6 +147,7 @@ impl Dirs {
             games: scratch.join("games"),
             emulators: scratch.join("emulators"),
             browser: scratch.join("browser"),
+            codecs: scratch.join("codecs"),
             mpv_script: scratch.join("hub.lua"),
             mpv_about: scratch.join("hub-videos.json"),
             mpv_socket: None,
