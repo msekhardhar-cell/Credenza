@@ -9,28 +9,12 @@ passwd --lock credenza >/dev/null
 passwd --lock root >/dev/null
 
 # The firmware starts shim, which Microsoft signed, and that starts grub, which Fedora signed. Both are where their
-# packages put them, now and with each update. This says where the rest is, as the package of grub writes it anew then.
-cat >/boot/efi/EFI/fedora/grub.cfg <<'GRUB'
-search --no-floppy --root-dev-only --label --set=dev credenza
-set prefix=($dev)/root/boot/grub2
-export $prefix
-configfile $prefix/grub.cfg
-GRUB
-# The newest kernel starts; Esc or Shift shows the others.
-cat >/boot/grub2/grub.cfg <<'GRUB'
-set timeout_style=hidden
-set timeout=1
-set default=0
-set root=$dev
-set boot=$dev
-set blsdir=/boot/loader/entries
-# The entries call it. This grub has all that it needs for a picture already.
-function load_video {
-    set gfxmode=auto
-}
-blscfg
-GRUB
-chmod 600 /boot/efi/EFI/fedora/grub.cfg /boot/grub2/grub.cfg
+# packages put them. What grub does then is up to Credenza.
+install -m 600 /usr/lib/credenza/grub-start.cfg /boot/efi/EFI/fedora/grub.cfg
+# What the firmware calls it in its own menu.
+install -m 600 /usr/lib/credenza/BOOTX64.CSV /boot/efi/EFI/fedora/BOOTX64.CSV
+mkdir -p /boot/efi/EFI/credenza
+grub2-editenv /boot/efi/EFI/credenza/trial.env create
 
 # Its package has written one before all of this was here.
 rm -rf /boot/loader/entries/* /boot/fedora

@@ -1,0 +1,12 @@
+# check, install or back. See update-system.
+[Unit]
+Description=Update of the system: %i
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/bash /usr/lib/credenza/update-system %i
+RuntimeDirectory=credenza
+RuntimeDirectoryPreserve=yes
+PrivateMounts=yes
+Nice=10
+IOSchedulingClass=idle

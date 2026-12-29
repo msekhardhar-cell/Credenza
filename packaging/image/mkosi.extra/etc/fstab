@@ -1,3 +1,5 @@
-PARTLABEL=credenza       /     btrfs  subvol=root,compress=zstd:1,noatime,x-systemd.growfs                       0 0
+# Which system it is comes from grub: root, or the one from before the last update.
+PARTLABEL=credenza       /     btrfs  compress=zstd:1,noatime,x-systemd.growfs                       0 0
 PARTLABEL=credenza       /home btrfs  subvol=home,compress=zstd:1,noatime                                        0 0
+PARTLABEL=credenza       /var  btrfs  subvol=var,compress=zstd:1,noatime                                         0 0
 PARTLABEL=credenza-boot  /boot/efi  vfat  umask=0077,noatime,x-systemd.automount,x-systemd.idle-timeout=1min  0 0

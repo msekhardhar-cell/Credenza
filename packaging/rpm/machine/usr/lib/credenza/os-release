@@ -1,0 +1,8 @@
+NAME=Credenza
+PRETTY_NAME=Credenza
+ID=credenza
+ID_LIKE=fedora
+DEFAULT_HOSTNAME=credenza
+HOME_URL=https://github.com/zen8labs/Credenza
+SUPPORT_URL=https://github.com/zen8labs/Credenza/issues
+BUG_REPORT_URL=https://github.com/zen8labs/Credenza/issues

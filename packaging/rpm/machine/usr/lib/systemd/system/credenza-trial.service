@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep the last update if Credenza runs with it
+After=boot-efi.automount getty@tty1.service
+
+[Service]
+ExecStart=/usr/bin/bash /usr/lib/credenza/update-system trial
+RuntimeDirectory=credenza
+RuntimeDirectoryPreserve=yes
+PrivateMounts=yes
+
+[Install]
+WantedBy=multi-user.target

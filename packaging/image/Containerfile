@@ -1,4 +1,4 @@
 # What it takes to make the image, so that nothing has to be installed on this machine.
 FROM registry.fedoraproject.org/fedora:44
 RUN dnf -y install --setopt=install_weak_deps=False mkosi dnf5 systemd-udev btrfs-progs dosfstools mtools \
-  policycoreutils distribution-gpg-keys python3-pefile cpio kmod zstd xz && dnf clean all
+  policycoreutils distribution-gpg-keys python3-pefile cpio kmod zstd xz rpm-build rpm-sign createrepo_c gnupg2 && dnf clean all

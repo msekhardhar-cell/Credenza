@@ -1,0 +1,8 @@
+[credenza]
+name=Credenza
+baseurl=https://zen8labs.github.io/Credenza/fedora/$releasever/$basearch/
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-credenza
+gpgcheck=1
+repo_gpgcheck=1
+# Rather no update at all than one that says it is all there is.
+skip_if_unavailable=0

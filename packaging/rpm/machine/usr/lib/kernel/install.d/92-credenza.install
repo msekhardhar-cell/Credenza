@@ -1,0 +1,6 @@
+#!/bin/bash
+# grub sees all systems of the drive, and says in $system which one is to start.
+set -euo pipefail
+if [ "$1" != add ]; then exit 0; fi
+sed -i -E -e 's,^(linux|initrd)( +)/boot/,\1\2/$system/boot/,' -e "s/^title .*/title Credenza, with Linux $2/" \
+    "$KERNEL_INSTALL_BOOT_ROOT/loader/entries/$KERNEL_INSTALL_ENTRY_TOKEN-$2"*.conf

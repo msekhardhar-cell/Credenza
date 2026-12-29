@@ -1,0 +1,8 @@
+// Whoever sits at the machine may update it, and nothing else as root.
+polkit.addRule(function (action, subject) {
+    if (action.id === "org.freedesktop.systemd1.manage-units" && subject.user === "credenza"
+        && action.lookup("verb") === "start"
+        && /^credenza-update@(check|install|back)\.service$/.test(action.lookup("unit"))) {
+        return polkit.Result.YES;
+    }
+});

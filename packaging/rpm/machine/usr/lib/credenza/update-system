@@ -1,0 +1,256 @@
+#!/bin/bash
+# Updates all of the system, and never the one that runs (ADR-0103). credenza-update@.service starts this as root:
+#   update-system check      says what there is
+#   update-system install    updates a copy of the system, which is the next to start
+#   update-system back       has the system from before the last update be the next to start
+# credenza-trial.service starts this whenever the machine does:
+#   update-system trial      keeps an update once Credenza runs with it, or goes back
+set -euo pipefail
+
+here=/run/credenza
+# All that is on the drive: root, home and var, and beside them root-next and root-previous.
+drive=$here/drive
+# The copy that is updated, as the programs in it see it.
+next=$here/next
+efi=/boot/efi
+# "new" is an update that has not started yet, "tried" one that has, "kept" one that works, and "undone" one that is to
+# go. grub-start.cfg reads it.
+trials=$efi/EFI/credenza/trial.env
+# How long Credenza has to run, in seconds, for an update to be kept.
+proven=60
+
+# Says where this is, in a file that Credenza reads.
+tell() {
+    local earlier=false
+    if [ -e "$here/earlier" ]; then earlier=true; fi
+    printf '{"state":"%s","earlier":%s%s}\n' "$1" "$earlier" "${2:+,$2}" >"$here/update.new"
+    mv "$here/update.new" "$here/update.json"
+}
+
+# What is being done, if that is to be told when it fails.
+during=
+# Also for what nobody thought of.
+trap 'if [ $? -ne 0 ] && [ -n "$during" ]; then tell failed "\"during\":\"$during\""; fi' EXIT
+
+fail() {
+    echo "$1" >&2
+    exit 1
+}
+
+set_trial() {
+    if [ ! -e "$trials" ]; then
+        mkdir -p "${trials%/*}"
+        grub2-editenv "$trials" create
+    fi
+    grub2-editenv "$trials" set "trial=$1"
+    sync -f "$trials"
+}
+
+get_trial() { grub2-editenv "$trials" list 2>/dev/null | sed -n 's/^trial=//p'; }
+
+open_drive() {
+    mkdir -p "$drive" "$next"
+    mount -o subvolid=5 /dev/disk/by-partlabel/credenza "$drive"
+}
+
+# Which of the systems on the drive this is, also after it was renamed.
+running() { findmnt -no FSROOT /; }
+
+# Has root-previous be root, and the other way round, in one step.
+exchange() {
+    mv --exchange --no-target-directory "$drive/root" "$drive/root-previous"
+    btrfs filesystem sync "$drive"
+}
+
+rename() {
+    mv --no-target-directory "$drive/$1" "$drive/$2"
+    btrfs filesystem sync "$drive"
+}
+
+drop() {
+    if [ -d "$drive/$1" ]; then btrfs subvolume delete --commit-after "$drive/$1"; fi
+}
+
+# Looks for newer packages, and fails if there are none.
+look() {
+    during=check
+    tell checking
+    # "-y" is for the key of Credenza, which came with this system.
+    dnf5 -y --refresh check-upgrade --json >"$here/found.json" || fail "dnf5 cannot say what is newer"
+    if ! grep -q '"name"' "$here/found.json"; then
+        tell newest
+        return 1
+    fi
+    tell found "\"packages\":$(cat "$here/found.json")"
+}
+
+# Runs dnf5, and says how far it is while it is `$1`.
+follow() {
+    tell "$1"
+    "${@:2}" 2>&1 | while IFS= read -r line; do
+        echo "$line"
+        if [[ $line =~ ^\[\ *([0-9]+)/([0-9]+)\] ]]; then
+            tell "$1" "\"done\":${BASH_REMATCH[1]},\"of\":${BASH_REMATCH[2]}"
+        fi
+    done
+}
+
+in_next() { chroot "$next" env SYSTEMD_OFFLINE=1 LANG=C.UTF-8 PATH=/usr/bin:/usr/sbin "$@"; }
+
+install() {
+    look || return 0
+    during=download
+    follow downloading dnf5 -y upgrade --downloadonly || fail "nothing was downloaded"
+
+    during=install
+    drop root-next
+    btrfs subvolume snapshot "$drive/root" "$drive/root-next"
+    # Its programs find nothing of the system that runs, but what the machine keeps.
+    mount --bind "$drive/root-next" "$next"
+    mount -t proc proc "$next/proc"
+    mount -t sysfs -o ro sysfs "$next/sys"
+    mount --bind /dev "$next/dev"
+    mount -t tmpfs tmpfs "$next/run"
+    mount --bind /var "$next/var"
+    follow installing in_next dnf5 -y --cacheonly upgrade || fail "the copy could not be updated"
+    umount "$next"/{var,run,dev,sys}
+    # Nothing in there could ask for their labels. The few that this kernel does not know yet follow at the first start.
+    in_next setfiles -F -e /proc /etc/selinux/targeted/contexts/files/file_contexts / || echo "some labels have to wait"
+    umount "$next/proc"
+    is_whole || fail "a part of the copy is missing"
+    follow_start
+    umount "$next"
+
+    drop root-previous
+    rename root-next root-previous
+    # Before, as an old system on trial does no harm, and a new one without a trial could.
+    set_trial new
+    exchange
+    dnf5 -q clean packages || true
+    tell ready
+}
+
+# Whether the copy has all that it takes to start.
+is_whole() {
+    local entry file entries=0
+    for entry in "$next"/boot/loader/entries/*.conf; do
+        while read -r file; do
+            [ -s "$next/${file#/\$system/}" ] || { echo "$file is missing" >&2; return 1; }
+        done < <(awk '$1 == "linux" || $1 == "initrd" { print $2 }' "$entry")
+        entries=$((entries + 1))
+    done
+    [ "$entries" -gt 0 ] && [ -x "$next/usr/lib/credenza/hub-desktop" ] && [ -s "$next/usr/lib/credenza/grub.cfg" ]
+}
+
+# Brings what the firmware starts, which all systems have in common. Each file is either the old or the new one, also
+# if the power goes meanwhile.
+follow_start() {
+    local file
+    # Their packages keep them here, and would copy them themselves if that partition was there.
+    while read -r file; do
+        replace "$file" "$efi/EFI/${file#*/EFI/}"
+    done < <(find "$next/usr/lib/efi" -type f -path '*/EFI/*' ! -name grub.cfg ! -name '*.CSV')
+    replace "$next/usr/lib/credenza/grub-start.cfg" "$efi/EFI/fedora/grub.cfg"
+    replace "$next/usr/lib/credenza/BOOTX64.CSV" "$efi/EFI/fedora/BOOTX64.CSV"
+}
+
+replace() {
+    if cmp -s "$1" "$2"; then return; fi
+    echo "new: $2"
+    mkdir -p "${2%/*}"
+    cp "$1" "$2.new"
+    sync -f "$2.new"
+    mv "$2.new" "$2"
+    sync -f "$2"
+}
+
+back() {
+    during=back
+    [ -d "$drive/root-previous" ] || fail "there is no earlier system"
+    exchange
+    set_trial undone
+    if [ "$(running)" = /root ]; then tell none; else tell ready; fi
+}
+
+# Unless there is another update by now, or this one was undone.
+decide() { if [ "$(get_trial)" = tried ]; then set_trial "$1"; fi; }
+
+# For how many seconds Credenza has been running, or nothing. ps calls it a failure if there is none.
+age() { { ps -C hub-desktop -o etimes= || true; } | sort -n | tail -1; }
+
+trial() {
+    local state=none
+    # What is left if the power went at the end of this.
+    drop root-undone
+    if [ "$(running)" = /root-previous ]; then
+        echo "this is the system from before the last update, so it is the one to stay with"
+        state=returned
+        # grub takes root-previous if there is no root, so this one starts after each step.
+        if [ -d "$drive/root" ]; then rename root root-undone; fi
+        rename root-previous root
+        set_trial kept
+    elif [ "$(get_trial)" = undone ] && [ -d "$drive/root-previous" ]; then
+        rename root-previous root-undone
+        set_trial kept
+    fi
+    # The update that nobody wants any more, so that there is never a way back to that.
+    drop root-undone
+    # Whether there is a system to go back to, for as long as this one runs.
+    if [ -d "$drive/root-previous" ]; then touch "$here/earlier"; fi
+    tell "$state"
+
+    case $(get_trial) in new | tried) ;; *) return ;; esac
+    echo "this is an update that has to show that it works"
+    restorecon -RF /boot /etc /usr /var || true
+    local age=0 gave_up
+    gave_up=/run/user/$(id -u credenza)/credenza-gave-up
+    # Turned off before that was long enough, with Credenza there: the next start is another first one.
+    trap 'if [ "$age" -gt 0 ]; then decide new; fi; exit 0' TERM
+    while true; do
+        sleep 2 &
+        wait $!
+        age=$(age)
+        age=${age:-0}
+        if [ "$age" -ge "$proven" ]; then
+            trap - TERM
+            decide kept
+            echo "it does"
+            return
+        elif [ -e "$gave_up" ]; then
+            echo "it does not"
+            systemctl reboot
+            return
+        fi
+    done
+}
+
+# One of these at a time.
+lock() {
+    exec 9>"$here/lock"
+    flock 9
+}
+
+case ${1:-} in
+check)
+    lock
+    look || true
+    ;;
+install | back)
+    lock
+    open_drive
+    if [ "$1" = install ] && [ "$(running)" != /root ]; then
+        # There is one already, which waits for the machine to start again.
+        tell ready
+    else
+        "$1"
+    fi
+    ;;
+trial)
+    open_drive
+    trial
+    ;;
+*)
+    sed -n '2,7s/^# \{0,1\}//p' "$0" >&2
+    exit 2
+    ;;
+esac

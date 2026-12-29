@@ -1,10 +1,14 @@
 #!/bin/bash
 # Starts Credenza, and again when it fails, but not for ever.
+gave_up=$XDG_RUNTIME_DIR/credenza-gave-up
+rm -f "$gave_up"
 failed=()
 while ! /usr/lib/credenza/hub-desktop; do
     failed+=("$SECONDS")
     if [ ${#failed[@]} -ge 3 ] && [ $((SECONDS - failed[-3])) -lt 60 ]; then
         echo "Credenza failed three times. What went wrong: journalctl --user -b"
+        # If that is since an update, the machine goes back to the system from before it.
+        touch "$gave_up"
         break
     fi
     sleep 1

@@ -2,3 +2,4 @@
 disable dnf5-automatic.timer
 disable dnf-makecache.timer
 disable dnf5-makecache.timer
+enable credenza-trial.service

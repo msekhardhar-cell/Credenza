@@ -1,0 +1,3 @@
+# The user can turn that codec off, so Credenza downloads it (ADR-0101).
+[fedora-cisco-openh264]
+enabled=0
