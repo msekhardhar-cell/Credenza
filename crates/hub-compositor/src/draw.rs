@@ -34,6 +34,11 @@ impl Screen {
     /// these do not come just after one was drawn, and then wait for the next.
     pub fn wanted(&mut self) {
         self.is_wanted = true;
+        if self.catch_up.is_due(self.pace.waits()) {
+            tracing::debug!("the player is to catch up");
+            // It is answered with the next.
+            return;
+        }
         if let Some(states) = self.drawn.take() {
             self.answer(&states);
         }

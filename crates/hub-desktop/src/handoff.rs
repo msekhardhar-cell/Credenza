@@ -26,8 +26,11 @@ use crate::input::{SharedInput, ShownCombo};
 use crate::session::Session;
 use crate::storage::Storage;
 
+mod around;
 mod overlay;
 
+use around::Framed;
+pub use around::{Frame, compositor_is_on};
 use overlay::Over;
 
 /// How often to look for what is reported of a player.
@@ -38,7 +41,12 @@ const FOLLOW_MUSIC_EVERY: Duration = Duration::from_millis(100);
 /// What the user wants of external players.
 pub enum PlayerRequest {
     /// To play something.
-    Start { item: KeptItem, plan: LaunchPlan },
+    Start {
+        item: KeptItem,
+        plan: LaunchPlan,
+        /// How the compositor shows it, if that does.
+        frame: Option<Frame>,
+    },
     /// To play music, beginning with `item`.
     Listen {
         item: KeptItem,
@@ -104,6 +112,10 @@ pub struct Playing {
     shown: Option<ItemId>,
     /// Whether another Hub had started it.
     was_found: bool,
+    /// What there is about the compositor that shows it, if one does.
+    framed: Option<Framed>,
+    /// Whether it was counted that the item was played.
+    is_counted: bool,
 }
 
 /// Finds what was being played when Hub was last heard of, if it still is. To be asked
@@ -135,6 +147,8 @@ pub fn still_playing(storage: &Storage, supervisor: &dyn Supervisor) -> Option<P
                     reports,
                     ticket: Some(session.ticket),
                     changes_files: false,
+                    framed: None,
+                    is_counted: true,
                 });
             }
             None => {
@@ -224,21 +238,21 @@ impl Handoff {
                 music.play(item.title.clone(), listening);
                 self.store_music(item);
             }
-            PlayerRequest::Start { item, plan } => {
+            PlayerRequest::Start { item, plan, frame } => {
                 // Reading goes well with music.
                 if item.kind != ContentKind::Comic {
                     music.interrupt();
                 }
-                self.start(item.title.clone(), Some(item), &plan);
+                self.start(item.title.clone(), Some(item), plan, frame);
             }
             PlayerRequest::Open { name, plan } => {
                 music.interrupt();
-                self.start(name, None, &plan);
+                self.start(name, None, plan, None);
             }
             // It makes no sound, so the music goes on.
             PlayerRequest::Explore(plan) => {
                 let title = self.storage.texts().settings.files;
-                self.start(title.into(), None, &plan);
+                self.start(title.into(), None, plan, None);
                 if let Some(playing) = &mut *self.playing.borrow_mut() {
                     playing.changes_files = true;
                 }
@@ -285,10 +299,12 @@ impl Handoff {
         }
     }
 
-    /// Has the player of `plan` take the screen.
-    fn start(&self, title: String, item: Option<KeptItem>, plan: &LaunchPlan) {
+    /// Has the player of `plan` take the screen, or a part of it if there is a `frame`.
+    fn start(&self, title: String, item: Option<KeptItem>, plan: LaunchPlan, frame: Option<Frame>) {
         self.release(&title, item.as_ref().map(|item| item.id));
+        let framed = frame.map(|frame| self.frame(&title, plan.clone(), frame));
         let (report, reports) = reporter();
+        let plan = framed.as_ref().map_or(&plan, Framed::plan);
         let running = self.supervisor.start(plan, report);
         self.follow(Playing {
             title,
@@ -299,6 +315,8 @@ impl Handoff {
             reports,
             ticket: None,
             changes_files: false,
+            framed,
+            is_counted: false,
         });
     }
 
@@ -464,8 +482,10 @@ impl Handoff {
                 report => break report,
             }
         };
-        // Only the comic-reader speaks yet.
-        self.follow_comic(playing, &lines);
+        match &mut playing.framed {
+            Some(framed) => self.follow_compositor(framed, &lines),
+            None => self.follow_comic(playing, &lines),
+        }
         let report = match report {
             Err(TryRecvError::Empty) => return,
             Ok(Report::Running { ticket }) => {
@@ -474,7 +494,8 @@ impl Handoff {
                     let store = &self.storage.store;
                     store.begin_session(item.clone(), now(), &ticket);
                     // The other players say themselves how far it came.
-                    if item.kind == ContentKind::Game {
+                    let was_counted = std::mem::replace(&mut playing.is_counted, true);
+                    if item.kind == ContentKind::Game && !was_counted {
                         self.session.count(item.clone(), now());
                     }
                     playing.ticket = Some(ticket);
@@ -487,10 +508,21 @@ impl Handoff {
                 Report::Ended(Ended::Unknown)
             }
         };
-        self.timer.stop();
-        if let Some(ticket) = &playing.ticket {
-            self.storage.store.end_session(ticket, Some(now()));
+        if let Some(ticket) = playing.ticket.take() {
+            self.storage.store.end_session(&ticket, Some(now()));
         }
+        self.end_around();
+        if let Some(plan) = playing.framed.take().and_then(|it| it.without(&report)) {
+            tracing::warn!(
+                ?report,
+                "the compositor shows nothing, so the desktop has to"
+            );
+            let (tell, reports) = reporter();
+            playing.running = self.supervisor.start(&plan, tell);
+            playing.reports = reports;
+            return;
+        }
+        self.timer.stop();
         let kind = playing.item.as_ref().map(|item| item.kind);
         if kind == Some(ContentKind::Comic) && playing.was_found {
             // It could not say what was read since another Hub had started it.

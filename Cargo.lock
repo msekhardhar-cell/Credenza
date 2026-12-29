@@ -2106,6 +2106,7 @@ dependencies = [
  "hub-installer",
  "hub-library",
  "hub-metadata",
+ "hub-pipe",
  "hub-players",
  "hub-recorder",
  "hub-store",

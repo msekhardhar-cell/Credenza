@@ -27,6 +27,7 @@
 
 mod app;
 mod appearance;
+mod awake;
 mod candidates;
 mod captures;
 mod cli;
@@ -58,6 +59,7 @@ mod session;
 mod setup;
 mod sounds;
 mod storage;
+mod surround;
 mod trial;
 mod when;
 
@@ -132,6 +134,10 @@ fn act() -> Result<()> {
     match action {
         Action::Say(text) => cli::say(&text),
         Action::Theme(rest) => sdk::run(&rest, data),
+        Action::Surround(picture) => {
+            name_windows();
+            surround::run(picture.as_deref())
+        }
         Action::Start(start) => {
             // Found out now, as another build may take its place meanwhile.
             let anew = restart::command(data.as_deref(), start.fullscreen);
@@ -159,17 +165,18 @@ enum After {
     Restart,
 }
 
+/// Gives windows the name of the desktop entry, by which the system knows whose they are. There
+/// has to be something to give windows a name by then.
+fn name_windows() {
+    let named = slint::BackendSelector::new().select();
+    if let Err(error) = named.and_then(|()| slint::set_xdg_app_id(APP_ID)) {
+        tracing::warn!(%error, "the window has no name for the system");
+    }
+}
+
 /// Runs Hub itself, with its data in the folder `data` if that is named, unless it runs already.
 fn run(started: Instant, start: Start, data: Option<PathBuf>) -> Result<After> {
     let windowed = start.fullscreen == Some(false);
-    // The name of its desktop entry, by which the system knows whose window it is. There has to be
-    // something to give windows a name by then.
-    let name_windows = || {
-        let named = slint::BackendSelector::new().select();
-        if let Err(error) = named.and_then(|()| slint::set_xdg_app_id(APP_ID)) {
-            tracing::warn!(%error, "the window has no name for the system");
-        }
-    };
     let dirs = Dirs::resolve(data).map_err(|error| {
         name_windows();
         recovery::say(error, windowed)

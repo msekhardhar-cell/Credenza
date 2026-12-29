@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
 use hub_traits::NavInput;
+use serde::{Deserialize, Serialize};
 use slint::PhysicalSize;
 use slint_interpreter::{ComponentHandle, ComponentInstance, Struct, Value};
 
@@ -15,7 +16,7 @@ use crate::window::boot;
 use crate::window::render::{model, shared};
 
 /// What can be chosen.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
 pub enum Choice {
     /// To go on with what waits.
     Continue,
@@ -31,7 +32,7 @@ pub enum Choice {
 const MUSIC: [Choice; 3] = [Choice::Previous, Choice::Toggle, Choice::Next];
 
 /// What is shown.
-#[derive(Clone, PartialEq, Eq, Default, Debug)]
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize, Debug)]
 pub struct Shown {
     /// What waits.
     pub title: String,
@@ -42,7 +43,7 @@ pub struct Shown {
 }
 
 /// The music there is.
-#[derive(Clone, PartialEq, Eq, Default, Debug)]
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize, Debug)]
 pub struct Track {
     pub title: String,
     pub artist: String,

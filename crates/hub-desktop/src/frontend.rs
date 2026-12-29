@@ -34,7 +34,7 @@ use crate::config::{Config, ConfigCommand, Setting};
 use crate::dirs::Dirs;
 use crate::first_installs::FirstInstalls;
 use crate::folders;
-use crate::handoff::now;
+use crate::handoff::{compositor_is_on, now};
 use crate::http::DesktopHttp;
 use crate::input::SharedInput;
 use crate::lookups::Lookups;
@@ -1097,6 +1097,7 @@ impl Frontend {
                 hub_browser::State::Installing(percent) => hub_core::Browser::Installing(percent),
                 hub_browser::State::Ready => hub_core::Browser::Ready,
             }),
+            places_games: compositor_is_on(),
             pc_games: setup.pc_games,
             offers: {
                 let emulators = &self.session.players().emulators;

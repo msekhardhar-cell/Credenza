@@ -4,9 +4,9 @@ use crate::emulator::RETROARCH;
 use crate::library::ContentKind;
 use crate::player::{
     Aspect, ComicSettings, Core, FAST_FORWARD, GameSettings, Graphics, Installed, LANGUAGES,
-    MOST_RUN_AHEAD, MusicSettings, PageBackground, PageFit, Picture, ReadingDirection, ReplayGain,
-    SAMPLES, SCALES, Scope, Shader, VIDEO_TRACKS, VideoSettings, VideoShape, subtitle_delays,
-    subtitle_sizes, track_volumes,
+    MOST_RUN_AHEAD, MusicSettings, PageBackground, PageFit, Picture, Placement, ReadingDirection,
+    ReplayGain, SAMPLES, SCALES, Scope, Shader, VIDEO_TRACKS, VideoSettings, VideoShape,
+    subtitle_delays, subtitle_sizes, track_volumes,
 };
 use crate::query::Group;
 use crate::system::System;
@@ -293,14 +293,21 @@ impl SettingsPages {
                 return rows;
             }
             let on_console = |graphics: Graphics| system.map_or(graphics, |on| graphics.on(on));
-            if let Some(other) = counts.emulator.as_ref().filter(|id| *id != RETROARCH) {
+            if let Some(other) = counts.emulator.clone().filter(|id| id != RETROARCH) {
                 // The rest is for RetroArch.
-                let graphics = on_console(self.graphics_of(other));
+                let graphics = on_console(self.graphics_of(&other));
                 let set = Changes {
                     own,
                     counts,
                     request: &|settings| self.request(settings),
                 };
+                // Those of the user are shown by the desktop.
+                if self
+                    .emulator(&other)
+                    .is_some_and(|own| own.version.is_some())
+                {
+                    rows.extend(self.placement_row(&set));
+                }
                 self.add_picture_rows(&mut rows, &set, graphics);
                 return rows;
             }
@@ -347,6 +354,7 @@ impl SettingsPages {
             counts,
             request: &|settings| self.request(settings),
         };
+        rows.extend(self.placement_row(&set));
         rows.push(self.optional(
             names.aspect_ratio,
             &Aspect::ALL,
@@ -382,6 +390,30 @@ impl SettingsPages {
             |frames| (names.frames)(frames),
         ));
         rows
+    }
+
+    /// The row for which part of the screen a game has, if it can have one.
+    fn placement_row(&self, set: &Changes<'_, GameSettings>) -> Option<Row> {
+        let names = &self.texts().player;
+        let usual = Placement::default();
+        let set = Changes {
+            own: set.own.clone(),
+            counts: GameSettings {
+                placement: set.counts.placement.or(Some(usual)),
+                ..set.counts.clone()
+            },
+            request: set.request,
+        };
+        let row = || {
+            self.optional(
+                names.placement,
+                &Placement::ALL,
+                &set,
+                |settings| &mut settings.placement,
+                |place| (names.place)(place).into(),
+            )
+        };
+        self.preferences.places_games.then(row)
     }
 
     /// How the emulator with this id can draw 3D. That is known of those Hub installed.

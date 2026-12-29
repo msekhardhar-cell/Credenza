@@ -18,7 +18,9 @@ use crate::conditions::Status;
 use crate::edits::Field;
 use crate::layout::ViewType;
 use crate::library::ContentKind;
-use crate::player::{Aspect, PageBackground, PageFit, ReadingDirection, ReplayGain, VideoShape};
+use crate::player::{
+    Aspect, PageBackground, PageFit, Placement, ReadingDirection, ReplayGain, VideoShape,
+};
 use crate::query::{GroupKind, Sort};
 use crate::time::ClockStyle;
 
@@ -385,6 +387,9 @@ pub struct PlayerTexts {
     pub shader: &'static str,
     pub aspect_ratio: &'static str,
     pub aspect: fn(Aspect) -> &'static str,
+    /// Which part of the screen a game has.
+    pub placement: &'static str,
+    pub place: fn(Placement) -> &'static str,
     pub integer_scale: &'static str,
     pub smooth: &'static str,
     /// How large 3D is drawn.

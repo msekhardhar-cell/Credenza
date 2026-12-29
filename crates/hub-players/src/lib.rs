@@ -7,6 +7,7 @@
 //! | Music | [`music`], the `music-player` |
 //! | Comics | [`comic`], the `comic-reader` |
 //!
+//! [`compositor`] shows the player of a game in a part of the screen.
 //! [`files`] is no player, but the `file-explorer`, which is started like one.
 //!
 //! Each knows what to start for an item, as a [`LaunchPlan`](hub_traits::LaunchPlan), and
@@ -18,6 +19,7 @@
 pub mod bios;
 pub mod checksum;
 pub mod comic;
+pub mod compositor;
 pub mod download;
 pub mod emulator;
 pub mod files;

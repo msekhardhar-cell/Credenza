@@ -21,6 +21,12 @@ pub fn screen_size(window: &ComponentInstance) -> Option<(u32, u32)> {
     window.window().with_winit_window(size).flatten()
 }
 
+/// How many pixels the system has for one of `window`.
+pub fn scale(window: &ComponentInstance) -> Option<f64> {
+    let window = window.window();
+    window.with_winit_window(|window| window.scale_factor())
+}
+
 /// Lets the next window that is opened have the focus, by the `token` of the system.
 pub fn let_next_have_focus(token: String) {
     set_activation_token_env(ActivationToken::from_raw(token));

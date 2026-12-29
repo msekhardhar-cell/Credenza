@@ -112,7 +112,7 @@ impl Screen {
         let Some(keyboard) = self.seat.get_keyboard() else {
             return;
         };
-        let has_hub = self.pipe.is_some();
+        let has_hub = self.has_overlay_key && self.pipe.is_some();
         let serial = SERIAL_COUNTER.next_serial();
         let filter = |screen: &mut Self, held: &ModifiersState, key: KeysymHandle<'_>| {
             let only_shift = held.shift && !(held.ctrl || held.alt || held.logo);

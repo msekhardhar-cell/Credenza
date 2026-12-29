@@ -1,9 +1,12 @@
 //! The state as it is shown.
 
+use std::path::PathBuf;
+
 use crate::language::Texts;
-use crate::library::{ContentKind, Rating};
+use crate::library::{ContentKind, ItemDetails, ItemId, Rating};
 use crate::playing::Playing;
 use crate::progress::Reached;
+use crate::query::Group;
 use crate::view::{Empty, View, ViewDetail, ViewPlaying, ViewShelf, ViewTab, Zone};
 
 use super::AppState;
@@ -135,6 +138,19 @@ impl AppState {
             backdrop: metadata.background.clone().or_else(|| cover.clone()),
             cover,
         }
+    }
+
+    /// The picture to have behind the item with this id: its own, or that of its console.
+    pub fn background_of(&self, id: ItemId) -> Option<PathBuf> {
+        let item = self.library.get(id)?;
+        let of_console = || {
+            let ItemDetails::Game { system, .. } = &item.details else {
+                return None;
+            };
+            let console = self.catalog.get(&Group::System(system.clone()), None)?;
+            console.overview.background.clone()
+        };
+        item.metadata.background.clone().or_else(of_console)
     }
 
     /// Detail of the card at `index`.

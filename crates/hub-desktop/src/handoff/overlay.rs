@@ -1,5 +1,6 @@
 //! The overlay over what has the screen (ADR-0084): a small window of Hub's own, with the music and
-//! the browser. Nothing is put into the player, and the desktop stacks the windows.
+//! the browser. Nothing is put into the player. The desktop stacks the windows, or the compositor
+//! where that shows a game (ADR-0088).
 //!
 //! The player hears the gamepad as well, so it is set aside meanwhile: a game is held where it is,
 //! and the others, which are ours or have a script of ours, are told not to listen.
@@ -12,12 +13,13 @@ use std::time::Duration;
 use hub_core::ContentKind;
 use hub_display::window::front;
 use hub_display::window::overlay::{Choice, Overlay, Shown, Track};
-use hub_players::comic;
 use hub_players::music::Ask;
 use hub_players::output::play_on;
+use hub_players::{comic, compositor};
 use hub_traits::{NavInput, Report, Running};
 use slint::PhysicalSize;
 
+use super::around::Around;
 use super::{Handoff, reporter};
 use crate::input::SharedInput;
 use crate::overlay_key::OverlayKey;
@@ -38,6 +40,11 @@ pub(super) struct Over {
     browser: RefCell<Option<OpenBrowser>>,
     /// What hears Shift+Tab, only while there is something to open the overlay over.
     pub(super) key: RefCell<Option<OverlayKey>>,
+    /// What is around a game that the compositor shows. That has an overlay of its own, in place
+    /// of the window here.
+    pub(super) around: RefCell<Option<Around>>,
+    /// Whether the compositor heard the key.
+    pub(super) asked: Cell<bool>,
 }
 
 struct OpenBrowser {
@@ -66,17 +73,19 @@ impl Handoff {
         let Some(title) = self.under_overlay() else {
             return;
         };
-        // Without it, nothing could be done about a player that is set aside.
-        let Some(overlay) = self.overlay() else {
-            return;
-        };
         tracing::info!(title, "opening the overlay");
-        // Hub's own window is behind the player, on the same screen.
-        let size = front::screen_size(&self.frontend.appearance().window());
-        if let Some((width, height)) = size
-            && let Err(error) = overlay.cover(PhysicalSize::new(width, height))
-        {
-            tracing::error!("{error:#}");
+        if self.over.around.borrow().is_none() {
+            // Without it, nothing could be done about a player that is set aside.
+            let Some(overlay) = self.overlay() else {
+                return;
+            };
+            // Hub's own window is behind the player, on the same screen.
+            let size = front::screen_size(&self.frontend.appearance().window());
+            if let Some((width, height)) = size
+                && let Err(error) = overlay.cover(PhysicalSize::new(width, height))
+            {
+                tracing::error!("{error:#}");
+            }
         }
         self.over.focused.set(false);
         self.set_aside(true);
@@ -102,6 +111,12 @@ impl Handoff {
                 // One that cannot be told is held, as a game is.
                 if !on || told != Some(true) {
                     playing.running.hold(on);
+                }
+            }
+            // The compositor goes on, or the desktop would find that it does not respond.
+            _ if playing.framed.is_some() => {
+                if let Some(line) = compositor::hold(on) {
+                    playing.running.say(line);
                 }
             }
             _ => playing.running.hold(on),
@@ -146,7 +161,8 @@ impl Handoff {
 
     /// Whether the overlay is open.
     pub(super) fn has_overlay(&self) -> bool {
-        self.open_overlay().is_some()
+        let around = self.over.around.borrow();
+        around.as_ref().is_some_and(Around::has_overlay) || self.open_overlay().is_some()
     }
 
     /// Opens the overlay, or has it show what is so now.
@@ -174,7 +190,9 @@ impl Handoff {
                 plays: track.plays,
             }),
         };
-        if let Some(overlay) = self.overlay()
+        if let Some(around) = &*self.over.around.borrow() {
+            around.show(shown);
+        } else if let Some(overlay) = self.overlay()
             && let Err(error) = overlay.show(shown)
         {
             tracing::error!("{error:#}");
@@ -187,10 +205,21 @@ impl Handoff {
         if self.over.browser.borrow().is_some() {
             return;
         }
+        if let Some(around) = &*self.over.around.borrow() {
+            return around.press(nav);
+        }
         let choice = self.open_overlay().and_then(|overlay| overlay.press(nav));
+        if let Some(choice) = choice {
+            self.choose(choice);
+        }
+    }
+
+    /// Does what was chosen in the overlay.
+    fn choose(&self, choice: Choice) {
         match choice {
-            Some(Choice::Continue) => self.close_overlay(),
-            Some(Choice::Browser) => {
+            Choice::Continue => self.close_overlay(),
+            Choice::Browser if self.over.browser.borrow().is_some() => {}
+            Choice::Browser => {
                 if let Some(plan) = self.frontend.small_browser_plan() {
                     let output = self.storage.settings.borrow().output();
                     let (report, reports) = reporter();
@@ -200,7 +229,7 @@ impl Handoff {
                     self.over.browser.replace(Some(browser));
                 }
             }
-            Some(Choice::Leave) => {
+            Choice::Leave => {
                 if let Some(playing) = &*self.playing.borrow() {
                     playing.running.stop();
                 } else {
@@ -208,16 +237,18 @@ impl Handoff {
                 }
                 self.close_overlay();
             }
-            Some(Choice::Previous) => self.music.ask(&Ask::Previous),
-            Some(Choice::Toggle) => self.music.ask(&Ask::Toggle),
-            Some(Choice::Next) => self.music.ask(&Ask::Next),
-            None => {}
+            Choice::Previous => self.music.ask(&Ask::Previous),
+            Choice::Toggle => self.music.ask(&Ask::Toggle),
+            Choice::Next => self.music.ask(&Ask::Next),
         }
     }
 
     /// Takes in what is done with the overlay, and what it shows.
     pub(super) fn follow_overlay(&self) {
         let under = self.under_overlay();
+        for choice in self.follow_around() {
+            self.choose(choice);
+        }
         if self.asked_for_overlay(under.is_some()) {
             self.toggle_overlay();
         }
@@ -249,21 +280,31 @@ impl Handoff {
     /// while there is something `under` it.
     fn asked_for_overlay(&self, under: bool) -> bool {
         let mut key = self.over.key.borrow_mut();
-        if !under {
+        // Where there is a compositor, that hears the key.
+        let is_framed = || {
+            let playing = self.playing.borrow();
+            playing.as_ref().is_some_and(|it| it.framed.is_some())
+        };
+        if !under || is_framed() {
             *key = None;
         } else if key.is_none() && self.storage.settings.borrow().overlay_key() {
             *key = Some(OverlayKey::while_playing(self.storage.texts()));
         }
         let by_key = key.as_ref().is_some_and(OverlayKey::was_pressed);
+        let by_compositor = self.over.asked.take() && under;
         // Both are asked, so that none is left for later.
         let by_gamepad = self.input.take_guide() && under;
-        by_gamepad || by_key
+        by_gamepad || by_key || by_compositor
     }
 
     /// Has a click outside of what is in front close that: what is behind it has the focus then.
     fn follow_overlay_focus(&self) {
+        let around = self.over.around.borrow();
         let overlay = self.open_overlay();
-        let has_focus = overlay.is_some_and(|overlay| front::has_focus(overlay.window()));
+        let has_focus = match &*around {
+            Some(around) => around.has_focus.get(),
+            None => overlay.is_some_and(|overlay| front::has_focus(overlay.window())),
+        };
         let had_focus = self.over.focused.replace(has_focus);
         if has_focus != had_focus {
             tracing::debug!(has_focus, "the focus of the overlay changed");
@@ -274,8 +315,9 @@ impl Handoff {
             }
             return;
         }
-        // The player got it. A game must not be held then: it could not answer the desktop.
-        if had_focus && !has_focus {
+        // The player got it. A game must not be held then: it could not answer the desktop. That is
+        // up to the compositor where there is one, so the user can do something else meanwhile.
+        if had_focus && !has_focus && around.is_none() {
             self.close_overlay();
         }
     }
@@ -299,14 +341,19 @@ impl Handoff {
 
     /// Closes the overlay with the browser over it.
     pub(super) fn drop_overlay(&self) {
-        let Some(overlay) = self.open_overlay() else {
+        if !self.has_overlay() {
             return;
-        };
+        }
         tracing::info!("closing the overlay");
         if let Some(browser) = self.over.browser.take() {
             browser.running.stop();
         }
-        overlay.hide();
+        if let Some(around) = &*self.over.around.borrow() {
+            around.hide();
+        }
+        if let Some(overlay) = self.open_overlay() {
+            overlay.hide();
+        }
         self.input.borrow_from_player(false);
     }
 }

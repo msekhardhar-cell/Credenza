@@ -34,6 +34,11 @@ impl Pace {
         }
     }
 
+    /// Whether one is to be drawn.
+    pub fn waits(&self) -> bool {
+        self.waiting.is_some()
+    }
+
     /// Takes in that what came is drawn.
     pub fn drew(&mut self, now: Instant) {
         if let Some(since) = self.waiting.take() {
@@ -52,6 +57,60 @@ impl Pace {
             left == 0
         });
         Duration::from_micros(step.map_or(0, |step| step as u64 * 100 + 100))
+    }
+}
+
+/// Has a player that fell behind catch up.
+///
+/// It makes a frame each time that it is answered, and that is drawn as soon as it comes. If
+/// something else was drawn just before, it waits for the desktop to want the next one, and so does
+/// every frame after it: all are shown a whole frame later than they could be. If one answer comes
+/// a frame later, the next is in time again and none is lost. A player that needs long for a
+/// frame falls behind each time, so that is tried less and less.
+pub struct CatchUp {
+    /// How many frames in a row were behind, and how many were not.
+    behind: u32,
+    in_time: u32,
+    /// How many have to be behind.
+    after: u32,
+}
+
+/// That at first, and by how much that grows.
+const BEHIND: u32 = 30;
+const GROWS: u32 = 8;
+/// After how many in time it is as at first.
+const SETTLED: u32 = 600;
+
+impl Default for CatchUp {
+    fn default() -> Self {
+        Self {
+            behind: 0,
+            in_time: 0,
+            after: BEHIND,
+        }
+    }
+}
+
+impl CatchUp {
+    /// Whether to answer later. To be asked each time that the desktop wants a frame, with whether
+    /// one of the player waits already.
+    pub fn is_due(&mut self, waits: bool) -> bool {
+        if !waits {
+            self.behind = 0;
+            self.in_time += 1;
+            if self.in_time == SETTLED {
+                self.after = BEHIND;
+            }
+            return false;
+        }
+        self.in_time = 0;
+        self.behind += 1;
+        let is_due = self.behind >= self.after;
+        if is_due {
+            self.behind = 0;
+            self.after = self.after.saturating_mul(GROWS);
+        }
+        is_due
     }
 }
 
@@ -86,6 +145,17 @@ mod tests {
         assert_eq!((pace.drawn, pace.dropped), (100, 0));
         assert_eq!(pace.within(50), Duration::from_micros(1_100));
         assert_eq!(pace.within(99), Duration::from_micros(9_100));
+    }
+
+    #[test]
+    fn a_player_catches_up_but_is_not_bothered_again_and_again() {
+        let mut catch_up = CatchUp::default();
+        let mut until_due = || (1..10_000).find(|_| catch_up.is_due(true));
+        assert_eq!(until_due(), Some(30));
+        assert_eq!(until_due(), Some(240));
+        assert_eq!(until_due(), Some(1920));
+        assert!((0..SETTLED).all(|_| !catch_up.is_due(false)));
+        assert_eq!((1..99).find(|_| catch_up.is_due(true)), Some(30));
     }
 
     #[test]

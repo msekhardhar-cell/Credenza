@@ -14,7 +14,7 @@ mod utilities;
 use NavInput::{Back, Confirm, Down, Left, Right, Search, Up};
 
 use super::*;
-use crate::player::{Aspect, MOST_RUN_AHEAD, Shader};
+use crate::player::{Aspect, MOST_RUN_AHEAD, Placement, Shader};
 use crate::query::Group;
 
 fn theme(id: &str, problem: Option<&str>) -> ThemeChoice {

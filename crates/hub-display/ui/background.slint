@@ -1,0 +1,21 @@
+// What is around a game that has a part of the screen; see src/window/background.rs. Nothing moves
+// here, so nothing is drawn while the game wants the graphics card.
+
+import { Palette } from "palette.slint";
+
+export component BackgroundWindow inherits Window {
+    in property <image> picture;
+
+    title: "Credenza";
+    no-frame: true;
+    background: Palette.page;
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.picture;
+        image-fit: cover;
+    }
+    // As behind a player in launch.slint: none is to glare beside the game.
+    Rectangle { background: Palette.page.with-alpha(0.3); }
+}

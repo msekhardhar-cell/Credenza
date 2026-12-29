@@ -105,13 +105,18 @@ fn run(options: &Options) -> Result<u8> {
                 Event::Msg(Heard::Asked(Asked::Hold { on })) => screen.hold(on),
                 Event::Msg(Heard::Quit) => screen.stop(),
                 // The player goes on without Hub, which finds it when it is back.
-                Event::Msg(Heard::Gone) | Event::Closed => {}
+                Event::Msg(Heard::Gone) => {
+                    screen.hold(false);
+                    screen.pipe = None;
+                }
+                Event::Closed => {}
             })
             .map_err(|error| insert(error.to_string()))?;
         let display = screen::listen(&handle, Whose::Hub)?;
         let display = display.to_string_lossy().into_owned();
         pipe.say(&Said::Listens { display });
         screen.pipe = Some(pipe);
+        screen.has_overlay_key = options.overlay_key;
     }
     let program = (options.program.as_os_str(), options.arguments.as_slice());
     screen.player = Some(Player::start(program, &socket, sender)?);

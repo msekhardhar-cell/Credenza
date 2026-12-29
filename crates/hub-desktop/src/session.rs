@@ -29,7 +29,7 @@ use hub_traits::{LaunchPlan, Pressed};
 use crate::covers::{self, Wanted};
 use crate::dirs::Dirs;
 use crate::fs::DesktopFs;
-use crate::handoff::{PlayerRequest, now};
+use crate::handoff::{Frame, PlayerRequest, compositor_is_on, now};
 use crate::input::SharedInput;
 use crate::players::Players;
 use crate::sounds::Sounds;
@@ -820,6 +820,17 @@ impl Session {
             }
             return;
         }
+        // The programs of the user, and with them the games for the PC, are shown by the desktop.
+        let is_ours = item.kind() == ContentKind::Game && !plan.is_of_system();
+        let frame = (is_ours && compositor_is_on()).then(|| {
+            let retroarch = &self.players.retroarch;
+            let players = self.storage.players.borrow();
+            let (settings, _) = players.for_game(item, |chosen| retroarch.has(chosen));
+            Frame {
+                place: settings.placement.unwrap_or_default(),
+                picture: hub.state().background_of(id),
+            }
+        });
         tracing::info!(
             title = item.title,
             program = %plan.program().display(),
@@ -835,7 +846,7 @@ impl Session {
                     item,
                     listening: Listening { plan, opening },
                 },
-                None => PlayerRequest::Start { item, plan },
+                None => PlayerRequest::Start { item, plan, frame },
             });
         }
     }

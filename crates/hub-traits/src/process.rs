@@ -121,6 +121,21 @@ impl LaunchPlan {
         self
     }
 
+    /// Has `program` started instead, which starts this one: with `args`, and after them the
+    /// program of this plan with its own. All else stays as it is.
+    #[must_use]
+    pub fn started_by<I, S>(mut self, program: impl Into<PathBuf>, args: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<OsString>,
+    {
+        let own = std::mem::replace(&mut self.program, program.into());
+        let args = args.into_iter().map(Into::into);
+        let args = args.chain([own.into_os_string()]);
+        self.args = args.chain(std::mem::take(&mut self.args)).collect();
+        self
+    }
+
     /// Has the folder at `path` created before the start, with those it is in, unless it is
     /// there. For a program that would use another one instead.
     #[must_use]

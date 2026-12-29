@@ -76,9 +76,9 @@ pub use output::Output;
 pub use pc::PcGame;
 pub use player::{
     Aspect, ComicSettings, Core, FAST_FORWARD, GameSettings, Graphics, Installed, LANGUAGES,
-    MOST_RUN_AHEAD, MusicSettings, PageBackground, PageFit, Picture, Players, ReadingDirection,
-    ReplayGain, SAMPLES, SCALES, Scope, Shader, VideoSettings, VideoShape, language_names,
-    subtitle_delays, subtitle_sizes,
+    MOST_RUN_AHEAD, MusicSettings, PageBackground, PageFit, Picture, Placement, Players,
+    ReadingDirection, ReplayGain, SAMPLES, SCALES, Scope, Shader, VideoSettings, VideoShape,
+    language_names, subtitle_delays, subtitle_sizes,
 };
 pub use progress::{Progress, Reached};
 pub use query::{Collection, Group, GroupKind, Overview, Query, Sort, auto_collections};

@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use hub_core::{
     Aspect, Assigned, ComicSettings, GameSettings, KeptItem, MusicSettings, PageBackground,
-    PageFit, Players, ReadingDirection, ReplayGain, Scope, Shader, VideoSettings, VideoShape,
-    can_be_assigned,
+    PageFit, Placement, Players, ReadingDirection, ReplayGain, Scope, Shader, VideoSettings,
+    VideoShape, can_be_assigned,
 };
 use hub_traits::{Control, Key};
 use rusqlite::Transaction;
@@ -133,6 +133,7 @@ const CORE: &str = "core";
 /// The path of a preset, or empty for no shader.
 const SHADER: &str = "shader";
 const ASPECT: &str = "aspect";
+const PLACEMENT: &str = "placement";
 const INTEGER_SCALE: &str = "integer-scale";
 const SMOOTH: &str = "smooth";
 const RESUME: &str = "resume";
@@ -399,6 +400,12 @@ fn set_video(settings: &mut VideoSettings, name: &str, value: &str) -> Option<()
     Some(())
 }
 
+const PLACEMENTS: [(Placement, &str); 3] = [
+    (Placement::Whole, "whole"),
+    (Placement::Center, "center"),
+    (Placement::Left, "left"),
+];
+
 const ASPECTS: [(Aspect, &str); 5] = [
     (Aspect::Core, "core"),
     (Aspect::Standard, "4:3"),
@@ -416,6 +423,7 @@ fn rows(settings: &GameSettings) -> Vec<(&'static str, String)> {
         core,
         shader,
         aspect,
+        placement,
         integer_scale,
         smooth,
         scale,
@@ -441,6 +449,10 @@ fn rows(settings: &GameSettings) -> Vec<(&'static str, String)> {
         (CORE, core.clone()),
         (SHADER, shader),
         (ASPECT, aspect),
+        (
+            PLACEMENT,
+            placement.and_then(|place| name_in(&PLACEMENTS, place)),
+        ),
         (INTEGER_SCALE, integer_scale.map(|on| on.to_string())),
         (SMOOTH, smooth.map(|on| on.to_string())),
         (SCALE, scale.map(|times| times.to_string())),
@@ -467,6 +479,7 @@ fn set(settings: &mut GameSettings, name: &str, value: &str) -> Option<()> {
         SHADER if value.is_empty() => settings.shader = Some(Shader::Off),
         SHADER => settings.shader = Some(Shader::Preset(value.into())),
         ASPECT => settings.aspect = Some(value_in(&ASPECTS, value)?),
+        PLACEMENT => settings.placement = Some(value_in(&PLACEMENTS, value)?),
         INTEGER_SCALE => settings.integer_scale = Some(on()?),
         SMOOTH => settings.smooth = Some(on()?),
         RESUME => settings.resume = Some(on()?),
@@ -593,6 +606,7 @@ mod tests {
             core: Some("snes9x".into()),
             shader: Some(Shader::Preset("crt/ü.slangp".into())),
             aspect: Some(Aspect::Wide),
+            placement: Some(Placement::Left),
             integer_scale: Some(false),
             smooth: Some(true),
             scale: Some(3),

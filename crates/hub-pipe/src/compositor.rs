@@ -18,6 +18,6 @@ pub enum Said {
     Listens { display: String },
     /// The player shows something, and with it the window opened.
     Shown,
-    /// Shift+Tab was pressed.
+    /// Shift+Tab was pressed, which the player does not hear if it was started so.
     Overlay,
 }

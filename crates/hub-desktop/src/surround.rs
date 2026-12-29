@@ -1,0 +1,191 @@
+//! What Hub shows around a game that the `hub-compositor` shows (ADR-0088): a picture under it, and
+//! the overlay over it.
+//!
+//! These are windows for that compositor and not for the desktop, and a program can only have
+//! windows in one of the two. So Hub starts itself once more, and has that program show what it
+//! is told. It knows nothing of the library, and Hub does what is chosen there.
+
+use std::cell::Cell;
+use std::path::Path;
+use std::rc::Rc;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use hub_display::window::overlay::{Choice, Overlay, Shown};
+use hub_display::window::{background, front};
+use hub_pipe::{Heard, Pipe};
+use hub_traits::{LaunchPlan, NavInput};
+use serde::{Deserialize, Serialize};
+use slint_interpreter::ComponentHandle;
+
+use crate::input::SharedInput;
+use crate::programs;
+
+/// How often to look whether the overlay has the focus.
+const LOOK_EVERY: Duration = Duration::from_millis(50);
+
+/// What Hub says to it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+#[serde(tag = "method", content = "params", rename_all = "kebab-case")]
+pub enum Asked {
+    /// Show the overlay with this, whether it is open or not.
+    Show(Shown),
+    /// Close it.
+    Hide,
+    /// This was pressed on a gamepad, while the overlay is open.
+    Press(Press),
+}
+
+/// What it says to Hub.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+#[serde(tag = "method", content = "params", rename_all = "kebab-case")]
+pub enum Said {
+    /// This was chosen in the overlay.
+    Chosen { choice: Choice },
+    /// The overlay got the focus, or lost it.
+    Focus { on: bool },
+}
+
+/// What means something in the overlay.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
+#[serde(rename_all = "kebab-case")]
+pub enum Press {
+    Up,
+    Down,
+    Left,
+    Right,
+    Confirm,
+    Back,
+}
+
+impl Press {
+    /// What `nav` is, if it means something there.
+    pub fn of(nav: NavInput) -> Option<Self> {
+        Some(match nav {
+            NavInput::Up => Self::Up,
+            NavInput::Down => Self::Down,
+            NavInput::Left => Self::Left,
+            NavInput::Right => Self::Right,
+            NavInput::Confirm => Self::Confirm,
+            NavInput::Back => Self::Back,
+            _ => return None,
+        })
+    }
+
+    fn nav(self) -> NavInput {
+        match self {
+            Self::Up => NavInput::Up,
+            Self::Down => NavInput::Down,
+            Self::Left => NavInput::Left,
+            Self::Right => NavInput::Right,
+            Self::Confirm => NavInput::Confirm,
+            Self::Back => NavInput::Back,
+        }
+    }
+}
+
+/// How to start it for the compositor that listens as `display`, with this `picture` and as many
+/// pixels for one as `scale` says.
+pub fn plan(display: &str, picture: Option<&Path>, scale: f64) -> Result<LaunchPlan> {
+    let hub = std::env::current_exe().context("finding out where Credenza is")?;
+    // An argument has to be text.
+    let picture = picture.and_then(Path::to_str);
+    Ok(LaunchPlan::new(hub)
+        .arg("surround")
+        .args(picture)
+        .env("WAYLAND_DISPLAY", display)
+        // The compositor knows only pixels.
+        .env("SLINT_SCALE_FACTOR", scale.to_string())
+        .piped(hub_pipe::quit()))
+}
+
+/// Shows it, until Hub or the compositor ends it.
+pub fn run(picture: Option<&Path>) -> Result<()> {
+    let mut pipe = Pipe::open().context("speaking to Hub")?;
+    let ui = programs::ui_folder();
+    // The first window is the one under the game.
+    let background = background::open(&ui, picture)?;
+    let overlay = Rc::new(Overlay::new(&ui)?);
+    let (sender, heard) = async_channel::unbounded();
+    pipe.listen(move |heard| {
+        // Nobody is left to tell at the end.
+        let _ = sender.send_blocking(heard);
+    })?;
+    let pipe = Rc::new(pipe);
+
+    let press = {
+        let (overlay, pipe) = (Rc::downgrade(&overlay), pipe.clone());
+        move |nav| {
+            let choice = overlay.upgrade().and_then(|overlay| overlay.press(nav));
+            if let Some(choice) = choice {
+                pipe.say(&Said::Chosen { choice });
+            }
+        }
+    };
+    SharedInput::take_keys_beside_gamepad(overlay.window(), press.clone())?;
+    let beside = press.clone();
+    overlay.on_beside(move || beside(NavInput::Back))?;
+    let picked = press.clone();
+    overlay.on_picked(move || picked(NavInput::Confirm), Rc::downgrade(&overlay))?;
+
+    let timer = slint::Timer::default();
+    timer.start(slint::TimerMode::Repeated, LOOK_EVERY, {
+        let overlay = overlay.clone();
+        let had_focus = Cell::new(false);
+        move || {
+            let on = overlay.is_open() && front::has_focus(overlay.window());
+            if had_focus.replace(on) != on {
+                pipe.say(&Said::Focus { on });
+            }
+        }
+    });
+    let listen = async move {
+        while let Ok(heard) = heard.recv().await {
+            match heard {
+                Heard::Asked(Asked::Show(shown)) => {
+                    let size = background.window().size();
+                    let shown = overlay.cover(size).and_then(|()| overlay.show(shown));
+                    if let Err(error) = shown {
+                        tracing::error!("{error:#}");
+                    }
+                }
+                Heard::Asked(Asked::Hide) => overlay.hide(),
+                Heard::Asked(Asked::Press(pressed)) => press(pressed.nav()),
+                // The picture stays under the game, which goes on.
+                Heard::Gone => overlay.hide(),
+                Heard::Quit => {
+                    let _ = slint::quit_event_loop();
+                }
+            }
+        }
+    };
+    slint::spawn_local(listen).context("listening to Hub")?;
+    if let Err(error) = slint::run_event_loop_until_quit() {
+        // Which is how it ends when the compositor is gone first.
+        tracing::info!(%error, "there is no screen any more");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_shown_comes_over_as_it_is() {
+        let shown = Shown {
+            title: "Zelda \"3\"".into(),
+            choices: vec![(Choice::Continue, "Go on".into())],
+            music: Some(hub_display::window::overlay::Track::default()),
+            ..Shown::default()
+        };
+        for asked in [Asked::Show(shown), Asked::Hide, Asked::Press(Press::Left)] {
+            let line = hub_pipe::line(&asked).unwrap();
+            assert_eq!(hub_pipe::read(&line), Some(asked));
+        }
+        for nav in [NavInput::Up, NavInput::Confirm, NavInput::Back] {
+            assert_eq!(Press::of(nav).map(Press::nav), Some(nav));
+        }
+        assert_eq!(Press::of(NavInput::Menu), None);
+    }
+}

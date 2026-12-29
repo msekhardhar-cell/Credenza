@@ -141,6 +141,8 @@ pub struct Preferences {
     pub emulators: Vec<Emulator>,
     /// How it is with the browser that comes with Hub, if there is one for this machine.
     pub browser: Option<Browser>,
+    /// Whether a game can have a part of the screen.
+    pub places_games: bool,
     /// The games for the PC that the user added.
     pub pc_games: Vec<PcGame>,
     /// Those that Hub can install, whether it has or not.

@@ -62,7 +62,7 @@ use smithay::wayland::viewporter::ViewporterState;
 
 use crate::child::{Player, exit_code};
 use crate::input::Pointer;
-use crate::pace::Pace;
+use crate::pace::{CatchUp, Pace};
 use crate::region::{Region, centered};
 
 /// What the screen is taken to do, if nobody says, in thousandths of a hertz.
@@ -90,6 +90,8 @@ pub struct Screen {
     region: Region,
     /// Speaks with Hub, if that is there.
     pub pipe: Option<Pipe>,
+    /// Whether Shift+Tab is for Hub.
+    pub has_overlay_key: bool,
     /// Those of the player, in the order they were opened. The last one is in front.
     windows: Vec<ToplevelSurface>,
     /// Those of Hub. The first one is under the player, and the others are over it.
@@ -108,6 +110,7 @@ pub struct Screen {
     pub(crate) is_due: bool,
     /// Whether the desktop wants a frame.
     pub(crate) is_wanted: bool,
+    pub(crate) catch_up: CatchUp,
     /// What was drawn last, until that shows.
     pub(crate) drawn: Option<RenderElementStates>,
     /// Whether the player has shown anything yet.
@@ -195,6 +198,7 @@ impl Screen {
             output,
             region,
             pipe: None,
+            has_overlay_key: false,
             windows: Vec::new(),
             around: Vec::new(),
             late: Vec::new(),
@@ -207,6 +211,7 @@ impl Screen {
             events: events.handle(),
             is_due: false,
             is_wanted: true,
+            catch_up: CatchUp::default(),
             drawn: None,
             is_shown: false,
             has_focus: false,
