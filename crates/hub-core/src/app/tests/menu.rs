@@ -6,8 +6,9 @@ use crate::system::System;
 use crate::view::ViewControl;
 
 /// What there is to do about a collection that is as it was found.
-const COLLECTION: [&str; 5] = [
+const COLLECTION: [&str; 6] = [
     "Player",
+    "Details",
     "Favorite",
     "Add to collection",
     "Show in tab",
@@ -30,7 +31,6 @@ fn a_menu_is_about_the_focused_card() {
     );
     let sections = view.settings.unwrap().sections;
     let labels = sections.iter().map(|row| row.label.as_str());
-    // A console is as its games say, so there is nothing to enter about it.
     assert_eq!(labels.collect::<Vec<_>>(), COLLECTION);
     // The page it was opened on is still there.
     assert_eq!(
@@ -55,14 +55,18 @@ fn a_menu_is_about_the_focused_card() {
     press(&mut app, &[Menu, NextTab]);
     assert!(!app.view().menu.is_some());
     press(&mut app, &[Right, Menu]);
-    // All movies are no thing by themselves, but can be played in their own way.
     let sections = app.view().settings.unwrap().sections;
     let labels = sections.iter().map(|row| row.label.as_str());
     assert_eq!(labels.collect::<Vec<_>>(), COLLECTION);
 }
 
 /// Does what the menu asks for with `inputs`, as the adapter does.
-fn enter(app: &mut AppState, edits: &mut Edits, inputs: &[NavInput], text: Option<&str>) {
+pub(super) fn enter(
+    app: &mut AppState,
+    edits: &mut Edits,
+    inputs: &[NavInput],
+    text: Option<&str>,
+) {
     let effect = press(app, inputs);
     let request = match text {
         Some(text) => app.submit_text(text),
@@ -1011,10 +1015,10 @@ fn a_menu_marks_favorites() {
         let row = { sections }.find(|row| row.label == "Favorite").unwrap();
         shown(&row).to_string()
     };
-    // A console, which has nothing to be hidden, and a game.
+    // A console and a game.
     press(&mut app, &[Right, Menu]);
     assert_eq!(state(&app), "Off");
-    let row = 1;
+    let row = 2;
     for expected in ["On", "Off", "On"] {
         let effect = app.handle_input(NavInput::Pick(Pick::Section(row)));
         assert_eq!(effect, Some(Effect::SaveFavorites));
@@ -1131,7 +1135,7 @@ fn a_game_can_start_over_and_music_plays_as_a_whole() {
         rows
     };
     press(&mut app, &[Right, Right]);
-    assert_eq!(rows(&mut app), "Player, Favorite Off", "a console");
+    assert_eq!(rows(&mut app), "Player, Details", "a console");
     press(&mut app, &[Confirm]);
     assert_eq!(rows(&mut app), "Play, Player");
     app.count(game("A", "SNES").id, 1);

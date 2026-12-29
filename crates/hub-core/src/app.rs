@@ -757,6 +757,7 @@ impl AppState {
         }
         self.layers.scanned = scanned;
         self.layers.found.clear();
+        self.follow_names();
         self.derive();
     }
 
@@ -767,8 +768,16 @@ impl AppState {
             return;
         }
         self.layers.edits = edits;
+        self.follow_names();
+        self.derive();
+    }
+
+    /// Has what is on the screen go along with new names of collections.
+    fn follow_names(&mut self) {
         let before = std::mem::replace(&mut self.names, self.layers.names());
-        // What is on the screen goes along with a new name.
+        if self.names == before {
+            return;
+        }
         let names = self.names.clone();
         let follow = |query: &mut Query| *query = names.query(&before.origin(query));
         let mut search = self.search.take();
@@ -782,7 +791,6 @@ impl AppState {
         for (_, place) in &mut self.left {
             place.follow(&follow);
         }
-        self.derive();
     }
 
     /// Takes everything the user said about entries of services. The next lookup follows it.

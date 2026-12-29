@@ -101,8 +101,10 @@ impl AppState {
             Target::Groups(groups) => {
                 let shown = names.shown(groups.first()?);
                 let collection = self.catalog.get(&shown, None)?;
-                let found = Collection::overview_of(&shown, &self.library);
-                let mut subject = Subject::group(&shown, collection, &found, layers, names);
+                let mut found = Collection::overview_of(&shown, &self.library);
+                layers.follow_files(&names.origins(&shown), &mut found);
+                let mut subject =
+                    Subject::group(&shown, collection, &found, layers, names, self.texts());
                 subject.start = self.start_of_group(&shown);
                 subject
             }

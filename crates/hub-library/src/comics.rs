@@ -3,15 +3,17 @@
 //! Metadata comes from the `ComicInfo.xml` inside the archive, then from a
 //! `Series #NN (Year)` file name, with the folder naming the series of a file
 //! that does not. Covers are image files beside the archive; its pages are
-//! content, and are left to the comic-reader.
+//! content, and are left to the comic-reader. The folder that has the comics of
+//! one series says what there is to say about that.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use hub_core::{ItemDetails, LibraryItem, Metadata, Rating};
+use hub_core::{Group, ItemDetails, LibraryItem, Metadata, Rating};
 use hub_traits::FileSystem;
 use zip::ZipArchive;
 
+use crate::about::{About, Folder};
 use crate::art::named;
 use crate::names::{despace, parse_year, split_tags};
 use crate::walk::{extension, file_name, stem, walk};
@@ -21,8 +23,8 @@ use crate::xml::{Record, records};
 /// the limit stops a crafted archive from exhausting memory.
 const MAX_INFO_BYTES: u64 = 1024 * 1024;
 
-/// Scans `roots` for comics.
-pub fn scan(fs: &dyn FileSystem, roots: &[PathBuf]) -> Vec<LibraryItem> {
+/// Scans `roots` for comics. What folders say about series goes to `about`.
+pub fn scan(fs: &dyn FileSystem, roots: &[PathBuf], about: &mut About) -> Vec<LibraryItem> {
     let mut items = Vec::new();
     for root in roots {
         walk(fs, root, &|_| true, &mut |dir, files| {
@@ -32,6 +34,7 @@ pub fn scan(fs: &dyn FileSystem, roots: &[PathBuf]) -> Vec<LibraryItem> {
             let shared = folder
                 .as_ref()
                 .and_then(|_| named(files, &["cover", "folder", "poster"]));
+            let first = items.len();
             items.extend(comics.map(|path| {
                 let cover = named(files, &[&stem(path)]).or_else(|| shared.clone());
                 comic(fs, path, folder.as_deref()).with(&Metadata {
@@ -39,9 +42,25 @@ pub fn scan(fs: &dyn FileSystem, roots: &[PathBuf]) -> Vec<LibraryItem> {
                     ..Metadata::default()
                 })
             }));
+            if folder.is_some()
+                && let Some(series) = one_series(&items[first..])
+                && let Some(folder) = Folder::read(fs, dir, files)
+            {
+                about.add(Group::Series(series.into()), &folder.said);
+            }
         });
     }
     items
+}
+
+/// The series that all of `comics` are of, if that is one.
+fn one_series(comics: &[LibraryItem]) -> Option<&str> {
+    let mut all = comics.iter().map(|comic| match &comic.details {
+        ItemDetails::Comic { series, .. } => series.as_deref(),
+        _ => None,
+    });
+    let first = all.next()??;
+    all.all(|other| other == Some(first)).then_some(first)
 }
 
 fn comic(fs: &dyn FileSystem, path: &Path, folder: Option<&str>) -> LibraryItem {
@@ -176,7 +195,7 @@ mod tests {
     }
 
     fn summary(fs: &MemoryFs) -> Vec<String> {
-        scan(fs, &["/c".into()])
+        scan(fs, &["/c".into()], &mut About::default())
             .into_iter()
             .map(|i| {
                 format!(
@@ -199,7 +218,12 @@ mod tests {
         let fs = MemoryFs::new([("/c/scan-export.cbz", archive)]);
         assert_eq!(summary(&fs), ["At Midnight | Watchmen · #1 | Some(1986)"]);
         let rating = Rating::new(9.0, 10.0, None, None);
-        assert_eq!(scan(&fs, &["/c".into()])[0].metadata.rating, rating);
+        assert_eq!(
+            scan(&fs, &["/c".into()], &mut About::default())[0]
+                .metadata
+                .rating,
+            rating
+        );
     }
 
     #[test]
@@ -235,7 +259,7 @@ mod tests {
             "/c/Saga/Saga 2.cbz",
             "/c/Saga/cover.jpg",
         ]);
-        let covers: Vec<_> = scan(&fs, &["/c".into()])
+        let covers: Vec<_> = scan(&fs, &["/c".into()], &mut About::default())
             .into_iter()
             .map(|item| item.metadata.cover)
             .collect();

@@ -3,19 +3,22 @@
 //! Metadata comes from the file's tags — ID3, Vorbis comments or MP4 atoms,
 //! read by `lofty` — and, for an untagged file, from the `Artist/Album/NN
 //! Title` layout music libraries conventionally use. Covers are the image files
-//! kept beside the tracks; one embedded in a track is not extracted.
+//! kept beside the tracks; one embedded in a track is not extracted. The folder
+//! of an album or an artist says what there is to say about that, and the files
+//! beside a playlist about it.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
-use hub_core::{ItemDetails, LibraryItem, Metadata, Playlist};
+use hub_core::{Group, ItemDetails, LibraryItem, Metadata, Playlist};
 use hub_traits::FileSystem;
 use lofty::config::ParseOptions;
 use lofty::file::{FileType, TaggedFileExt};
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey, Tag};
 
+use crate::about::{About, Folder, agree, beside};
 use crate::art::named;
 use crate::names::leading_number;
 use crate::walk::{extension, file_name, stem, walk};
@@ -26,8 +29,15 @@ const EXTENSIONS: [&str; 12] = [
 
 const PLAYLISTS: [&str; 2] = ["m3u", "m3u8"];
 
-/// Scans `roots` for music, and for lists of what was found.
-pub fn scan(fs: &dyn FileSystem, roots: &[PathBuf]) -> (Vec<LibraryItem>, Vec<Playlist>) {
+/// Scans `roots` for music, and for lists of what was found. What files say about artists,
+/// albums and those lists goes to `about`.
+pub fn scan(
+    fs: &dyn FileSystem,
+    roots: &[PathBuf],
+    about: &mut About,
+) -> (Vec<LibraryItem>, Vec<Playlist>) {
+    let mut folders = Vec::new();
+    let (mut artists, mut albums) = (HashMap::new(), HashMap::new());
     let mut items = Vec::new();
     let mut lists = Vec::new();
     for root in roots {
@@ -43,20 +53,74 @@ pub fn scan(fs: &dyn FileSystem, roots: &[PathBuf]) -> (Vec<LibraryItem>, Vec<Pl
             let tracks = files
                 .iter()
                 .filter(|path| EXTENSIONS.contains(&extension(path).as_str()));
-            items.extend(tracks.map(|path| track(fs, path, root).with(&art)));
-            let files = files.iter();
-            let files = files.filter(|path| PLAYLISTS.contains(&extension(path).as_str()));
-            lists.extend(files.cloned());
+            for path in tracks {
+                let track = track(fs, path, root).with(&art);
+                let (artist, album) = groups_of(&track);
+                // Down from the folder with the track.
+                let above = dir.ancestors().take_while(|above| *above != root);
+                for (depth, above) in above.enumerate() {
+                    // An album is in one folder, or in one for each disc.
+                    let has_album = depth == 0 || (depth == 1 && is_disc(&file_name(dir)));
+                    agree(&mut artists, above, artist.clone());
+                    agree(&mut albums, above, album.clone().filter(|_| has_album));
+                }
+                items.push(track);
+            }
+            if dir != root {
+                folders.extend(Folder::read(fs, dir, files));
+            }
+            let playlists = files
+                .iter()
+                .filter(|path| PLAYLISTS.contains(&extension(path).as_str()));
+            lists.extend(playlists.map(|file| (file.clone(), beside(fs, file, files))));
         });
+    }
+    for folder in folders {
+        let of = |groups: &HashMap<_, Option<Group>>| groups.get(&folder.dir).cloned().flatten();
+        if let Some(group) = of(&albums).or_else(|| of(&artists)) {
+            about.add(group, &folder.said);
+        }
     }
     // Two roots can have the same.
     let mut seen = HashSet::new();
-    lists.retain(|file| seen.insert(file.clone()));
+    lists.retain(|(file, _)| seen.insert(file.clone()));
     let tracks: HashMap<_, _> = items.iter().map(|item| (&*item.source, item)).collect();
     let lists = lists.into_iter();
-    let playlists = lists.filter_map(|file| playlist(fs, file, &tracks));
+    let playlists = lists.filter_map(|(file, said)| {
+        let playlist = playlist(fs, file, &tracks)?;
+        about.add(playlist.group(), &said);
+        Some(playlist)
+    });
     let playlists = playlists.collect();
     (items, playlists)
+}
+
+/// The artist that `track` is filed under, and its album.
+fn groups_of(track: &LibraryItem) -> (Option<Group>, Option<Group>) {
+    let ItemDetails::Music {
+        artist,
+        album_artist,
+        album,
+        ..
+    } = &track.details
+    else {
+        return (None, None);
+    };
+    let artist = album_artist.as_ref().or(artist.as_ref()).cloned();
+    let album = album.clone().map(|album| Group::Album {
+        artist: artist.clone(),
+        album,
+    });
+    (artist.map(Group::Artist), album)
+}
+
+/// Whether a folder with this name has one disc of an album, as `CD1` or `Disc 2`.
+fn is_disc(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let number = ["cd", "disc", "disk"]
+        .iter()
+        .find_map(|disc| name.strip_prefix(disc));
+    number.is_some_and(|number| number.trim_start().parse::<u32>().is_ok())
 }
 
 /// The playlist in `file`, with those of the `known` tracks that are in it. None if there are
@@ -264,7 +328,7 @@ mod tests {
             (ItemKey::RecordingDate, "2001-03-12"),
         ]);
         let fs = MemoryFs::new([("/m/x/y/z.wav", bytes)]);
-        let item = &scan(&fs, &["/m".into()]).0[0];
+        let item = &scan(&fs, &["/m".into()], &mut About::default()).0[0];
         assert_eq!(item.title, "One More Time");
         assert_eq!(item.metadata.year, Some(2001));
         assert_eq!(
@@ -288,7 +352,7 @@ mod tests {
             ("/m/Queen/Jazz/Cover.jpg", Vec::new()),
             ("/m/cover.jpg", Vec::new()),
         ]);
-        let items = scan(&fs, &["/m".into()]).0;
+        let items = scan(&fs, &["/m".into()], &mut About::default()).0;
         let describe =
             |i: &LibraryItem| format!("{} | {}", i.title, i.subtitle(Language::English.texts()));
         assert_eq!(
@@ -308,7 +372,8 @@ mod tests {
         let bytes = wav(&[(ItemKey::TrackArtist, "Björk")]);
         let fs = MemoryFs::new([("/m/Downloads/2024/a.wav", bytes)]);
         assert_eq!(
-            scan(&fs, &["/m".into()]).0[0].subtitle(Language::English.texts()),
+            scan(&fs, &["/m".into()], &mut About::default()).0[0]
+                .subtitle(Language::English.texts()),
             "Björk"
         );
     }
@@ -332,7 +397,11 @@ mod tests {
             ("/m/B/\u{ea}.wav", wav(&[])),
             ("/m/lists/nothing.m3u", list("gone.mp3")),
         ]);
-        let (_, playlists) = scan(&fs, &["/m".into(), "/m/lists".into()]);
+        let (_, playlists) = scan(
+            &fs,
+            &["/m".into(), "/m/lists".into()],
+            &mut About::default(),
+        );
         let describe = |playlist: &Playlist| {
             let tracks = playlist.tracks.iter().map(|track| track.title.as_str());
             let tracks = tracks.collect::<Vec<_>>().join(", ");
@@ -340,5 +409,36 @@ mod tests {
         };
         let playlists: Vec<_> = playlists.iter().map(describe).collect();
         assert_eq!(playlists, ["old: \u{ea}", "Đêm nay: Đêm, 2, 1"]);
+    }
+
+    #[test]
+    fn an_album_can_have_a_folder_for_each_disc() {
+        assert!(is_disc("CD1") && is_disc("Disc 2") && !is_disc("Discovery") && !is_disc("CD"));
+        let live = wav(&[
+            (ItemKey::TrackArtist, "Queen"),
+            (ItemKey::AlbumTitle, "Live"),
+        ]);
+        let fs = MemoryFs::new([
+            ("/m/Queen/cover.jpg", Vec::new()),
+            ("/m/Queen/Live/cover.jpg", Vec::new()),
+            ("/m/Queen/Live/CD1/1.wav", live.clone()),
+            ("/m/Queen/Live/Disc 2/1.wav", live),
+        ]);
+        let mut about = About::default();
+        scan(&fs, &["/m".into()], &mut about);
+        let covers = about.into_groups().into_iter();
+        let covers = covers.map(|(group, said)| (group, said.cover.unwrap()));
+        let album = Group::Album {
+            artist: Some("Queen".into()),
+            album: "Live".into(),
+        };
+        let expected = [
+            (
+                Group::Artist("Queen".into()),
+                PathBuf::from("/m/Queen/cover.jpg"),
+            ),
+            (album, "/m/Queen/Live/cover.jpg".into()),
+        ];
+        assert!(covers.eq(expected));
     }
 }

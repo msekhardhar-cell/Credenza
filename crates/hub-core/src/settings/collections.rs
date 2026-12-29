@@ -262,7 +262,7 @@ impl SettingsPages {
                         continue;
                     }
                     let all = origins.into_iter().map(Which::One);
-                    (shown.title(texts), all.collect())
+                    (self.names.title(&shown, texts), all.collect())
                 }
             };
             if !hidden.contains(&one) {

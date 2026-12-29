@@ -1,3 +1,4 @@
+mod about;
 mod bios;
 mod captures;
 mod cards;

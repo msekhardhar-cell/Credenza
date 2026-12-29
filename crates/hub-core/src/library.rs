@@ -405,6 +405,8 @@ pub struct Library {
     work_of: Vec<Option<usize>>,
     /// Those in files.
     playlists: Vec<Playlist>,
+    /// What files say about collections by themselves.
+    about: BTreeMap<Group, Metadata>,
 }
 
 impl Library {
@@ -442,6 +444,7 @@ impl Library {
             works,
             work_of,
             playlists: Vec::new(),
+            about: BTreeMap::new(),
         }
     }
 
@@ -455,6 +458,19 @@ impl Library {
     /// The lists of tracks that are in files.
     pub fn playlists(&self) -> &[Playlist] {
         &self.playlists
+    }
+
+    /// The same with what files say about collections by themselves, which are under the names
+    /// their items give them (ADR-0086).
+    #[must_use]
+    pub fn with_about(mut self, about: BTreeMap<Group, Metadata>) -> Self {
+        self.about = about;
+        self
+    }
+
+    /// What files say about collections by themselves.
+    pub fn about(&self) -> &BTreeMap<Group, Metadata> {
+        &self.about
     }
 
     /// The items, in scan order.

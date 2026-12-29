@@ -48,7 +48,9 @@ pub fn fill(library: &Library, covers: &Path) -> (Library, Vec<Wanted>) {
         item.clone()
     });
     let playlists = library.playlists().to_vec();
-    let library = Library::from_items(items.collect()).with_playlists(playlists);
+    let library = Library::from_items(items.collect())
+        .with_playlists(playlists)
+        .with_about(library.about().clone());
     remove_outdated(covers, &wanted);
     (library, wanted)
 }
@@ -124,7 +126,7 @@ impl Drop for Making {
 
 #[cfg(test)]
 mod tests {
-    use hub_core::{ItemDetails, LibraryItem};
+    use hub_core::{Group, ItemDetails, LibraryItem};
 
     use hub_core::Playlist;
 
@@ -154,6 +156,7 @@ mod tests {
             file: "/m/Mix.m3u".into(),
             tracks: Vec::new(),
         }]);
+        let library = library.with_about([(Group::Movies, own.clone())].into());
         let (same, wanted) = fill(&library, &covers);
         assert_eq!(same, library);
         assert_eq!(wanted.len(), 1);

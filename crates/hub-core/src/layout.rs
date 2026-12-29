@@ -3,6 +3,7 @@
 
 use crate::language::Texts;
 use crate::library::ContentKind;
+use crate::names::Names;
 use crate::query::{Group, GroupKind, Query};
 
 /// How a list of cards is laid out. The core needs to know, as it decides where
@@ -80,14 +81,14 @@ pub enum Section {
 
 impl Section {
     /// What to call it, going by the setting alone.
-    pub(crate) fn label(&self, texts: &Texts) -> String {
+    pub(crate) fn label(&self, names: &Names, texts: &Texts) -> String {
         match self {
             Section::Favorites => texts.favorites.into(),
             Section::Continue => texts.go_on.into(),
             Section::Heard => texts.heard.into(),
             Section::MostHeard => texts.most_heard.into(),
             Section::Groups(Selector::All(kind)) => (texts.groups)(*kind).into(),
-            Section::Groups(Selector::One(group)) => group.title(texts),
+            Section::Groups(Selector::One(group)) => names.title(group, texts),
         }
     }
 }
@@ -105,9 +106,9 @@ pub struct Shelf {
 
 impl Shelf {
     /// What to call it, going by the settings alone.
-    pub(crate) fn label(&self, texts: &Texts) -> String {
+    pub(crate) fn label(&self, names: &Names, texts: &Texts) -> String {
         let title = self.title.clone();
-        title.unwrap_or_else(|| self.section.label(texts))
+        title.unwrap_or_else(|| self.section.label(names, texts))
     }
 }
 

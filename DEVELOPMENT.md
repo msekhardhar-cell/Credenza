@@ -228,11 +228,19 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   folders. The schema grows by steps; a newer database is refused. A named folder that is missing is an error, as a disk may not
   be mounted.
 - **0031 — The user's metadata lies over what was found**, in rows of its own, so nothing overwrites it and any field can be put
-  back. Empty is a value. A collection is kept under the name its items give it, whatever it is called. Not for consoles.
+  back. Empty is a value. A collection is kept under the name its items give it, whatever it is called. What can be entered about
+  one is what files can say (ADR-0086).
 - **0049 — Collections can be favorites**, without their items being so. Each tab has a card for its favorites.
 - **0057 — Playlists are in the database**, not in files. `.m3u` files are shown and cannot be changed. A track is in one once.
 - **0066 — One idea of a collection for all content**: found, automatic, or the user's own, which is picked *or* a filter, never
   both. Collections can be in others as links, without circles. A picked one is gone with the last thing in it.
+- **0086 — Files say what a collection is.** An `info.xml` and images in the folder of a console, show, artist, album, series or
+  of all movies, or beside a playlist (`docs/COLLECTIONS.md`), count over what its items give it, and under what the user
+  enters (ADR-0031). *Why:* a library that is copied brings its look along, and Hub never writes there. Which folder is about
+  what follows from what is in it; only movies need the name *Movies* or an `info.xml`. A title from a file is a name like one
+  from the user, so layouts, favorites and edits stay with the collection. Consoles and movies are only shown by theirs:
+  emulators, BIOS files and buttons keep to the console. Year and publisher are for consoles alone, as the items of any other say
+  it. The user's own collections have no folder, and so no files.
 - **0071 — `Progress` in `hub-core` alone knows how far the user is and what comes next**, for all types. One shelf, *Continue*.
   Starting over is said to the player, as each keeps its own position. Tabs stay as they were left; going back leads to Home,
   and only there out of Hub.

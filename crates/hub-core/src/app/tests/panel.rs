@@ -393,8 +393,14 @@ fn a_heading_names_the_type_once() {
     let texts = Language::English.texts();
     let own =
         |name: &str| Query::group(Group::Own(name.into())).within_kind(Some(ContentKind::Video));
-    assert_eq!(own("Video · Sci-fi").name(texts), "Video · Sci-fi");
-    assert_eq!(own("Video nights").name(texts), "Video · Video nights");
+    assert_eq!(
+        own("Video · Sci-fi").name(&Names::default(), texts),
+        "Video · Sci-fi"
+    );
+    assert_eq!(
+        own("Video nights").name(&Names::default(), texts),
+        "Video · Video nights"
+    );
 }
 
 #[test]

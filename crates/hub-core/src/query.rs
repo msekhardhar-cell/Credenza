@@ -12,7 +12,8 @@ use std::path::PathBuf;
 
 use crate::conditions::Conditions;
 use crate::language::Texts;
-use crate::library::{ContentKind, ItemDetails, Library, LibraryItem, Rating};
+use crate::library::{ContentKind, ItemDetails, Library, LibraryItem, Metadata, Rating};
+use crate::names::Names;
 use crate::text::{fold, folded, initial};
 
 /// A metadata value that groups items into a collection.
@@ -170,6 +171,13 @@ impl Group {
     /// Whether its items are in the order they were put in, rather than in one of their own.
     pub(crate) fn is_list(&self) -> bool {
         matches!(self, Group::Playlist { .. } | Group::Own(_))
+    }
+
+    /// Whether its items go by its name, so that they are in another group once it has a new
+    /// one. Consoles and all movies only look different then, as emulators go by the console,
+    /// and artists are called what their tracks say.
+    pub(crate) fn is_by_name(&self) -> bool {
+        !matches!(self, Group::System(_) | Group::Movies | Group::Artist(_))
     }
 
     /// Whether the members are parts of one work.
@@ -435,9 +443,9 @@ impl Query {
         self.sort
     }
 
-    /// A name describing the query, e.g. `Games · Super Nintendo · A–Z`. Two
-    /// different queries over the same library never share one.
-    pub fn name(&self, texts: &Texts) -> String {
+    /// A name describing the query, e.g. `Games · Super Nintendo · A–Z`, with what `names` call
+    /// its group.
+    pub(crate) fn name(&self, names: &Names, texts: &Texts) -> String {
         let mut parts = vec![self.kind.map_or(texts.everything, texts.kinds).to_string()];
         if let Some(group) = &self.group {
             // The name suggested for a filter begins with the type, too.
@@ -449,7 +457,7 @@ impl Query {
             // "Artist Queen" and "Album Queen" must not look alike.
             parts.push(match group {
                 Group::Album { .. } => (texts.album)(&group.title(texts)),
-                _ => group.title(texts),
+                _ => names.title(group, texts),
             });
         }
         parts.extend(self.conditions.names(self.kind, texts));
@@ -664,7 +672,7 @@ pub struct Collection {
     pub count: usize,
     /// Whether the user marked it. Not known here, but where the marks are.
     pub favorite: bool,
-    /// What there is to show about it, taken from its members.
+    /// What there is to show about it: what files or the user say, or else its members.
     pub overview: Overview,
     /// The one content type that everything in it has, if that is one.
     pub kind: Option<ContentKind>,
@@ -693,6 +701,30 @@ pub struct Overview {
 }
 
 impl Overview {
+    /// The years as they are shown.
+    pub(crate) fn years_shown(&self) -> Option<String> {
+        let (first, last) = self.years?;
+        Some(if first == last {
+            first.to_string()
+        } else {
+            format!("{first}–{last}")
+        })
+    }
+
+    /// Has what `said` says, where that says something.
+    pub(crate) fn follow(&mut self, said: &Metadata) {
+        fn put<T: Clone>(field: &mut Option<T>, said: &Option<T>) {
+            if said.is_some() {
+                field.clone_from(said);
+            }
+        }
+        put(&mut self.cover, &said.cover);
+        put(&mut self.background, &said.background);
+        put(&mut self.publisher, &said.publisher);
+        put(&mut self.description, &said.description);
+        put(&mut self.years, &said.year.map(|year| (year, year)));
+    }
+
     /// Takes the images of `other` if it has none yet, with whom to credit for them.
     fn add_images(&mut self, other: &Overview) {
         if self.cover.is_none() && other.cover.is_some() {
@@ -803,16 +835,8 @@ pub fn auto_collections(library: &Library, kind: ContentKind, texts: &Texts) -> 
         overview: all,
         kind: Some(kind),
     }];
-    let mut grouped: Vec<_> = groups.into_iter().collect();
-    // Keep each sort of group together (all artists, then all albums) and order
-    // names within it the way titles are ordered everywhere else.
-    grouped.sort_by(|(a, _), (b, _)| {
-        rank(a)
-            .cmp(&rank(b))
-            .then_with(|| compare_text(&a.title(texts), &b.title(texts)))
-    });
     collections.extend(
-        grouped
+        groups
             .into_iter()
             .map(|(group, (count, overview))| Collection {
                 title: group.title(texts),
@@ -824,7 +848,19 @@ pub fn auto_collections(library: &Library, kind: ContentKind, texts: &Texts) -> 
                 kind: Some(kind),
             }),
     );
+    put_in_order(&mut collections[1..]);
     collections
+}
+
+/// Keeps each sort of group together (all artists, then all albums) and orders names within it
+/// the way titles are ordered everywhere else.
+pub(crate) fn put_in_order(collections: &mut [Collection]) {
+    let rank = |collection: &Collection| collection.query.group_filter().map(rank);
+    collections.sort_by(|a, b| {
+        rank(a)
+            .cmp(&rank(b))
+            .then_with(|| compare_text(&a.title, &b.title))
+    });
 }
 
 /// Where a sort of group comes among the groups of its content type.
@@ -1123,13 +1159,17 @@ mod tests {
     #[test]
     fn names_describe_the_query() {
         assert_eq!(
-            Query::default().name(Language::English.texts()),
+            Query::default().name(&Names::default(), Language::English.texts()),
             "Everything"
         );
         let snes = Query::group(Group::System("SNES".into()));
-        assert_eq!(snes.name(Language::English.texts()), "Games · SNES");
         assert_eq!(
-            snes.sorted(Sort::TitleAsc).name(Language::English.texts()),
+            snes.name(&Names::default(), Language::English.texts()),
+            "Games · SNES"
+        );
+        assert_eq!(
+            snes.sorted(Sort::TitleAsc)
+                .name(&Names::default(), Language::English.texts()),
             "Games · SNES · A–Z"
         );
         let artist = Query::group(Group::Artist("Queen".into()));
@@ -1138,8 +1178,8 @@ mod tests {
             album: "Queen".into(),
         });
         assert_ne!(
-            artist.name(Language::English.texts()),
-            album.name(Language::English.texts())
+            artist.name(&Names::default(), Language::English.texts()),
+            album.name(&Names::default(), Language::English.texts())
         );
     }
 

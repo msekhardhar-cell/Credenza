@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::language::Texts;
 use crate::layout::{Layout, Section, Selector, Which};
 use crate::query::{Group, Query};
 
@@ -16,6 +17,8 @@ pub(crate) struct Names {
     shown: BTreeMap<Group, Group>,
     /// All that have such a name now, where it is a new one for any.
     origins: BTreeMap<Group, Vec<Group>>,
+    /// What those are called on the screen that stay the group they are: consoles and movies.
+    titles: BTreeMap<Group, String>,
 }
 
 impl Names {
@@ -30,7 +33,35 @@ impl Names {
             });
             same.push(origin.clone());
         }
-        Self { shown, origins }
+        Self {
+            shown,
+            origins,
+            titles: BTreeMap::new(),
+        }
+    }
+
+    /// The same, with these on the screen in place of the names of some groups.
+    pub(crate) fn with_titles(self, titles: BTreeMap<Group, String>) -> Self {
+        Self { titles, ..self }
+    }
+
+    /// Whether any group has one in place of its name.
+    pub(crate) fn has_titles(&self) -> bool {
+        !self.titles.is_empty()
+    }
+
+    /// The name on the screen of `group`, which is one that is shown.
+    pub(crate) fn title(&self, group: &Group, texts: &Texts) -> String {
+        let title = self.titles.get(group).cloned();
+        title.unwrap_or_else(|| group.title(texts))
+    }
+
+    /// The same without the artist of an album.
+    pub(crate) fn name(&self, group: &Group, texts: &Texts) -> String {
+        match group {
+            Group::Album { album, .. } => album.clone(),
+            group => self.title(group, texts),
+        }
     }
 
     /// What the collection of `origin` is called.

@@ -291,7 +291,7 @@ impl Collections {
             let contents = Contents::Filter(view.clone());
             let same = self.0.iter().find(|own| own.contents == contents);
             let name = same.map(|own| own.name.clone()).unwrap_or_else(|| {
-                let name = names.query(view).name(texts);
+                let name = names.query(view).name(&names, texts);
                 let name = self.free_name(&name, &names);
                 self.filter(&name, view.clone());
                 name

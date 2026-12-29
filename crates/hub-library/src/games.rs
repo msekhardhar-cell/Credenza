@@ -5,16 +5,18 @@
 //! Its metadata comes from the folder's EmulationStation `gamelist.xml`, then
 //! a RetroArch `.lpl` playlist, then its No-Intro/Redump file name. The file
 //! name convention is parsed; the DAT files' checksums are not consulted.
-//! Artwork comes from the gamelist, then RetroArch's thumbnail directory. Games for the PC are
-//! only those the user added (ADR-0079).
+//! Artwork comes from the gamelist, then RetroArch's thumbnail directory. The folder named after
+//! a console says what there is to say about that. Games for the PC are only those the user added
+//! (ADR-0079).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use hub_core::{ItemDetails, LibraryItem, Metadata, Rating, System, thumbnail_name};
+use hub_core::{Group, ItemDetails, LibraryItem, Metadata, Rating, System, thumbnail_name};
 use hub_traits::FileSystem;
 use serde::Deserialize;
 
+use crate::about::{About, Folder};
 use crate::art::is_image;
 use crate::names::{leading_year, split_tags};
 use crate::walk::{extension, file_name, stem, walk};
@@ -22,12 +24,13 @@ use crate::xml::records;
 
 /// Scans `roots` for ROMs, using and adding to them the games listed by the
 /// RetroArch playlists in the `playlists` directories, and artwork from its
-/// `thumbnails` directories.
+/// `thumbnails` directories. What folders say about consoles goes to `about`.
 pub fn scan(
     fs: &dyn FileSystem,
     roots: &[PathBuf],
     playlists: &[PathBuf],
     thumbnails: &[PathBuf],
+    about: &mut About,
 ) -> Vec<LibraryItem> {
     let mut listed = read_playlists(fs, playlists);
     let mut items = Vec::new();
@@ -36,6 +39,11 @@ pub fn scan(
     for root in roots {
         walk(fs, root, &|_| true, &mut |dir, files| {
             let folder = folder_system(dir, root);
+            if let Some(system) = System::from_name(&file_name(dir))
+                && let Some(folder) = Folder::read(fs, dir, files)
+            {
+                about.add(Group::System(system.label().into()), &folder.said);
+            }
             let gamelist = read_gamelist(fs, dir, files);
             let parts = disc_parts(fs, dir, files);
             for path in files {
@@ -409,6 +417,7 @@ mod tests {
             &["/roms".into()],
             &["/playlists".into()],
             &["/thumbs".into()],
+            &mut About::default(),
         )
     }
 
@@ -429,7 +438,7 @@ mod tests {
             panic!("expected a game");
         };
         assert_eq!(system, "PC");
-        assert!(scan(&fs, &["/games".into()], &[], &[]).is_empty());
+        assert!(scan(&fs, &["/games".into()], &[], &[], &mut About::default()).is_empty());
     }
 
     #[test]
@@ -468,7 +477,10 @@ mod tests {
     #[test]
     fn a_root_can_itself_be_a_system_folder() {
         let fs = MemoryFs::empty_files(&["/x/snes/a.zip"]);
-        assert_eq!(scan(&fs, &["/x/snes".into()], &[], &[]).len(), 1);
+        assert_eq!(
+            scan(&fs, &["/x/snes".into()], &[], &[], &mut About::default()).len(),
+            1
+        );
     }
 
     #[test]

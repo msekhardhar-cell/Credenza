@@ -14,7 +14,7 @@ use crate::language::Texts;
 use crate::library::{ContentKind, ItemDetails, ItemId, Library, LibraryItem, Metadata};
 use crate::matches::Matches;
 use crate::names::Names;
-use crate::query::{Collection, Group, GroupKind, auto_collections};
+use crate::query::{Collection, Group, GroupKind, Overview, auto_collections, put_in_order};
 
 /// Something about an item that the user can change.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -92,15 +92,13 @@ impl Field {
 
     /// Whether collections of this sort have it.
     pub(crate) fn is_of_group(self, kind: GroupKind) -> bool {
-        match kind {
-            // A console is as its games say. All that are no episodes are not a thing by themselves.
-            GroupKind::System | GroupKind::Movies => false,
-            GroupKind::Artist => self.is_image(),
-            GroupKind::Show
-            | GroupKind::Album
-            | GroupKind::Series
-            | GroupKind::Playlist
-            | GroupKind::Own => self.is_image() || matches!(self, Self::Title | Self::Description),
+        match self {
+            Self::Description | Self::Cover | Self::Background => true,
+            // Their tracks say it.
+            Self::Title => kind != GroupKind::Artist,
+            // Of any other, its items say it.
+            Self::Year | Self::Publisher => kind == GroupKind::System,
+            _ => false,
         }
     }
 
@@ -239,6 +237,16 @@ pub enum Target {
     Groups(Vec<Group>),
 }
 
+impl Edit {
+    /// The text, if it is one.
+    fn text(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) => Some(text),
+            Self::Image(_) | Self::Empty => None,
+        }
+    }
+}
+
 type Fields = BTreeMap<Field, Edit>;
 
 /// Everything the user entered.
@@ -316,15 +324,17 @@ impl Edits {
         }
     }
 
-    /// The collections with a name from the user, and what they are with that.
+    /// The collections with a name from the user, and that.
+    fn titles(&self) -> impl Iterator<Item = (Group, String)> {
+        self.groups.iter().filter_map(|(group, fields)| {
+            let title = fields.get(&Field::Title)?.text()?;
+            Some((group.clone(), title.into()))
+        })
+    }
+
+    /// Those whose items go by that, and what they are with it.
     pub(crate) fn renamed(&self) -> BTreeMap<Group, Group> {
-        let renamed = self.groups.iter().filter_map(|(group, fields)| {
-            let Edit::Text(name) = fields.get(&Field::Title)? else {
-                return None;
-            };
-            Some((group.clone(), group.named(name)))
-        });
-        renamed.collect()
+        named(self.titles().filter(|(group, _)| group.is_by_name()))
     }
 
     /// Changes the fields of `item` that something was entered for, of those `wanted`.
@@ -336,6 +346,16 @@ impl Edits {
             field.set(item, edit);
         }
     }
+}
+
+/// These groups, each with what it is once it is called that.
+fn named(titles: impl IntoIterator<Item = (Group, String)>) -> BTreeMap<Group, Group> {
+    let titles = titles.into_iter();
+    let named = titles.map(|(group, title)| {
+        let named = group.named(&title);
+        (group, named)
+    });
+    named.collect()
 }
 
 /// What the library on the screen is made of.
@@ -385,11 +405,25 @@ impl Layers {
         item
     }
 
+    /// What a file says that `group` is called.
+    pub(crate) fn title_in_files(&self, group: &Group) -> Option<&str> {
+        let may_have_one = Field::Title.is_of_group(group.kind_of_group());
+        let said = self.scanned.about().get(group).filter(|_| may_have_one)?;
+        said.title.as_deref()
+    }
+
     /// The names of collections, which the library is shown with.
     pub(crate) fn names(&self) -> Names {
-        let renamed = self.edits.renamed();
+        let groups = self.scanned.about().keys();
+        let mut renamed: BTreeMap<_, _> = groups
+            .filter_map(|group| Some((group.clone(), self.title_in_files(group)?.to_string())))
+            .collect();
+        renamed.extend(self.edits.titles());
+        let (renamed, titles): (BTreeMap<_, _>, BTreeMap<_, _>) = renamed
+            .into_iter()
+            .partition(|(group, _)| group.is_by_name());
         if renamed.is_empty() {
-            return Names::default();
+            return Names::default().with_titles(titles);
         }
         let items = self.visible();
         let own: BTreeSet<_> = items
@@ -402,9 +436,24 @@ impl Layers {
         let files = self.scanned.playlists().iter().map(Playlist::group);
         let lists = files.chain(self.own.as_slice().iter().map(Own::group));
         let lists: BTreeSet<_> = lists.collect();
-        Names::new(renamed, |group| {
+        Names::new(named(renamed), |group| {
             own.contains(group) || lists.contains(group)
         })
+        .with_titles(titles)
+    }
+
+    /// Puts into `overview` what files say about the collections that are `origins` by
+    /// themselves, the first before the others.
+    pub(crate) fn follow_files(&self, origins: &[Group], overview: &mut Overview) {
+        for group in origins.iter().rev() {
+            let Some(mut said) = self.scanned.about().get(group).cloned() else {
+                continue;
+            };
+            let has = |field: Field| field.is_of_group(group.kind_of_group());
+            said.year.take_if(|_| !has(Field::Year));
+            said.publisher.take_if(|_| !has(Field::Publisher));
+            overview.follow(&said);
+        }
     }
 
     /// The library as it is shown.
@@ -413,24 +462,32 @@ impl Layers {
         Library::from_items(items.map(|item| self.shown(item, names)).collect())
     }
 
-    /// Puts what the user entered about collections into those of the shown library.
+    /// Puts what files say and what the user entered about collections into those of the shown
+    /// library.
     pub(crate) fn dress(&self, collections: &mut [Collection], names: &Names) {
-        if self.edits.groups.is_empty() {
+        if self.edits.groups.is_empty() && self.scanned.about().is_empty() {
             return;
         }
         for collection in collections {
-            let group = collection.query.group_filter();
-            // An image can still be kept for a console, from when that could be changed.
-            let Some(group) = group.filter(|group| Field::Cover.is_of_group(group.kind_of_group()))
-            else {
+            let Some(group) = collection.query.group_filter() else {
                 continue;
             };
-            let of = Target::Groups(names.origins(group));
+            let origins = names.origins(group);
             let overview = &mut collection.overview;
-            match self.edits.get(&of, Field::Description) {
-                Some(Edit::Text(text)) => overview.description = Some(text.clone()),
-                Some(_) => overview.description = None,
-                None => {}
+            self.follow_files(&origins, overview);
+            let of = Target::Groups(origins);
+            if let Some(edit) = self.edits.get(&of, Field::Year) {
+                let year = edit.text().and_then(|text| text.parse().ok());
+                overview.years = year.map(|year| (year, year));
+            }
+            let texts = [
+                (Field::Publisher, &mut overview.publisher),
+                (Field::Description, &mut overview.description),
+            ];
+            for (field, text) in texts {
+                if let Some(edit) = self.edits.get(&of, field) {
+                    *text = edit.text().map(String::from);
+                }
             }
             let images = [
                 (Field::Cover, &mut overview.cover),
@@ -456,6 +513,16 @@ impl Layers {
     ) -> Vec<Collection> {
         let mut collections = auto_collections(library, kind, texts);
         self.dress(&mut collections, names);
+        if names.has_titles() {
+            // The first is everything there is.
+            let found = collections.get_mut(1..).unwrap_or_default();
+            for collection in &mut *found {
+                if let Some(group) = collection.query.group_filter() {
+                    collection.title = names.title(group, texts);
+                }
+            }
+            put_in_order(found);
+        }
         collections
     }
 

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use crate::app::Start;
 use crate::edits::{Field, Layers, Target};
+use crate::language::Texts;
 use crate::library::{ContentKind, LibraryItem};
 use crate::matches::Service;
 use crate::music::Adding;
@@ -86,16 +87,23 @@ impl Subject {
         found: &Overview,
         layers: &Layers,
         names: &Names,
+        texts: &Texts,
     ) -> Self {
         let shown = &collection.overview;
         let origins = names.origins(group);
-        let own: Vec<_> = origins.iter().filter_map(Group::name).collect();
-        let own = own.join(" / ");
+        let own = origins.iter().map(|origin| {
+            let said = layers.title_in_files(origin).map(String::from);
+            said.unwrap_or_else(|| Names::default().name(origin, texts))
+        });
+        let own = own.collect::<Vec<_>>().join(" / ");
+        let title = names.name(group, texts);
         let target = Target::Groups(origins.clone());
-        let value = |field, name: Option<&str>, overview: &Overview| {
+        let value = |field, name: &str, overview: &Overview| {
             let path = |path: &Option<PathBuf>| Some(path.as_ref()?.display().to_string());
             match field {
-                Field::Title => name.map(String::from),
+                Field::Title => Some(name.into()),
+                Field::Year => overview.years_shown(),
+                Field::Publisher => overview.publisher.clone(),
                 Field::Description => overview.description.clone(),
                 Field::Cover => path(&overview.cover),
                 Field::Background => path(&overview.background),
@@ -107,8 +115,8 @@ impl Subject {
             .filter(|field| field.is_of_group(group.kind_of_group()))
             .map(|field| Detail {
                 field,
-                value: value(field, group.name(), shown),
-                found: value(field, Some(&own), found),
+                value: value(field, &title, shown),
+                found: value(field, &own, found),
                 edited: layers.edits.get(&target, field).is_some(),
             });
         let service = origins.first().and_then(Service::of_group);

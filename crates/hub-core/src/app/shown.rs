@@ -76,7 +76,7 @@ impl AppState {
             language: self.settings.language(),
             heading: match &self.open {
                 Some(_) if self.is_blank_search() => texts.search.into(),
-                Some(open) => open.whole().name(texts),
+                Some(open) => open.whole().name(&self.names, texts),
                 None => tabs[self.tab].title.into(),
             },
             tabs,
@@ -189,13 +189,7 @@ impl AppState {
             }
             CardRef::Collection(collection) => {
                 let overview = collection.overview.clone();
-                let years = overview.years.map(|(first, last)| {
-                    if first == last {
-                        first.to_string()
-                    } else {
-                        format!("{first}–{last}")
-                    }
-                });
+                let years = overview.years_shown();
                 detail.facts = facts(
                     overview.rating,
                     [years, overview.genre],

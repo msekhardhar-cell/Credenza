@@ -3,13 +3,16 @@
 //! A Kodi `.nfo` beside a file outranks its name. Names follow the convention
 //! Jellyfin and Plex share: `Movie (2010).mkv` for a movie, and
 //! `Show/Season 01/Show S01E02 Title.mkv` for an episode. Artwork is found by
-//! the names those programs save it under.
+//! the names those programs save it under. The folder of a show, or of all
+//! movies, says what there is to say about that.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use hub_core::{ItemDetails, LibraryItem, Metadata, Rating};
+use hub_core::{Group, ItemDetails, LibraryItem, Metadata, Rating};
 use hub_traits::FileSystem;
 
+use crate::about::{self, About, agree};
 use crate::art::{files_in, named};
 use crate::names::{despace, leading_number, leading_year, parse_year, split_tags};
 use crate::walk::{extension, file_name, stem, walk};
@@ -34,27 +37,70 @@ const EXTRAS: [&str; 10] = [
     "other",
 ];
 
-/// Scans `roots` for videos, but not what is in one of the directories in `except`.
-pub fn scan(fs: &dyn FileSystem, roots: &[PathBuf], except: &[PathBuf]) -> Vec<LibraryItem> {
+/// What a folder of all movies is called. One with another name needs an `info.xml`.
+const MOVIES: [&str; 4] = ["movies", "movie", "films", "film"];
+
+/// Scans `roots` for videos, but not what is in one of the directories in `except`. What folders
+/// say about shows and about all movies goes to `about`.
+pub fn scan(
+    fs: &dyn FileSystem,
+    roots: &[PathBuf],
+    except: &[PathBuf],
+    about: &mut About,
+) -> Vec<LibraryItem> {
     let not_extras = |dir: &Path| {
         let name = file_name(dir).to_ascii_lowercase();
         !EXTRAS.contains(&name.as_str()) && !except.iter().any(|other| other == dir)
     };
     let mut items = Vec::new();
     for root in roots {
+        // The folders of one show, and those with any episode in them.
+        let (mut shows, mut with_episodes) = (HashMap::new(), HashSet::new());
+        let mut folders = Vec::new();
         walk(fs, root, &not_extras, &mut |dir, files| {
             let videos: Vec<_> = files.iter().filter(|path| is_video(path)).collect();
+            if let Some(folder) = about::Folder::read(fs, dir, files) {
+                folders.push((folder, videos.len() == 1));
+            }
             if videos.is_empty() {
                 return;
             }
             let folder = Folder::of(fs, dir, root);
+            let first = items.len();
             items.extend(videos.iter().map(|path| {
                 let alone = videos.len() == 1;
                 let nfo = read_nfo(fs, path, alone);
                 let art = movie_art(path, files, alone);
                 video(path, &folder, nfo, art)
             }));
+            let of = items[first..]
+                .iter()
+                .filter_map(|item| match &item.details {
+                    ItemDetails::Video { show, .. } => show.clone(),
+                    _ => None,
+                });
+            for show in of {
+                if let Some(dir) = &folder.show_dir {
+                    agree(&mut shows, dir, Some(Group::Show(show)));
+                }
+                with_episodes.extend(dir.ancestors().map(PathBuf::from));
+            }
         });
+        for (folder, has_one) in folders {
+            let dir = &folder.dir;
+            let is_of_movies = || {
+                let name = file_name(dir).to_ascii_lowercase();
+                // Or else it could be about one movie, or some of them.
+                let is_top = dir == root || dir.parent() == Some(root);
+                MOVIES.contains(&name.as_str())
+                    || (folder.has_info && is_top && !has_one && !with_episodes.contains(dir))
+            };
+            match shows.get(dir) {
+                Some(Some(show)) => about.add(Clone::clone(show), &folder.said),
+                None if is_of_movies() => about.add(Group::Movies, &folder.said),
+                _ => {}
+            }
+        }
     }
     items
 }
@@ -71,6 +117,8 @@ fn is_video(path: &Path) -> bool {
 struct Folder {
     /// The folder's own name, unless it is the scanned root.
     name: Option<String>,
+    /// Where its show is, if it is of one, unless that is the scanned root.
+    show_dir: Option<PathBuf>,
     /// The season a `Season 01` folder is for.
     season: Option<u32>,
     /// The show, from the show folder's `tvshow.nfo` or its name.
@@ -101,6 +149,7 @@ impl Folder {
         };
         Self {
             name,
+            show_dir: below_root(show_dir).map(|_| show_dir.into()),
             season,
             about_show: Metadata {
                 genre: nfo.remove("genre"),
@@ -423,7 +472,7 @@ mod tests {
     use hub_core::Language;
 
     fn summary(fs: &MemoryFs) -> Vec<String> {
-        scan(fs, &["/v".into()], &[])
+        scan(fs, &["/v".into()], &[], &mut About::default())
             .into_iter()
             .map(|i| format!("{} | {}", i.title, i.subtitle(Language::English.texts())))
             .collect()
@@ -486,7 +535,7 @@ mod tests {
                 "Pilot | The Show · S01E01",
             ]
         );
-        let items = scan(&fs, &["/v".into()], &[]);
+        let items = scan(&fs, &["/v".into()], &[], &mut About::default());
         let about = |title: &str| {
             let item = items.iter().find(|item| item.title == title).unwrap();
             let ratings = [&item.metadata.rating, &item.metadata.series_rating];
@@ -517,7 +566,7 @@ mod tests {
             "/v/Show/poster.jpg",
             "/v/Show/Season 1/Show S01E01.mkv",
         ]);
-        let items = scan(&fs, &["/v".into()], &[]);
+        let items = scan(&fs, &["/v".into()], &[], &mut About::default());
         let cover = |title: &str| {
             let item = items.iter().find(|item| item.title == title).unwrap();
             let cover = item.metadata.cover.as_ref()?;
@@ -563,7 +612,12 @@ mod tests {
     #[test]
     fn what_is_no_video_is_left_out() {
         let fs = MemoryFs::empty_files(&["/v/Up (2009).mkv", "/v/Hub/Games/Up/1.mkv"]);
-        let items = scan(&fs, &["/v".into()], &["/v/Hub".into()]);
+        let items = scan(
+            &fs,
+            &["/v".into()],
+            &["/v/Hub".into()],
+            &mut About::default(),
+        );
         assert_eq!(items.len(), 1);
     }
 }

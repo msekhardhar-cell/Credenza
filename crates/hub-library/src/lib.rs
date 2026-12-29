@@ -10,6 +10,7 @@
 //! - [`video`] — Kodi `.nfo`, Jellyfin/Plex names.
 //! - [`music`] — ID3, Vorbis and MP4 tags, `Artist/Album/NN Title` folders.
 //! - [`comics`] — `ComicInfo.xml` inside a CBZ, `Series #NN (Year)` names.
+//! - [`about`] — `info.xml` and images of a collection, for all of them.
 //!
 //! Only metadata is read here; no content is decoded (invariant #3). All I/O
 //! goes through the [`FileSystem`] port. Files are untrusted input: a broken
@@ -17,6 +18,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod about;
 mod art;
 pub mod comics;
 pub mod games;
@@ -35,6 +37,7 @@ use std::collections::HashSet;
 use hub_core::{ContentKind, Library};
 use hub_traits::FileSystem;
 
+use about::About;
 pub use roots::Roots;
 
 /// Scans every directory in `roots` into a library.
@@ -43,6 +46,7 @@ pub use roots::Roots;
 /// in the same order. A file reachable from two roots is listed once. `begin` is told
 /// each content type as its turn comes.
 pub fn scan(fs: &dyn FileSystem, roots: &Roots, begin: &dyn Fn(ContentKind)) -> Library {
+    let mut about = About::default();
     begin(ContentKind::Game);
     let mut items = games::for_pc(fs, &roots.pc_games);
     items.extend(games::scan(
@@ -50,16 +54,19 @@ pub fn scan(fs: &dyn FileSystem, roots: &Roots, begin: &dyn Fn(ContentKind)) -> 
         &roots.games,
         &roots.playlists,
         &roots.thumbnails,
+        &mut about,
     ));
     begin(ContentKind::Video);
-    items.extend(video::scan(fs, &roots.video, &roots.not_video));
+    items.extend(video::scan(fs, &roots.video, &roots.not_video, &mut about));
     begin(ContentKind::Music);
-    let (tracks, playlists) = music::scan(fs, &roots.music);
+    let (tracks, playlists) = music::scan(fs, &roots.music, &mut about);
     items.extend(tracks);
     begin(ContentKind::Comic);
-    items.extend(comics::scan(fs, &roots.comics));
+    items.extend(comics::scan(fs, &roots.comics, &mut about));
 
     let mut seen = HashSet::new();
     items.retain(|item| seen.insert(item.id));
-    Library::from_items(items).with_playlists(playlists)
+    Library::from_items(items)
+        .with_playlists(playlists)
+        .with_about(about.into_groups())
 }

@@ -11,7 +11,7 @@ impl SettingsPages {
             section: self.names.section(&shelf.section),
             ..shelf.clone()
         };
-        shown.label(self.texts())
+        shown.label(&self.names, self.texts())
     }
 
     /// A request for the layout `change` makes.

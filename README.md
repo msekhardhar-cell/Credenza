@@ -48,7 +48,8 @@ Credenza has two parts:
 - **Settings for each type**, collection or single item, such as the shader of one game.
 - **Collections of anything.** Pick games, films, albums and comics by hand, or keep a filter such as
   comedies of the nineties. One collection can be in another, and each is shown where you want it.
-- **Your own metadata**, covers and favorites, over what was found.
+- **Your own metadata**, covers and favorites, over what was found. Consoles, films, shows and albums can bring a
+  name, a description and images in files of their own: see [`docs/COLLECTIONS.md`](./docs/COLLECTIONS.md).
 - **Your files, from the sofa.** Copy a game from a USB stick into the library, rename or delete it, with
   a gamepad. See [`docs/FILE_EXPLORER.md`](./docs/FILE_EXPLORER.md).
 - **A browser of its own**, for the web and its videos, in *Settings › Utilities*. It is Chromium in the build of

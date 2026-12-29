@@ -4,7 +4,6 @@ use hub_traits::NavInput;
 
 use crate::collections::{CollectionChange, Contents};
 use crate::conditions::{Choices, Conditions};
-use crate::language::Texts;
 use crate::layout::Views;
 use crate::library::ContentKind;
 use crate::query::{Group, Query, Sort};
@@ -241,7 +240,7 @@ impl AppState {
                     let can_be = of_list.is_none_or(|name| {
                         origins.all(|origin| self.layers.own.can_be_in(&origin, name))
                     });
-                    can_be.then(|| (group_name(group, texts), within(Some(group.clone()))))
+                    can_be.then(|| (self.group_name(group), within(Some(group.clone()))))
                 });
                 std::iter::once((any(), within(None)))
                     .chain(groups)
@@ -355,7 +354,7 @@ impl AppState {
         let name = self
             .layers
             .own
-            .free_name(&open.query.name(self.texts()), &self.names);
+            .free_name(&open.query.name(&self.names, self.texts()), &self.names);
         let query = self.names.origin(&open.query);
         let taken = self.layers.own.as_slice().iter();
         let taken = taken.map(|own| self.names.shown(&own.group()).title(self.texts()));
@@ -504,7 +503,7 @@ impl AppState {
             PanelRow::Kind => Some(kind.map_or(texts.everything, texts.kinds).into()),
             PanelRow::Group => {
                 let group = query.group_filter();
-                group.map(|group| group_name(group, texts))
+                group.map(|group| self.group_name(group))
             }
             PanelRow::Genre => conditions.genre.as_ref().map(|genre| genre.name().into()),
             PanelRow::Year => conditions.decade.map(filter.decade),
@@ -523,10 +522,11 @@ impl AppState {
         };
         value.unwrap_or_else(|| filter.any.into())
     }
-}
 
-/// What a collection to filter by is called: also of which sort it is.
-fn group_name(group: &Group, texts: &Texts) -> String {
-    let sort = (texts.group)(group.kind_of_group());
-    format!("{} ({sort})", group.title(texts))
+    /// What a collection to filter by is called: also of which sort it is.
+    fn group_name(&self, group: &Group) -> String {
+        let texts = self.texts();
+        let sort = (texts.group)(group.kind_of_group());
+        format!("{} ({sort})", self.names.title(group, texts))
+    }
 }
