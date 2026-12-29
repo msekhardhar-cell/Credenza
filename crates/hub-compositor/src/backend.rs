@@ -10,18 +10,79 @@ use smithay::backend::renderer::gles::{GlesRenderer, ffi};
 use smithay::backend::winit::WinitGraphicsBackend;
 use smithay::input::pointer::CursorIcon;
 use smithay::reexports::winit::dpi::PhysicalPosition;
-use smithay::reexports::winit::window::{CursorGrabMode, Fullscreen};
+use smithay::reexports::winit::window::{CursorGrabMode, Fullscreen, Window};
 use smithay::utils::{Logical, Physical, Point, Size, Transform};
 
+use hub_pipe::compositor::{Display, DisplayMode};
+
 use crate::direct::Direct;
+use crate::displays::{Looked, Wanted};
 
 /// What Mesa calls itself where it draws by the processor.
 const PROCESSORS: [&str; 2] = ["llvmpipe", "softpipe"];
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 pub enum Backend {
-    Window(Box<WinitGraphicsBackend<GlesRenderer>>),
+    Window(Box<InWindow>),
     Direct(Box<Direct>),
+}
+
+/// A window of the desktop.
+pub struct InWindow {
+    window: WinitGraphicsBackend<GlesRenderer>,
+    /// Whether it fills a display.
+    fills: bool,
+    /// The displays of the desktop.
+    displays: Vec<Display>,
+    /// The id of the one that it is to fill, if that is not up to the desktop.
+    wanted: Option<String>,
+}
+
+impl InWindow {
+    /// Has the `window`, which `fills` a display or not.
+    pub fn new(window: WinitGraphicsBackend<GlesRenderer>, fills: bool) -> Self {
+        Self {
+            window,
+            fills,
+            displays: Vec::new(),
+            wanted: None,
+        }
+    }
+
+    fn window(&self) -> &Window {
+        self.window.window()
+    }
+
+    /// Takes in which `displays` there are.
+    pub fn set_displays(&mut self, displays: Vec<Display>) {
+        self.displays = displays;
+    }
+
+    /// Fills the display that is wanted, or any, or none.
+    fn fill(&self) {
+        let named = |wanted: &String| {
+            let mut all = self.window().available_monitors();
+            all.find(|monitor| monitor.name().as_ref() == Some(wanted))
+        };
+        let on = self.wanted.as_ref().and_then(named);
+        let fills = self.fills.then_some(Fullscreen::Borderless(on));
+        self.window().set_fullscreen(fills);
+    }
+
+    fn look(&mut self, wanted: &Wanted) -> Looked {
+        let is_there = |id: &&String| self.displays.iter().any(|display| display.id == **id);
+        let wanted = wanted.display.as_ref().filter(is_there).cloned();
+        if wanted != self.wanted {
+            // The desktop sees to it itself when one is gone.
+            let is_gone = wanted.is_none();
+            self.wanted = wanted;
+            if !is_gone {
+                self.fill();
+            }
+        }
+        // That comes as a new size of the window.
+        Looked::default()
+    }
 }
 
 /// What became of a frame.
@@ -63,7 +124,7 @@ impl Backend {
 
     pub fn renderer(&mut self) -> &mut GlesRenderer {
         match self {
-            Self::Window(window) => window.renderer(),
+            Self::Window(window) => window.window.renderer(),
             Self::Direct(direct) => direct.renderer(),
         }
     }
@@ -83,7 +144,7 @@ impl Backend {
 
     pub fn size(&self) -> Size<i32, Physical> {
         match self {
-            Self::Window(window) => window.window_size(),
+            Self::Window(window) => window.window.window_size(),
             Self::Direct(direct) => direct.size(),
         }
     }
@@ -121,7 +182,7 @@ impl Backend {
         elements: &[E],
     ) -> Result<Shown, String> {
         let window = match self {
-            Self::Window(window) => window,
+            Self::Window(window) => &mut window.window,
             Self::Direct(direct) => return Ok(direct.show(damage, elements)),
         };
         let states = {
@@ -136,17 +197,34 @@ impl Backend {
         Ok(Shown::Yes(states))
     }
 
-    /// Fills the screen of the desktop, or not. Without one it always does.
-    pub fn set_fullscreen(&self, on: bool) {
+    /// Fills a display of the desktop, or not. Without one it always does.
+    pub fn set_fullscreen(&mut self, on: bool) {
         if let Self::Window(window) = self {
-            window.window().set_fullscreen(fill(on));
+            window.fills = on;
+            window.fill();
+        }
+    }
+
+    /// Shows on the display that this `wanted` means now.
+    pub fn look(&mut self, wanted: &Wanted) -> Looked {
+        match self {
+            Self::Window(window) => window.look(wanted),
+            Self::Direct(direct) => direct.look(wanted),
+        }
+    }
+
+    /// The displays there are, and which one shows, and how, if that is known.
+    pub fn displays(&self) -> (Vec<Display>, Option<(String, DisplayMode)>) {
+        match self {
+            Self::Window(window) => (window.displays.clone(), None),
+            Self::Direct(direct) => direct.displays(),
         }
     }
 
     /// How much larger the desktop counts pixels.
     pub fn scale(&self) -> f64 {
         match self {
-            Self::Window(window) => window.scale_factor(),
+            Self::Window(window) => window.window.scale_factor(),
             Self::Direct(_) => 1.0,
         }
     }
@@ -191,9 +269,4 @@ impl Backend {
             tracing::debug!(%error, "the desktop does not move the pointer");
         }
     }
-}
-
-/// How a window fills the screen, if it is to.
-pub fn fill(on: bool) -> Option<Fullscreen> {
-    on.then_some(Fullscreen::Borderless(None))
 }

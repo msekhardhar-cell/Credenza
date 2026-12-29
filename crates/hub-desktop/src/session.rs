@@ -10,11 +10,11 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 use hub_core::{
     Adding, AppState, Aspect, BiosQuestion, BiosStage, Bluetooth, Candidate, Capture,
-    CollectionChange, ComicSettings, ContentKind, Edits, Flow, GameSettings, Group, Hidden, Hub,
-    Installed, ItemDetails, ItemId, KeptItem, Lack, Layout, Library, LibraryItem, Listing, Looking,
-    Matches, Member, Metadata, Mode, MusicSettings, Network, NowPlaying, Own, Preferences,
-    Question, RETROARCH, Reached, Scope, SettingsRequest, System, Tab, Target, VideoSettings,
-    decor,
+    CollectionChange, ComicSettings, ContentKind, Displays, Edits, Flow, GameSettings, Group,
+    Hidden, Hub, Installed, ItemDetails, ItemId, KeptItem, Lack, Layout, Library, LibraryItem,
+    Listing, Looking, Matches, Member, Metadata, Mode, MusicSettings, Network, NowPlaying, Own,
+    Preferences, Question, RETROARCH, Reached, Scope, SettingsRequest, System, Tab, Target,
+    VideoSettings, decor,
 };
 use hub_display::window::decor::Video as VideoDecor;
 use hub_display::window::front::screen_size;
@@ -259,7 +259,14 @@ impl Session {
         self.set_preferences(preferences);
     }
 
-    /// Tells the user what did not come of a request about them: where it was made, or on every tab if
+    /// Supplies what it shows about displays, which come and go.
+    pub fn set_displays(&self, displays: Option<Displays>) {
+        let mut preferences = self.hub.borrow().state().preferences().clone();
+        preferences.displays = displays;
+        self.set_preferences(preferences);
+    }
+
+    /// Tells the user what did not come of a request about networks and Bluetooth: where it was made, or on every tab if
     /// that is not on the screen any more.
     pub fn say_about_connections(&self, message: &str) {
         let is_there = self.hub.borrow().state().is_in_settings();

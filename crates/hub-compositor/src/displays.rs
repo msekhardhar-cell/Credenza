@@ -1,0 +1,286 @@
+//! Which display shows, and how (ADR-0096). Hub says once what the user wants of every display it
+//! knows. What that means for those that are connected is found out here, so that it is so even
+//! while Hub is busy, or gone.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use calloop::RegistrationToken;
+use calloop::timer::{TimeoutAction, Timer};
+use hub_pipe::compositor::{Display, DisplayMode, Said, TRIAL};
+
+use crate::screen::Screen;
+
+/// How long Hub has to say what is wanted, before the first display is turned on without that.
+pub const SAID_WITHIN: Duration = Duration::from_millis(500);
+
+/// What the user wants.
+#[derive(Clone, PartialEq, Default, Debug)]
+pub struct Wanted {
+    /// The id of the display that is chosen.
+    pub display: Option<String>,
+    /// How displays are to show something, by their ids.
+    pub modes: BTreeMap<String, DisplayMode>,
+}
+
+/// One way to show something: on which of the displays, and how.
+pub type Attempt = (usize, DisplayMode);
+
+impl Wanted {
+    /// What to try with the displays that are `there`, the best first. Not all that a display says
+    /// it can do does the graphics card do.
+    ///
+    /// The one that is chosen comes first, and then those that are not built in. Each has the mode that
+    /// is wanted for it, if it knows that, and then the one it prefers.
+    pub fn attempts(&self, there: &[Display]) -> Vec<Attempt> {
+        let mut order: Vec<_> = there.iter().enumerate().collect();
+        order.sort_by_key(|(_, display)| {
+            let is_chosen = self.display.as_ref() == Some(&display.id);
+            (!is_chosen, display.built_in)
+        });
+        let of_one = |(at, display): (usize, &Display)| {
+            let own = self.modes.get(&display.id);
+            let own = own.and_then(|own| nearest(*own, &display.modes));
+            let usual = display.modes.first().copied();
+            let usual = usual.filter(|usual| own != Some(*usual));
+            own.into_iter().chain(usual).map(move |mode| (at, mode))
+        };
+        order.into_iter().flat_map(of_one).collect()
+    }
+}
+
+/// The one of `modes` that is `wanted`. Rates are not always counted to the same thousandth, and people
+/// write 60 for much that is only near to it.
+fn nearest(wanted: DisplayMode, modes: &[DisplayMode]) -> Option<DisplayMode> {
+    let far = |mode: &DisplayMode| mode.refresh.abs_diff(wanted.refresh);
+    let same = |mode: &&DisplayMode| {
+        (mode.width, mode.height) == (wanted.width, wanted.height) && far(mode) < 500
+    };
+    modes
+        .iter()
+        .filter(same)
+        .min_by_key(|mode| far(mode))
+        .copied()
+}
+
+/// What came of looking for a display.
+#[derive(Default)]
+pub struct Looked {
+    /// Whether another one shows now, or in another way.
+    pub is_other: bool,
+    /// Whether the best one could not be had.
+    pub is_refused: bool,
+}
+
+/// What was asked for, and what Hub knows of it.
+#[derive(Default)]
+pub struct Wishes {
+    kept: Wanted,
+    /// What is tried out, and what ends that.
+    trial: Option<(Wanted, RegistrationToken)>,
+    /// Whether anything was looked for yet.
+    has_looked: bool,
+    /// What Hub was told last.
+    told: Option<Said>,
+}
+
+impl Screen {
+    /// Shows on what is `wanted`, from now on or on `trial`.
+    pub fn want(&mut self, wanted: Wanted, trial: bool) {
+        self.end_trial();
+        if trial {
+            let timer = Timer::from_duration(TRIAL);
+            let ended = self.events.insert_source(timer, |_, (), screen| {
+                tracing::info!("nobody kept the display");
+                screen.wishes.trial = None;
+                screen.look();
+                TimeoutAction::Drop
+            });
+            match ended {
+                Ok(token) => self.wishes.trial = Some((wanted, token)),
+                Err(error) => tracing::error!(%error, "a trial would not end"),
+            }
+        } else {
+            self.wishes.kept = wanted;
+        }
+        self.look();
+    }
+
+    /// Turns on what is there, if Hub says nothing about it for a while.
+    pub fn look_soon(&mut self) {
+        let timer = Timer::from_duration(SAID_WITHIN);
+        let looked = self.events.insert_source(timer, |_, (), screen| {
+            if !screen.wishes.has_looked {
+                screen.look();
+            }
+            TimeoutAction::Drop
+        });
+        if let Err(error) = looked {
+            tracing::error!(%error, "nothing waits for Hub");
+            self.look();
+        }
+    }
+
+    fn end_trial(&mut self) {
+        if let Some((_, timer)) = self.wishes.trial.take() {
+            self.events.remove(timer);
+        }
+    }
+
+    /// Finds out which displays there are now, and shows on the right one.
+    pub fn look(&mut self) {
+        self.wishes.has_looked = true;
+        let mut looked = self.look_once();
+        if looked.is_refused && self.wishes.trial.is_some() {
+            tracing::warn!("this cannot be tried");
+            self.end_trial();
+            looked.is_other |= self.look_once().is_other;
+        }
+        if looked.is_other {
+            self.resize();
+            self.wanted();
+        }
+        self.tell_displays();
+    }
+
+    /// Displays came or went, which matters once anything was looked for.
+    pub fn look_again(&mut self) {
+        if self.wishes.has_looked {
+            self.look();
+        }
+    }
+
+    fn look_once(&mut self) -> Looked {
+        let trial = self.wishes.trial.as_ref().map(|(wanted, _)| wanted);
+        self.backend.look(trial.unwrap_or(&self.wishes.kept))
+    }
+
+    fn tell_displays(&mut self) {
+        let (all, shown) = self.backend.displays();
+        let trial = self.wishes.trial.is_some();
+        let said = Said::Displays { all, shown, trial };
+        if let Some(pipe) = &self.pipe
+            && self.wishes.told.as_ref() != Some(&said)
+        {
+            pipe.say(&said);
+            self.wishes.told = Some(said);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const fn mode(width: u32, height: u32, refresh: u32) -> DisplayMode {
+        DisplayMode {
+            width,
+            height,
+            refresh,
+        }
+    }
+
+    const UHD: DisplayMode = mode(3840, 2160, 60_000);
+    const FAST: DisplayMode = mode(1920, 1080, 120_000);
+    const HD: DisplayMode = mode(1920, 1080, 60_000);
+    const PANEL: DisplayMode = mode(1920, 1200, 60_000);
+
+    fn display(id: &str, built_in: bool, modes: &[DisplayMode]) -> Display {
+        Display {
+            id: id.into(),
+            name: id.into(),
+            port: id.into(),
+            built_in,
+            modes: modes.into(),
+        }
+    }
+
+    fn panel() -> Display {
+        display("panel", true, &[PANEL, HD])
+    }
+
+    fn tv() -> Display {
+        display("tv", false, &[UHD, FAST, HD])
+    }
+
+    fn beamer() -> Display {
+        display("beamer", false, &[HD])
+    }
+
+    fn wanted(display: Option<&str>, modes: &[(&str, DisplayMode)]) -> Wanted {
+        let modes = modes.iter().map(|(id, mode)| ((*id).into(), *mode));
+        Wanted {
+            display: display.map(Into::into),
+            modes: modes.collect(),
+        }
+    }
+
+    fn best(wanted: &Wanted, there: &[Display]) -> Option<(String, DisplayMode)> {
+        let first = wanted.attempts(there).into_iter().next();
+        first.map(|(at, mode)| (there[at].id.clone(), mode))
+    }
+
+    fn is(id: &str, mode: DisplayMode) -> Option<(String, DisplayMode)> {
+        Some((id.into(), mode))
+    }
+
+    #[test]
+    fn it_is_one_that_is_not_built_in_as_it_prefers() {
+        let nothing = Wanted::default();
+        assert_eq!(best(&nothing, &[panel(), tv()]), is("tv", UHD));
+        assert_eq!(best(&nothing, &[panel()]), is("panel", PANEL));
+    }
+
+    #[test]
+    fn it_goes_to_what_is_left_and_comes_back() {
+        let wanted = wanted(Some("tv"), &[("tv", FAST), ("panel", HD)]);
+        let all = [beamer(), panel(), tv()];
+        assert_eq!(best(&wanted, &all), is("tv", FAST));
+        // It is pulled out, and then the other.
+        assert_eq!(best(&wanted, &all[..2]), is("beamer", HD));
+        assert_eq!(best(&wanted, &all[1..2]), is("panel", HD));
+        assert_eq!(best(&wanted, &[]), None);
+        // It is there again, perhaps in another place.
+        assert_eq!(best(&wanted, &[tv(), beamer(), panel()]), is("tv", FAST));
+    }
+
+    #[test]
+    fn one_that_is_built_in_can_be_chosen() {
+        let wanted = wanted(Some("panel"), &[]);
+        assert_eq!(best(&wanted, &[panel(), tv()]), is("panel", PANEL));
+    }
+
+    #[test]
+    fn what_a_display_does_not_do_is_what_it_prefers() {
+        // Of a display that says something else now.
+        let unknown = wanted(None, &[("beamer", UHD)]);
+        assert_eq!(best(&unknown, &[beamer()]), is("beamer", HD));
+        let faster = wanted(None, &[("beamer", FAST)]);
+        assert_eq!(best(&faster, &[beamer()]), is("beamer", HD));
+    }
+
+    #[test]
+    fn a_rate_is_the_nearest_one() {
+        let film = mode(1920, 1080, 59_940);
+        let tv = display("tv", false, &[UHD, HD, film]);
+        let of = |refresh| {
+            let wanted = wanted(None, &[("tv", mode(1920, 1080, refresh))]);
+            best(&wanted, std::slice::from_ref(&tv))
+        };
+        assert_eq!(of(60_000), is("tv", HD));
+        assert_eq!(of(59_939), is("tv", film));
+        assert_eq!(of(60_004), is("tv", HD));
+    }
+
+    #[test]
+    fn everything_is_tried_until_something_shows() {
+        let wanted = wanted(Some("tv"), &[("tv", FAST), ("panel", PANEL)]);
+        // The card can refuse any of it.
+        assert_eq!(
+            wanted.attempts(&[panel(), tv(), beamer()]),
+            [(1, FAST), (1, UHD), (2, HD), (0, PANEL)]
+        );
+        let without_modes = [display("odd", false, &[])];
+        assert!(wanted.attempts(&without_modes).is_empty());
+    }
+}

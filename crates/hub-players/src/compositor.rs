@@ -5,10 +5,10 @@
 use std::path::Path;
 
 use hub_core::decor::Area;
-use hub_core::{KeyLayout, MouseStyle};
+use hub_core::{Display, DisplayChoice, DisplayMode, KeyLayout, MouseStyle};
 use hub_traits::LaunchPlan;
 
-use hub_pipe::compositor::Asked;
+use hub_pipe::compositor::{self as pipe, Asked};
 pub use hub_pipe::compositor::{Layer, Said};
 
 /// The file name of the compositor, without what the platform adds to it.
@@ -137,6 +137,48 @@ pub fn mouse(style: &MouseStyle) -> Option<String> {
         natural,
         left_handed,
     })
+}
+
+/// The line that says what to show on, or to try that out until it is said without a `trial`.
+pub fn displays(choice: &DisplayChoice, trial: bool) -> Option<String> {
+    let modes = choice.modes.iter().map(|(id, mode)| {
+        let DisplayMode {
+            width,
+            height,
+            refresh,
+        } = *mode;
+        let mode = pipe::DisplayMode {
+            width,
+            height,
+            refresh,
+        };
+        (id.clone(), mode)
+    });
+    hub_pipe::line(&Asked::Display {
+        display: choice.display.clone(),
+        modes: modes.collect(),
+        trial,
+    })
+}
+
+/// A display as it said it.
+pub fn display(said: pipe::Display) -> Display {
+    Display {
+        id: said.id,
+        name: said.name,
+        port: said.port,
+        is_built_in: said.built_in,
+        modes: said.modes.into_iter().map(mode).collect(),
+    }
+}
+
+/// How one shows something.
+pub fn mode(said: pipe::DisplayMode) -> DisplayMode {
+    DisplayMode {
+        width: said.width,
+        height: said.height,
+        refresh: said.refresh,
+    }
 }
 
 /// What it said with this `line`.

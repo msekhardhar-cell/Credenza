@@ -16,6 +16,7 @@ mod collections;
 mod content;
 mod controls;
 mod details;
+mod display;
 mod emulators;
 mod files;
 mod gamepads;
@@ -43,6 +44,7 @@ use crate::bluetooth::{Bluetooth, BluetoothRequest};
 use crate::browser::Browser;
 use crate::collections::CollectionChange;
 use crate::controls::Drawing;
+use crate::display::{DisplayRequest, Displays};
 use crate::edits::{Edit, Field, Target};
 use crate::emulator::{Emulator, Offer, Upkeep};
 use crate::hidden::Hidden;
@@ -163,6 +165,8 @@ pub struct Preferences {
     /// The one that is chosen, and none if it is up to the system.
     pub output: Option<Output>,
     pub sound: SystemSound,
+    /// What there is to show on. Nothing if that is not known.
+    pub displays: Option<Displays>,
     /// Nothing if nobody can be asked about it, here and below.
     pub network: Option<Network>,
     pub bluetooth: Option<Bluetooth>,
@@ -365,6 +369,7 @@ pub enum SettingsRequest {
     Keyboard(KeyboardStyle),
     /// The same for the mouse.
     Mouse(MouseStyle),
+    Display(DisplayRequest),
     /// Tell players this about gamepads.
     Gamepads(GamepadStyle),
     /// Ask for the buttons of the gamepad with this id; see [`Gamepad::id`].
@@ -483,6 +488,8 @@ enum Page {
     Gamepad(u32),
     /// Asking for its buttons.
     Assign,
+    /// What to show on.
+    Display,
     /// How this machine is connected.
     Network,
     /// One network that is known or in use.
@@ -800,10 +807,12 @@ impl SettingsPages {
         let has_controls = !self.consoles_with_games().is_empty();
         let has_keyboard = self.preferences.input.keyboard.is_some();
         let has_mouse = self.preferences.input.mouse.is_some();
+        let has_display = !self.display().is_empty();
         self.pages.retain(|(page, _)| match page {
             Page::Keyboard | Page::KeyLayouts | Page::Variants(_) => has_keyboard,
             Page::Mouse => has_mouse,
             Page::Gamepads => !gamepads.is_empty(),
+            Page::Display => has_display,
             Page::Network => self.preferences.network.is_some(),
             Page::Wifi(id) | Page::Address(id) => {
                 let network = &self.preferences.network;
@@ -1377,6 +1386,7 @@ impl SettingsPages {
             Page::Gamepads => self.gamepads(),
             Page::Gamepad(id) => self.gamepad(*id),
             Page::Assign => self.controls(),
+            Page::Display => self.display(),
             Page::Network => self.network(),
             Page::Wifi(id) => self.wifi_rows(id),
             Page::Address(id) => self.address_rows(id),
@@ -1458,6 +1468,7 @@ impl SettingsPages {
                 Page::Interface,
                 ViewIcon::Interface,
             ),
+            (texts.settings.display, Page::Display, ViewIcon::Display),
             (texts.settings.sound, Page::Sound, ViewIcon::Sound),
             (texts.settings.input, Page::Input, ViewIcon::Gamepads),
             (texts.network.network, Page::Network, ViewIcon::Network),
@@ -1478,6 +1489,7 @@ impl SettingsPages {
             (label, Page::Kind(kind), ViewIcon::Kind(kind))
         });
         let shared = shared.into_iter().filter(|(_, page, _)| match page {
+            Page::Display => !self.display().is_empty(),
             Page::Network => self.preferences.network.is_some(),
             Page::Bluetooth => self.preferences.bluetooth.is_some(),
             _ => true,

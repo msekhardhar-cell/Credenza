@@ -309,6 +309,18 @@ pub(super) const TEXTS: Texts = Texts {
         date_style: "Date format",
         time_zone: "Time zone",
         system_zone: "Same as the system",
+        display: "Display",
+        best_display: "Automatic",
+        built_in_display: "Built-in display",
+        resolution: "Resolution",
+        refresh_rate: "Refresh rate",
+        hertz: |refresh| {
+            // Two places are enough to tell them apart.
+            let hertz = format!("{:.2}", f64::from(refresh) / 1000.0);
+            format!("{} Hz", hertz.trim_end_matches('0').trim_end_matches('.'))
+        },
+        keep_display_question: "Keep it like this?\nIt goes back in 15 seconds.",
+        keep_display_options: ["Go back", "Keep"],
         output: "Sound output",
         system_output: "Same as the system",
         system_volume: "Volume",

@@ -14,6 +14,7 @@ use slint_interpreter::{ComponentHandle, ComponentInstance, Struct, Value};
 
 use crate::window::boot;
 use crate::window::render::{model, shared};
+use crate::window::zoom;
 
 /// What can be chosen.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
@@ -83,6 +84,14 @@ pub struct Overlay {
     window: ComponentInstance,
     shown: RefCell<Option<Shown>>,
     focus: Cell<Focus>,
+    /// How many pixels a unit of it takes on a screen of Hub's own.
+    factor: Cell<Option<f32>>,
+}
+
+/// How many pixels a unit of the overlay takes on a screen of Hub's own of this `height`. It is
+/// made for 1080 lines, and as large as that on one with less.
+pub fn scale_on(height: u32) -> f32 {
+    (height as f32 / 1080.0).max(1.0)
 }
 
 impl Overlay {
@@ -92,6 +101,7 @@ impl Overlay {
             window: boot::compile(ui, "overlay.slint", "OverlayWindow")?,
             shown: RefCell::default(),
             focus: Cell::default(),
+            factor: Cell::default(),
         })
     }
 
@@ -103,9 +113,24 @@ impl Overlay {
         self.shown.borrow().is_some()
     }
 
-    /// Has the window cover a screen of this `size` when it opens.
+    /// Has the window cover a screen of this `size` when it opens. The desktop says how large all is
+    /// on that.
     pub fn cover(&self, size: PhysicalSize) -> Result<()> {
-        let size = size.to_logical(self.window.window().scale_factor());
+        self.cover_at(size, self.window.window().scale_factor())
+    }
+
+    /// Has the window cover a screen of Hub's own of this `size`, now or when it opens.
+    pub fn cover_own(&self, size: PhysicalSize) -> Result<()> {
+        let factor = scale_on(size.height);
+        if self.is_open() {
+            zoom::draw_at(self.window.window(), factor);
+        }
+        self.factor.set(Some(factor));
+        self.cover_at(size, factor)
+    }
+
+    fn cover_at(&self, size: PhysicalSize, factor: f32) -> Result<()> {
+        let size = size.to_logical(factor);
         self.set("screen-width", Value::Number(size.width.into()))?;
         self.set("screen-height", Value::Number(size.height.into()))
     }
@@ -144,6 +169,13 @@ impl Overlay {
         if !was_open {
             self.set_focus(Focus::default())?;
             self.window.show().context("showing the overlay")?;
+            // A new window has the factor that this program was started with, and the screen may
+            // have been another one then.
+            if let Some(factor) = self.factor.get() {
+                zoom::when_open(&self.window, move |window| {
+                    zoom::draw_at(window.window(), factor);
+                });
+            }
         }
         Ok(())
     }

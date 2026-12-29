@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use hub_core::{
-    ACCENTS, ClockStyle, ContentKind, DELAYS, DateStyle, FolderUse, GamepadStyle, KeyLayout,
-    KeyboardStyle, Language, MouseStyle, Music, MusicPlace, Output, RATES, RETROARCH, SCROLLS,
-    SIZES, SPEEDS, Scope, Service, System, TimeStyle, TimeZone, Vibration, Volumes,
+    ACCENTS, ClockStyle, ContentKind, DELAYS, DateStyle, DisplayChoice, DisplayMode, FolderUse,
+    GamepadStyle, KeyLayout, KeyboardStyle, Language, MouseStyle, Music, MusicPlace, Output, RATES,
+    RETROARCH, SCROLLS, SIZES, SPEEDS, Scope, Service, System, TimeStyle, TimeZone, Vibration,
+    Volumes,
 };
 use hub_display::theme::look::default_theme;
 use hub_display::theme::package::Themes;
@@ -56,6 +57,9 @@ pub enum Setting {
     Sounds,
     MusicVolume,
     Output,
+    Display,
+    /// How each display shows something.
+    DisplayModes,
     KeyLayout,
     KeyDelay,
     KeyRate,
@@ -87,6 +91,8 @@ const NONE: &str = "none";
 const SYSTEM: &str = "system";
 /// Why the sound of the system stays as it is.
 const FIXED: &str = "it is not up to Credenza here";
+/// The display that seems best.
+const AUTOMATIC: &str = "automatic";
 /// The music that comes with Hub.
 const DEFAULT: &str = "default";
 
@@ -126,6 +132,8 @@ impl Setting {
             Self::SystemMuted,
             Self::Microphone,
             Self::MicrophoneVolume,
+            Self::Display,
+            Self::DisplayModes,
             Self::KeyLayout,
             Self::KeyDelay,
             Self::KeyRate,
@@ -177,6 +185,8 @@ impl Setting {
             Self::SystemMuted => "sound.mute".into(),
             Self::Microphone => "sound.microphone".into(),
             Self::MicrophoneVolume => "sound.microphone-volume".into(),
+            Self::Display => "display".into(),
+            Self::DisplayModes => "display.modes".into(),
             Self::KeyLayout => "keyboard.layout".into(),
             Self::KeyDelay => "keyboard.delay".into(),
             Self::KeyRate => "keyboard.rate".into(),
@@ -387,6 +397,18 @@ impl Config<'_> {
                 let volume = sound.microphone.map(|microphone| microphone.volume);
                 volume.map(|volume| volume.to_string()).into()
             }
+            Setting::Display => {
+                let display = setup.displays.display;
+                display.unwrap_or_else(|| AUTOMATIC.into()).into()
+            }
+            Setting::DisplayModes => {
+                let modes = setup.displays.modes.iter();
+                Value::Array(
+                    modes
+                        .map(|(id, mode)| mode_text(id, *mode).into())
+                        .collect(),
+                )
+            }
             Setting::KeyLayout => {
                 let layout = setup.keyboard.layout.as_ref().map(key_layouts::text);
                 layout.unwrap_or_else(|| SYSTEM.into()).into()
@@ -455,13 +477,17 @@ impl Config<'_> {
                 Ok(settings.set_folders(of, folders.as_deref())?)
             }));
         }
+        if *setting == Setting::DisplayModes {
+            let modes = values.map(modes_of).transpose()?.unwrap_or_default();
+            return Ok(displays(move |choice| DisplayChoice { modes, ..choice }));
+        }
         let value = match values {
             None => None,
             Some([value]) => Some(value.as_str()),
             Some(_) => bail!("it has one value"),
         };
         Ok(match *setting {
-            Setting::Folders(_) => unreachable!("seen to above"),
+            Setting::Folders(_) | Setting::DisplayModes => unreachable!("seen to above"),
             Setting::Language => {
                 let codes = Language::ALL.iter().map(|language| language.code());
                 let language = value.map_or(Ok(Language::default()), |value| {
@@ -536,6 +562,11 @@ impl Config<'_> {
             | Setting::MicrophoneVolume => {
                 let value = value.context("the system keeps it, and has no usual value for it")?;
                 self.change_system(setting, value)?
+            }
+            Setting::Display => {
+                // It can be one that is not connected now.
+                let display = value.filter(|value| *value != AUTOMATIC).map(String::from);
+                displays(move |choice| DisplayChoice { display, ..choice })
             }
             Setting::KeyLayout => {
                 let layout = value.filter(|value| *value != SYSTEM);
@@ -746,6 +777,52 @@ fn keyboard(then: impl FnOnce(KeyboardStyle) -> KeyboardStyle + 'static) -> Chan
     })
 }
 
+/// The same for what to show on.
+fn displays(then: impl FnOnce(DisplayChoice) -> DisplayChoice + 'static) -> Change<'static> {
+    change(move |storage| {
+        let mut settings = storage.settings.borrow_mut();
+        let choice = then(settings.displays());
+        settings.set_displays(choice);
+    })
+}
+
+/// How the display with this `id` shows something, such as `DEL-A0B1-7=1920x1080@59.94`.
+fn mode_text(id: &str, mode: DisplayMode) -> String {
+    let DisplayMode {
+        width,
+        height,
+        refresh,
+    } = mode;
+    let hertz = f64::from(refresh) / 1000.0;
+    format!("{id}={width}x{height}@{hertz}")
+}
+
+/// What was written so.
+fn modes_of(texts: &[String]) -> Result<BTreeMap<String, DisplayMode>> {
+    if matches!(texts, [none] if none == NONE) {
+        return Ok(BTreeMap::new());
+    }
+    let read = |text: &String| {
+        let (id, mode) = text.rsplit_once('=')?;
+        let (size, hertz) = mode.split_once('@')?;
+        let (width, height) = size.split_once('x')?;
+        let hertz: f64 = hertz.parse().ok()?;
+        let mode = DisplayMode {
+            width: width.parse().ok()?,
+            height: height.parse().ok()?,
+            // What does not fit is no rate of any display either.
+            refresh: (hertz * 1000.0).round() as u32,
+        };
+        (!id.is_empty()).then(|| (id.to_owned(), mode))
+    };
+    let modes = texts.iter().map(|text| {
+        read(text).with_context(|| {
+            format!("it cannot be {text:?}, but such as DEL-A0B1-7=1920x1080@59.94, or {NONE}")
+        })
+    });
+    modes.collect()
+}
+
 /// The same for the mouse.
 fn mouse(then: impl FnOnce(MouseStyle) -> MouseStyle + 'static) -> Change<'static> {
     change(move |storage| {
@@ -921,6 +998,8 @@ mod tests {
             ("volume.sounds", "0", "50"),
             ("volume.music", "100", "30"),
             ("output", "TV", "system"),
+            ("display", "DEL-A0B1-7", "automatic"),
+            ("display.modes", "a=b=1920x1080@59.94", "none"),
             ("background-music.video", "off", "default"),
             ("background-music.games", "/ü b.ogg", "default"),
             ("online", "on", "off"),
@@ -947,6 +1026,7 @@ mod tests {
             ("size", "85"),
             ("accent", "red"),
             ("time.format", "13h"),
+            ("display.modes", "eDP-1=1920x1080"),
             ("time.zone", "Mars/Olympus_Mons"),
             ("volume.music", "101"),
             ("folders.games", "roms"),

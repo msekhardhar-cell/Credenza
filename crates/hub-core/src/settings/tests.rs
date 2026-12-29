@@ -1,5 +1,6 @@
 mod content;
 mod controls;
+mod display;
 mod emulators;
 mod files;
 mod gamepads;

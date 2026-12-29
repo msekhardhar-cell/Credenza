@@ -13,15 +13,16 @@ use std::time::{Duration, Instant};
 use hub_browser::Browser;
 use hub_core::language::MessageTexts;
 use hub_core::{
-    BiosQuestion, BiosStage, ContentKind, Core, Edit, Emulator, Field, Files, GameSettings, Group,
-    InputStyle, KeptItem, Lack, Layout, Match, NetworkRequest, Preferences, RETROARCH, Scope,
-    Secret, Service, SettingsRequest, Target, Upkeep,
+    BiosQuestion, BiosStage, ContentKind, Core, DisplayRequest, Edit, Emulator, Field, Files,
+    GameSettings, Group, InputStyle, KeptItem, Lack, Layout, Match, NetworkRequest, Preferences,
+    RETROARCH, Scope, Secret, Service, SettingsRequest, Target, Upkeep,
 };
 use hub_display::images::own::OwnImages;
 use hub_display::theme::look::default_theme;
 use hub_input::Assigned;
 use hub_installer::{Change, End, Installer, Outcome};
 use hub_netmgr::News;
+use hub_players::compositor::Said;
 use hub_players::emulator::Emulators;
 use hub_store::Settings;
 use hub_traits::{LaunchPlan, Supervisor};
@@ -34,6 +35,7 @@ use crate::captures::Captures;
 use crate::config::{Config, ConfigCommand, Setting};
 use crate::connections::Connections;
 use crate::dirs::Dirs;
+use crate::displays::Displays;
 use crate::first_installs::FirstInstalls;
 use crate::folders;
 use crate::handoff::now;
@@ -77,6 +79,7 @@ pub struct Frontend {
     sound: SystemSound,
     connections: Connections,
     keys_and_mouse: Rc<KeysAndMouse>,
+    displays: Displays,
     installer: Installer,
     /// Looks what the installer did, while it does something.
     installs_timer: slint::Timer,
@@ -147,6 +150,7 @@ impl Frontend {
             cores: RefCell::default(),
             appearance,
             keys_and_mouse: KeysAndMouse::new(screen.clone()),
+            displays: Displays::new(screen.clone()),
             screen,
             scans,
             lookups,
@@ -496,6 +500,15 @@ impl Frontend {
                 settings().set_mouse(style);
                 String::new()
             }
+            SettingsRequest::Display(request) => {
+                match request {
+                    DisplayRequest::Set(choice) => settings().set_displays(choice),
+                    DisplayRequest::Try(choice) => self.displays.try_out(choice),
+                    DisplayRequest::Keep => settings().set_displays(self.displays.tried()),
+                    DisplayRequest::Back => self.displays.go_back(),
+                }
+                String::new()
+            }
             SettingsRequest::Gamepads(style) => {
                 settings().set_gamepads(style);
                 String::new()
@@ -719,6 +732,15 @@ impl Frontend {
         if let Some(message) = message {
             self.session.say_about_connections(&message);
         }
+    }
+
+    /// Takes in what the compositor `said` about displays.
+    pub fn hear_of_displays(&self, said: Said) {
+        if self.displays.hear(said) {
+            self.captures.end_video();
+        }
+        let choice = self.storage.settings.borrow().displays();
+        self.session.set_displays(self.displays.there(choice));
     }
 
     /// Opens the page that the network wants to be seen before anything else, in the browser that
@@ -1156,6 +1178,7 @@ impl Frontend {
         show_time(&self.appearance.window(), &self.storage);
         self.keys_and_mouse
             .follow(setup.keyboard.clone(), &setup.mouse);
+        self.displays.follow(&setup.displays);
         let sounds = self.session.sounds();
         sounds.set_volumes(setup.volumes);
         let told = system_sound::told(&self.storage);
@@ -1219,6 +1242,7 @@ impl Frontend {
             retroarch: self.upkeep(RETROARCH),
             outputs: self.sound.outputs(),
             sound: self.sound.shown(setup.output.as_ref()),
+            displays: self.displays.there(setup.displays),
             network: self.connections.network(),
             bluetooth: self.connections.bluetooth(),
             output: setup.output,

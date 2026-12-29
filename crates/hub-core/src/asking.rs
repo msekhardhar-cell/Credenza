@@ -7,6 +7,9 @@ use crate::view::{ViewDialog, Zone};
 
 /// The answer that leaves Hub, of the [`leave_options`](Texts::leave_options).
 pub(crate) const LEAVE: usize = 1;
+/// The answer that goes on with what is tried out, of the
+/// [`keep_display_options`](crate::language::SettingsTexts::keep_display_options).
+pub(crate) const KEEP: usize = 1;
 /// The answer that opens the page of the network, of the
 /// [`sign_in_options`](crate::language::NetworkTexts::sign_in_options).
 pub(crate) const SIGN_IN: usize = 1;
@@ -52,6 +55,8 @@ pub(crate) enum About {
     Leaving,
     /// Whether to open the page that a network wants to be seen first.
     SigningIn,
+    /// Whether to go on with a display that is tried out.
+    KeepingDisplay,
     Bios(BiosQuestion),
 }
 
@@ -69,6 +74,7 @@ impl Asking {
         match &self.about {
             About::Leaving => &texts.leave_options,
             About::SigningIn => &texts.network.sign_in_options,
+            About::KeepingDisplay => &texts.settings.keep_display_options,
             About::Bios(question) => match question.stage {
                 BiosStage::Looking => &texts.bios.looking_options,
                 BiosStage::Missing | BiosStage::NotThere => &texts.bios.options,
@@ -80,6 +86,7 @@ impl Asking {
         let title = match &self.about {
             About::Leaving => texts.leave_question.into(),
             About::SigningIn => texts.network.sign_in_question.into(),
+            About::KeepingDisplay => texts.settings.keep_display_question.into(),
             About::Bios(question) => {
                 let title = match question.stage {
                     BiosStage::Looking => texts.bios.looking,

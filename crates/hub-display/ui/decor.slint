@@ -290,6 +290,10 @@ export component DecorWindow inherits Window {
     in property <float> title-width;
     in property <float> title-height;
 
+    callback resized();
+    changed width => { root.resized(); }
+    changed height => { root.resized(); }
+
     property <length> u: min(root.width / 1280, root.height / 720);
 
     title: "Credenza";

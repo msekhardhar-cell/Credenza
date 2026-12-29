@@ -307,6 +307,20 @@ pub struct SettingsTexts {
     pub time_zone: &'static str,
     /// It is the one of the system.
     pub system_zone: &'static str,
+    /// The page about displays, and the one to show on.
+    pub display: &'static str,
+    /// It is the one that seems best.
+    pub best_display: &'static str,
+    /// The one that is part of the machine.
+    pub built_in_display: &'static str,
+    pub resolution: &'static str,
+    pub refresh_rate: &'static str,
+    /// So many thousandths of a hertz.
+    pub hertz: fn(u32) -> String,
+    /// Whether to go on with a display that is tried out.
+    pub keep_display_question: &'static str,
+    /// The answers: no, and yes.
+    pub keep_display_options: [&'static str; 2],
     /// What all sound is played on, and that it is what the system says.
     pub output: &'static str,
     pub system_output: &'static str,

@@ -67,6 +67,8 @@ set, and the player decides.
 | `sound.volume`, `sound.microphone-volume` | 0 to 100. The system keeps these four, so they are not exported and cannot be unset |
 | `sound.mute` | `on`, `off` |
 | `sound.microphone` | The name of a device to record from. Without a desktop only, as its volume |
+| `display` | `automatic`, or a display such as `DEL-A0B1-7`: its maker, its model and its number, or where it is plugged in. On a desktop always the latter, such as `HDMI-A-1` |
+| `display.modes` | `none`, or how displays show something, such as `DEL-A0B1-7=1920x1080@59.94`. Without a desktop only. It counts at once, and nobody asks whether to keep it |
 | `keyboard.layout` | `system`, or a layout such as `us`, `fr` and `de+nodeadkeys` |
 | `keyboard.delay` | `200` to `1000`: after how many milliseconds a key repeats |
 | `keyboard.rate` | `10` to `60`: how often it does so in a second |

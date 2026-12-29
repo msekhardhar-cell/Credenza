@@ -4,7 +4,8 @@
 //! Programs hand it their finished frames in the memory of the graphics card, as they would to the
 //! desktop, so nothing is put into them. [`screen`] is what they speak to, [`draw`] puts their windows
 //! where [`region`] says, [`glow`] makes light of them, [`input`] passes on the keyboard and the mouse,
-//! whose pointer a game can [`lock`], and [`capture`] gives Hub what is on the screen, to be recorded.
+//! whose pointer a game can [`lock`], [`displays`] is about where all this shows, and [`capture`] gives
+//! Hub what is on the screen, to be recorded.
 //! It starts nothing, and gamepads are read by the programs from the system and never come by here.
 
 #![deny(unsafe_code)]
@@ -12,12 +13,16 @@
 mod arrow;
 mod backend;
 mod capture;
+mod desktop;
 #[cfg(feature = "direct")]
 mod direct;
 #[cfg(not(feature = "direct"))]
 #[path = "no_direct.rs"]
 mod direct;
+mod displays;
 mod draw;
+#[cfg(feature = "direct")]
+mod edid;
 mod glow;
 mod input;
 mod lock;
@@ -37,10 +42,10 @@ use smithay::backend::winit::{self, WinitEvent};
 use smithay::reexports::wayland_server::Display;
 use smithay::reexports::winit::dpi::PhysicalSize;
 use smithay::reexports::winit::platform::wayland::WindowAttributesExtWayland;
-use smithay::reexports::winit::window::Window;
+use smithay::reexports::winit::window::{Fullscreen, Window};
 use tracing_subscriber::EnvFilter;
 
-use backend::{Backend, fill};
+use backend::{Backend, InWindow};
 use direct::Direct;
 use hub_pipe::compositor::{Layer, Said};
 use hub_pipe::{Heard, Pipe};
@@ -124,6 +129,7 @@ fn run(options: &Options) -> Result<()> {
     let by_processor = screen.backend.draws_by_processor();
     pipe.say(&Said::Listens { by_processor });
     screen.pipe = Some(pipe);
+    screen.look_soon();
     let ended = events
         .run(None, &mut screen, Screen::go_on)
         .context("the loop of events broke");
@@ -155,12 +161,13 @@ fn in_window(events: &EventLoop<'static, Screen>, windowed: bool) -> Result<Scre
         .with_title("Credenza")
         .with_name(APP_ID, "")
         .with_inner_size(PhysicalSize::new(1280, 720))
-        .with_fullscreen(fill(!windowed));
+        .with_fullscreen((!windowed).then_some(Fullscreen::Borderless(None)));
     // It shows once something is drawn, so not before Hub does.
     let (backend, window) = winit::init_from_attributes(attributes)
         .map_err(|error| anyhow!("there can be no window: {error}"))?;
     let mouse = Mouse::of(backend.window());
-    let screen = Screen::new(Display::new()?, events, Backend::Window(Box::new(backend)))?;
+    let backend = Backend::Window(Box::new(InWindow::new(backend, !windowed)));
+    let screen = Screen::new(Display::new()?, events, backend)?;
     let handle = events.handle();
     let insert = |error: String| anyhow!("cannot follow what happens: {error}");
     handle
@@ -180,6 +187,22 @@ fn in_window(events: &EventLoop<'static, Screen>, windowed: bool) -> Result<Scre
                 .map_err(|error| insert(error.to_string()))?;
         }
         Err(error) => tracing::warn!("how the mouse moves is not known: {error:#}"),
+    }
+    match desktop::displays() {
+        Ok(displays) => {
+            handle
+                .insert_source(displays, |displays, (), screen| {
+                    let (Event::Msg(displays), Backend::Window(window)) =
+                        (displays, &mut screen.backend)
+                    else {
+                        return;
+                    };
+                    window.set_displays(displays);
+                    screen.look_again();
+                })
+                .map_err(|error| insert(error.to_string()))?;
+        }
+        Err(error) => tracing::warn!("which displays there are is not known: {error:#}"),
     }
     Ok(screen)
 }

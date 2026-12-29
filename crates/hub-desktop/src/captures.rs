@@ -174,6 +174,13 @@ impl Captures {
         });
     }
 
+    /// Ends a video, as the picture has another size from now on.
+    pub fn end_video(&self) {
+        if self.stage.get() == Stage::Runs {
+            self.begin(Capture::Video);
+        }
+    }
+
     /// Deletes the file at `path` for good.
     pub fn delete(&self, path: &Path) -> std::io::Result<()> {
         let Some(folders) = &self.folders else {

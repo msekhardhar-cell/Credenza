@@ -12,6 +12,8 @@
 #   vm.sh install [build]      copies the programs that build.sh made, and the RetroArch in target/, to ~/credenza
 #   vm.sh console <command>   types it at the first console, where the user is logged in, and presses Enter
 #   vm.sh shot <file.png> [head]   takes a picture of what its screen shows
+#   vm.sh plug <1 | 2> [size]  plugs one of its two displays in, which prefers this size, such as 1920x1080
+#   vm.sh pull <1 | 2>        pulls it out. At first there is only the first one
 #   vm.sh key <keys>...       presses keys, by the names of QEMU, such as ret or ctrl-alt-f2
 #   vm.sh type <text>         types small letters, digits and a few signs
 #   vm.sh qmp <json>          asks QEMU itself
@@ -28,7 +30,8 @@ image=Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2
 sums=Fedora-Cloud-44-1.7-x86_64-CHECKSUM
 from=https://dl.fedoraproject.org/pub/fedora/linux/releases/44/Cloud/x86_64/images
 port=${VM_PORT:-22044}
-gpu=${VM_GPU:-virtio-gpu-pci,id=gpu,max_outputs=2,xres=1280,yres=720}
+usual='{"driver":"virtio-gpu-pci","id":"gpu","xres":1280,"yres":720,"max_outputs":2,"outputs":[{"name":"Desk"},{"name":"Television"}]}'
+gpu=${VM_GPU:-$usual}
 packages=(mesa-dri-drivers mesa-libEGL mesa-libgbm mesa-libGL mesa-libGLES libseat libinput fontconfig dejavu-sans-fonts google-noto-sans-fonts
     gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugin-libav gstreamer1-plugins-bad-free pipewire pipewire-pulseaudio pipewire-alsa
     pipewire-gstreamer pipewire-utils pulseaudio-utils wireplumber alsa-lib xorg-x11-server-Xwayland libXinerama libXi libXrandr libXcursor libX11-xcb libxkbcommon-x11 mpv labwc
@@ -57,12 +60,16 @@ start() {
         -drive file="$here/disk.qcow2",if=virtio -drive file="$here/seed.iso",if=virtio,format=raw,readonly=on \
         -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:"$port"-:22 \
         -vga none -device "$gpu" -display "${VM_DISPLAY:-none}" \
+        -vnc unix:"$here/display1",display=gpu,head=0 -vnc unix:"$here/display2",display=gpu,head=1 \
         -device virtio-keyboard-pci -device virtio-mouse-pci \
         -device qemu-xhci,id=usb \
         -audiodev none,id=nothing -device ich9-intel-hda -device hda-duplex,audiodev=nothing \
         -serial file:"$here/console" -qmp unix:"$here/qmp",server=on,wait=off -pidfile "$here/pid" -daemonize
     wait_for
+    # Else it cannot be pulled out: QEMU only hears of what is new.
+    plug 1 1280 720
 }
+plug() { python3 "$root/scripts/vm/plug.py" "$here/display$1" "$2" "$3"; }
 stop() {
     if ! runs; then return; fi
     say '{"execute":"system_powerdown"}' >/dev/null || true
@@ -134,6 +141,8 @@ console)
     say key ret
     ;;
 shot) say shot "$(realpath -m "$2")" "${3:-0}" ;;
+plug) size=${3:-1280x720}; plug "$2" "${size%x*}" "${size#*x}" ;;
+pull) plug "$2" 0 0 ;;
 key) shift; say key "$@" ;;
 type) shift; say type "$@" ;;
 qmp) say "$2" ;;

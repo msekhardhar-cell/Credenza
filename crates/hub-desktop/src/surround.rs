@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use hub_display::window::decor::{self, DecorWindow};
-use hub_display::window::front;
-use hub_display::window::overlay::{Choice, Overlay, Shown};
+use hub_display::window::overlay::{Choice, Overlay, Shown, scale_on};
+use hub_display::window::{front, zoom};
 use hub_pipe::{Heard, Pipe};
 use hub_players::compositor;
 use hub_traits::{LaunchPlan, NavInput};
@@ -25,6 +25,9 @@ use crate::programs;
 
 /// How often to look whether the overlay has the focus.
 const LOOK_EVERY: Duration = Duration::from_millis(50);
+
+/// How long after the screen got another size what is around is drawn once more.
+const DRAWN_WITHIN: Duration = Duration::from_millis(100);
 
 /// What Hub says to it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
@@ -88,14 +91,13 @@ impl Press {
     }
 }
 
-/// How to start it for the layer that listens at `socket`, with as many pixels for one as `scale`
-/// says.
-pub fn plan(socket: &Path, scale: f64) -> Result<LaunchPlan> {
+/// How to start it for the layer that listens at `socket`, on a screen of this `height`.
+pub fn plan(socket: &Path, height: u32) -> Result<LaunchPlan> {
     let hub = std::env::current_exe().context("finding out where Credenza is")?;
     Ok(compositor::come(LaunchPlan::new(hub), socket)
         .arg("surround")
         // The compositor knows only pixels.
-        .env("SLINT_SCALE_FACTOR", scale.to_string())
+        .env("SLINT_SCALE_FACTOR", scale_on(height).to_string())
         .piped(hub_pipe::quit()))
 }
 
@@ -106,6 +108,22 @@ pub fn run() -> Result<()> {
     // The first window is the one under the game.
     let decor = DecorWindow::open(&ui)?;
     let overlay = Rc::new(Overlay::new(&ui)?);
+    zoom::on_resized(decor.window(), {
+        let overlay = overlay.clone();
+        move |decor| {
+            if let Err(error) = overlay.cover_own(decor.window().size()) {
+                tracing::warn!("{error:#}");
+            }
+            // Where the processor draws, Mesa takes in the size of one of several windows only
+            // after the next frame of it.
+            let windows = [decor.as_weak(), overlay.window().as_weak()];
+            slint::Timer::single_shot(DRAWN_WITHIN, move || {
+                for window in windows.iter().filter_map(|window| window.upgrade()) {
+                    window.window().request_redraw();
+                }
+            });
+        }
+    })?;
     let (sender, heard) = async_channel::unbounded();
     pipe.listen(move |heard| {
         // Nobody is left to tell at the end.
@@ -149,7 +167,7 @@ pub fn run() -> Result<()> {
                 }
                 Heard::Asked(Asked::Show(shown)) => {
                     let size = decor.window().window().size();
-                    let shown = overlay.cover(size).and_then(|()| overlay.show(shown));
+                    let shown = overlay.cover_own(size).and_then(|()| overlay.show(shown));
                     if let Err(error) = shown {
                         tracing::error!("{error:#}");
                     }

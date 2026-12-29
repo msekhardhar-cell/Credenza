@@ -38,8 +38,6 @@ impl Frame {
 /// How soon after its start a program ends that cannot be shown. Later it was seen, perhaps by the
 /// desktop.
 const FAILS_WITHIN: Duration = Duration::from_secs(5);
-/// The height of a screen on which what is around is as large as it was made. In pixels.
-const MADE_FOR: f64 = 1080.0;
 
 /// What is on the screen of Hub, or is about to be.
 pub(super) struct Framed {
@@ -159,6 +157,7 @@ impl Handoff {
             tracing::debug!(?said, "the compositor");
             match said {
                 Said::Listens { .. } | Said::Fails { .. } => {}
+                Said::Displays { .. } => self.frontend.hear_of_displays(said),
                 Said::Shown => {
                     let mut playing = self.playing.borrow_mut();
                     if let Some(framed) = playing.as_mut().and_then(|it| it.framed.as_mut()) {
@@ -186,8 +185,7 @@ impl Handoff {
             return;
         };
         let window = self.frontend.appearance().window();
-        let height = f64::from(window.window().size().height);
-        let plan = match surround::plan(&socket, (height / MADE_FOR).max(1.0)) {
+        let plan = match surround::plan(&socket, window.window().size().height) {
             Ok(plan) => plan,
             Err(error) => return tracing::error!("nothing is around players: {error:#}"),
         };

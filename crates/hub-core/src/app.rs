@@ -440,8 +440,10 @@ impl AppState {
     pub fn set_preferences(&mut self, preferences: Preferences) {
         let translate = preferences.language != self.settings.language();
         let had_to_sign_in = self.has_to_sign_in();
+        let tried_display = self.tries_display();
         self.settings.set_preferences(preferences);
         self.follow_sign_in(had_to_sign_in);
+        self.follow_display(tried_display);
         if translate {
             self.update();
         }
@@ -471,6 +473,22 @@ impl AppState {
         match (self.has_to_sign_in(), asked) {
             (true, None) if !had_to && !self.is_playing() => self.ask(About::SigningIn),
             (false, Some(About::SigningIn)) => self.stop_asking(),
+            _ => {}
+        }
+    }
+
+    /// Whether a display is on trial.
+    fn tries_display(&self) -> bool {
+        let displays = self.preferences().displays.as_ref();
+        displays.is_some_and(|displays| displays.is_on_trial)
+    }
+
+    /// Asks once whether to go on with that, for as long as it is so.
+    fn follow_display(&mut self, had_trial: bool) {
+        let asked = self.asking.as_ref().map(|asking| &asking.about);
+        match (self.tries_display(), asked) {
+            (true, _) if !had_trial => self.ask(About::KeepingDisplay),
+            (false, Some(About::KeepingDisplay)) => self.stop_asking(),
             _ => {}
         }
     }
@@ -551,7 +569,7 @@ impl AppState {
     pub fn bios_question(&self) -> Option<&BiosQuestion> {
         match &self.asking.as_ref()?.about {
             About::Bios(question) => Some(question),
-            About::Leaving | About::SigningIn => None,
+            About::Leaving | About::SigningIn | About::KeepingDisplay => None,
         }
     }
 

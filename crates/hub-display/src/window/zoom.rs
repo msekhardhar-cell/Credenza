@@ -9,8 +9,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use raw_window_handle::HasWindowHandle;
-use slint::PhysicalSize;
 use slint::platform::WindowEvent;
+use slint::{PhysicalSize, Window};
 use slint_interpreter::{ComponentHandle, ComponentInstance, Value};
 
 use crate::images::artwork::Artwork;
@@ -120,16 +120,19 @@ pub fn scale(window: &ComponentInstance, percent: u32) {
     if size.width == 0 || size.height == 0 {
         return;
     }
-    let factor = factor(size, percent);
+    draw_at(window, factor(size, percent));
+}
+
+/// Has a unit in `window` take `factor` pixels.
+pub(crate) fn draw_at(window: &Window, factor: f32) {
     if (window.scale_factor() - factor).abs() < 0.001 {
         return;
     }
+    let size = window.size().to_logical(factor);
     window.dispatch_event(WindowEvent::ScaleFactorChanged {
         scale_factor: factor,
     });
-    window.dispatch_event(WindowEvent::Resized {
-        size: size.to_logical(factor),
-    });
+    window.dispatch_event(WindowEvent::Resized { size });
 }
 
 /// How many pixels of a screen of `size` a unit of the design takes.

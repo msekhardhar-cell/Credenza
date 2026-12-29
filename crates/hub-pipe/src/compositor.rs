@@ -1,6 +1,12 @@
 //! What Hub asks the `hub-compositor` for, and what that says.
 
+use std::collections::BTreeMap;
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
+
+/// How long a display is on trial, before all is as it was again.
+pub const TRIAL: Duration = Duration::from_secs(15);
 
 /// Whose windows are where. Each has a Wayland display of its own, so that nobody has to guess whose
 /// a window is, and only Hub can have the screen recorded.
@@ -31,6 +37,33 @@ impl Layer {
     }
 }
 
+/// How a display shows something.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Debug)]
+pub struct DisplayMode {
+    /// In pixels, here and below.
+    pub width: u32,
+    pub height: u32,
+    /// How often it shows something new, in thousandths of a hertz.
+    pub refresh: u32,
+}
+
+/// A display that is connected.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub struct Display {
+    /// What it is known by, also when it is connected somewhere else if it has a number of its own.
+    pub id: String,
+    /// What its maker or the desktop calls it, or else where it is connected.
+    pub name: String,
+    /// Where it is connected.
+    pub port: String,
+    /// Whether it is a part of the machine.
+    #[serde(default)]
+    pub built_in: bool,
+    /// What it can show, the one it prefers first. None on a desktop, which sees to that.
+    #[serde(default)]
+    pub modes: Vec<DisplayMode>,
+}
+
 /// What Hub asks the compositor for.
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
 #[serde(tag = "method", content = "params", rename_all = "kebab-case")]
@@ -54,6 +87,18 @@ pub enum Asked {
     },
     /// The window is to fill the screen of the desktop, or not.
     Fullscreen { on: bool },
+    /// What to show on, now and whenever displays come and go.
+    Display {
+        /// The id of the one that is chosen, if one is. Without that one it is as if none was.
+        display: Option<String>,
+        /// How they are to show something, by their ids. The others do as they prefer.
+        #[serde(default)]
+        modes: BTreeMap<String, DisplayMode>,
+        /// Whether it is as before again after [`TRIAL`], unless this is asked for without a trial until
+        /// then.
+        #[serde(default)]
+        trial: bool,
+    },
     /// How keys are read, for all windows: by this layout of XKB, and held ones repeat after `delay`
     /// milliseconds, `rate` times a second.
     Keyboard {
@@ -86,6 +131,16 @@ pub enum Said {
     },
     /// There is no screen to be had, for this reason. It ends.
     Fails { why: String },
+    /// What there is to show on, whenever that is something else.
+    Displays {
+        all: Vec<Display>,
+        /// The id of the one that shows, and how. A desktop does not say.
+        #[serde(default)]
+        shown: Option<(String, DisplayMode)>,
+        /// Whether that is on trial.
+        #[serde(default)]
+        trial: bool,
+    },
     /// The player shows something.
     Shown,
     /// Shift+Tab was pressed, which the player does not hear if it was started so.

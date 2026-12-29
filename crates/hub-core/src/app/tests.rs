@@ -3,6 +3,7 @@ mod bios;
 mod captures;
 mod cards;
 mod collections;
+mod display;
 mod input;
 mod menu;
 mod network;

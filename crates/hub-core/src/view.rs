@@ -222,6 +222,7 @@ pub enum ViewIcon {
     Captures,
     Settings,
     Interface,
+    Display,
     Sound,
     Network,
     /// A network without a cable: how well it is heard, from 1 to 4 or not at all, and whether it takes

@@ -2,8 +2,9 @@
 
 use hub_traits::{NavInput, Target as Pick, Way};
 
-use crate::asking::{About, BiosQuestion, BiosStage, LEAVE, SIGN_IN};
+use crate::asking::{About, BiosQuestion, BiosStage, KEEP, LEAVE, SIGN_IN};
 use crate::cues::Place;
+use crate::display::DisplayRequest;
 use crate::edits::Target;
 use crate::layout::ViewType;
 use crate::music::MusicAction;
@@ -276,6 +277,13 @@ impl AppState {
                     let open = SettingsRequest::Network(NetworkRequest::SignIn);
                     return Some(Effect::Settings(open));
                 }
+                (About::KeepingDisplay, answer) => {
+                    let request = match answer {
+                        KEEP => DisplayRequest::Keep,
+                        _ => DisplayRequest::Back,
+                    };
+                    return self.answer_about_display(request);
+                }
                 (About::Bios(question), 0) if question.stage != BiosStage::Looking => {
                     let question = question.clone();
                     self.stop_asking();
@@ -283,10 +291,18 @@ impl AppState {
                 }
                 _ => self.stop_asking(),
             },
+            NavInput::Back if matches!(asking.about, About::KeepingDisplay) => {
+                return self.answer_about_display(DisplayRequest::Back);
+            }
             NavInput::Back => self.stop_asking(),
             _ => {}
         }
         None
+    }
+
+    fn answer_about_display(&mut self, request: DisplayRequest) -> Option<Effect> {
+        self.stop_asking();
+        Some(Effect::Settings(SettingsRequest::Display(request)))
     }
 
     /// Shows the file browser for the folder that has BIOS files, over whatever is showing.

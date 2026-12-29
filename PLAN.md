@@ -3,7 +3,7 @@
 Đích đến là [issue #2](https://github.com/zen8labs/Credenza/issues/2): một máy Linux không có desktop, đăng nhập ở dòng lệnh, chạy `credenza`, và thấy Home.
 Khi đó không còn GNOME lo bàn phím, mạng, màn hình và âm thanh, nên Credenza phải tự có những phần đó.
 
-**Trạng thái (2026-12-29):** phạm vi đã được duyệt (mục 1). Bản chi tiết này **chờ duyệt; chưa có code nào được đưa vào**.
+**Trạng thái (2026-12-29):** đã được duyệt. Giai đoạn 0 đến 5 đã làm xong, mỗi giai đoạn trên một nhánh riêng và chỉ thử trong máy ảo. **Chưa có gì được merge vào `main`.**
 
 | Mục | |
 |---|---|
@@ -313,12 +313,12 @@ Chỉ compositor chạm được vào màn hình, nên phần thực thi nằm �
 
 **Cách làm**
 
-- [ ] 5.1 `hub-core/src/display.rs`: hàm thuần chọn màn hình và chế độ từ những gì đang cắm và những gì đã nhớ. Test mọi dòng của bảng bên dưới
-- [ ] 5.2 `hub-pipe`: `Said::Displays` (màn hình, tên, các chế độ, cái đang dùng), `Asked::Display { display, mode, trial }`, `Asked::KeepDisplay`
-- [ ] 5.3 `hub-compositor`: đọc EDID và chế độ; đổi chế độ, đổi màn hình; đếm 15 giây
-- [ ] 5.4 Hub gửi lựa chọn trước khi compositor bật màn hình lần đầu, để hình không nháy hai lần. Không có gì được gửi trong nửa giây thì dùng mặc định
-- [ ] 5.5 Trang ở `hub-core`, lưu ở `hub-store`, tên trong `config.rs`
-- [ ] 5.6 Chạy lồng: chọn màn hình cho cửa sổ toàn màn hình
+- [x] 5.1 `hub-core/src/display.rs`: hàm thuần chọn màn hình và chế độ từ những gì đang cắm và những gì đã nhớ. Test mọi dòng của bảng bên dưới
+- [x] 5.2 `hub-pipe`: `Said::Displays` (màn hình, tên, các chế độ, cái đang dùng), `Asked::Display { display, mode, trial }`, `Asked::KeepDisplay`
+- [x] 5.3 `hub-compositor`: đọc EDID và chế độ; đổi chế độ, đổi màn hình; đếm 15 giây
+- [x] 5.4 Hub gửi lựa chọn trước khi compositor bật màn hình lần đầu, để hình không nháy hai lần. Không có gì được gửi trong nửa giây thì dùng mặc định
+- [x] 5.5 Trang ở `hub-core`, lưu ở `hub-store`, tên trong `config.rs`
+- [x] 5.6 Chạy lồng: chọn màn hình cho cửa sổ toàn màn hình
 
 | Chuyện xảy ra | Kết quả mong muốn |
 |---|---|
@@ -332,6 +332,17 @@ Chỉ compositor chạm được vào màn hình, nên phần thực thi nằm �
 **Thử:** mọi dòng trên, với Hub, game toàn màn hình, game decorated và video.
 
 **Xong khi** mọi dòng đúng, và cắm rút 20 lần liền không mất game.
+
+**Kết quả** (2026-12-29, chỉ trong máy ảo; ADR-0096): xong 5.1 đến 5.6, mọi dòng của bảng đều đúng. Cắm rút đã thử với game và phim, cả hai kiểu hiển thị; đổi độ phân giải khi đang quay chỉ thử với game decorated.
+
+- Máy ảo có hai màn hình, QEMU tự cắm và rút (`vm.sh plug`, `vm.sh pull`), nên kernel thấy như rút cáp thật. Cắm rút 20 lần liền khi đang chơi: game, Hub và compositor vẫn là các tiến trình cũ.
+- Khác kế hoạch ở 5.1: hàm chọn màn hình nằm ở `hub-compositor`, vì compositor phải chọn được cả khi Hub bận hoặc đã chết. Hub chỉ gửi tất cả những gì đã nhớ.
+- Khác kế hoạch ở 5.2: không có `KeepDisplay`. Giữ lại là gửi cùng lựa chọn mà không có `trial`.
+- Nhiều màn hình không có số sê-ri. Khi đó cổng là một phần của tên, để phân biệt được hai màn giống nhau.
+- Tìm ra và đã sửa khi thử: compositor sập khi cửa sổ sang màn hình khác của desktop; overlay sai cỡ khi đổi độ phân giải; phim để lại rác ở viền sau khi đổi cỡ.
+- Chạy lồng đã thử với `mutter` của GNOME. `labwc` bỏ qua yêu cầu đổi màn của cửa sổ đã toàn màn hình.
+- Bộ thử chung (game và phim, trực tiếp và lồng, toàn màn hình và decorated, có quay): không rớt khung nào, cả 8 video xem được và có tiếng.
+- Chưa thử: màn hình thật, màn hình có số sê-ri (chỉ có trong test), chế độ bị card từ chối, tivi thức dậy chậm. Các cổng nối vào card đồ họa thứ hai của laptop chưa dùng được.
 
 **Sau đó: HDR.** smithay 0.7.1 không có gì cho HDR, nên phải tự làm từ màu của khung hình đến thuộc tính DRM. Có kế hoạch riêng khi đến lượt; máy ảo không thử được phần này.
 

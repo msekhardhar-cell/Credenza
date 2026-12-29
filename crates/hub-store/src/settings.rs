@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use hub_core::{
-    ClockStyle, ContentKind, DateStyle, FolderUse, GamepadStyle, KeyLayout, KeyboardStyle,
-    Language, Layout, MouseStyle, Music, MusicPlace, Output, PcGame, Query, Service, TimeStyle,
-    TimeZone, Vibration, Volumes,
+    ClockStyle, ContentKind, DateStyle, DisplayChoice, DisplayMode, FolderUse, GamepadStyle,
+    KeyLayout, KeyboardStyle, Language, Layout, MouseStyle, Music, MusicPlace, Output, PcGame,
+    Query, Service, TimeStyle, TimeZone, Vibration, Volumes,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,7 @@ const SOUND_VOLUME: &str = "volume.sounds";
 const MUSIC_VOLUME: &str = "volume.music";
 const OUTPUT: &str = "output";
 const KEYBOARD: &str = "keyboard";
+const DISPLAYS: &str = "displays";
 const MOUSE: &str = "mouse";
 const GAMEPADS: &str = "gamepads";
 const LAYOUT: &str = "layout";
@@ -122,6 +123,22 @@ impl From<KeyboardStyle> for StoredKeyboard {
             rate: style.rate,
         }
     }
+}
+
+/// How the choice of displays is written.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct StoredDisplays {
+    chosen: Option<String>,
+    modes: BTreeMap<String, StoredMode>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredMode {
+    width: u32,
+    height: u32,
+    /// In thousandths of a hertz.
+    refresh: u32,
 }
 
 /// How the mouse is written.
@@ -403,6 +420,41 @@ impl Settings {
         self.put_json(KEYBOARD, own);
     }
 
+    /// What displays are chosen.
+    pub fn displays(&self) -> DisplayChoice {
+        let stored: StoredDisplays = self.json(DISPLAYS).unwrap_or_default();
+        let modes = stored.modes.into_iter().map(|(id, stored)| {
+            let mode = DisplayMode {
+                width: stored.width,
+                height: stored.height,
+                refresh: stored.refresh,
+            };
+            (id, mode)
+        });
+        DisplayChoice {
+            display: stored.chosen,
+            modes: modes.collect(),
+        }
+    }
+
+    /// Stores what displays are chosen.
+    pub fn set_displays(&mut self, choice: DisplayChoice) {
+        let is_own = choice != DisplayChoice::default();
+        let modes = choice.modes.into_iter().map(|(id, mode)| {
+            let stored = StoredMode {
+                width: mode.width,
+                height: mode.height,
+                refresh: mode.refresh,
+            };
+            (id, stored)
+        });
+        let own = StoredDisplays {
+            chosen: choice.display,
+            modes: modes.collect(),
+        };
+        self.put_json(DISPLAYS, is_own.then_some(own));
+    }
+
     /// How the mouse is set up.
     pub fn mouse(&self) -> MouseStyle {
         let stored: StoredMouse = self.json(MOUSE).unwrap_or_default();
@@ -545,6 +597,25 @@ pub(crate) mod tests {
         assert_eq!(again(&settings).pc_games(), games);
         settings.set_pc_games(&[]).unwrap();
         assert!(again(&settings).pc_games().is_empty());
+    }
+
+    #[test]
+    fn displays_are_kept_also_those_that_are_gone() {
+        let mut settings = empty();
+        assert_eq!(settings.displays(), DisplayChoice::default());
+        let mode = DisplayMode {
+            width: 1920,
+            height: 1080,
+            refresh: 59_940,
+        };
+        let choice = DisplayChoice {
+            display: Some("DEL-A0B1-7".into()),
+            modes: [("DEL-A0B1-7".into(), mode), ("eDP-1".into(), mode)].into(),
+        };
+        settings.set_displays(choice.clone());
+        assert_eq!(again(&settings).displays(), choice);
+        settings.set_displays(DisplayChoice::default());
+        assert!(!settings.values.contains_key(DISPLAYS));
     }
 
     #[test]

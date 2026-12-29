@@ -9,7 +9,10 @@ use smithay::backend::renderer::element::RenderElement;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Physical, Size};
 
+use hub_pipe::compositor::{Display, DisplayMode};
+
 use crate::backend::{MouseStyle, Shown};
+use crate::displays::{Looked, Wanted};
 use crate::screen::Screen;
 
 /// Which there cannot be.
@@ -21,6 +24,16 @@ impl Direct {
     }
 
     pub fn set_mouse(&mut self, _: MouseStyle) {
+        match *self {}
+    }
+
+    pub fn look(&mut self, wanted: &Wanted) -> Looked {
+        // As with frames: nothing else would ask.
+        let _ = wanted.attempts(&[]);
+        match *self {}
+    }
+
+    pub fn displays(&self) -> (Vec<Display>, Option<(String, DisplayMode)>) {
         match *self {}
     }
 

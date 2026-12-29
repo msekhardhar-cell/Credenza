@@ -37,6 +37,7 @@ mod config;
 mod connections;
 mod covers;
 mod dirs;
+mod displays;
 mod enrichment;
 mod first_installs;
 mod folders;
@@ -240,6 +241,8 @@ fn run_on(
         setup.display.fullscreen = fullscreen;
     }
     if let Some(screen) = &screen {
+        // Before the first picture, so that it does not go from one display to another.
+        screen.say(hub_players::compositor::displays(&setup.displays, false));
         // Its window opens with the first frame of Hub.
         screen.fill(setup.display.fullscreen);
     }

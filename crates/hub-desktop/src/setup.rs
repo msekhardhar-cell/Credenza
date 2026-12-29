@@ -1,8 +1,9 @@
 //! What the user's settings come down to.
 
 use hub_core::{
-    ACCENTS, DEFAULT_SIZE, FolderUse, Folders, GamepadStyle, KeyboardStyle, Language, MouseStyle,
-    MusicPlace, Output, PcGame, SIZES, Service, Soundtrack, TimeStyle, Volumes,
+    ACCENTS, DEFAULT_SIZE, DisplayChoice, FolderUse, Folders, GamepadStyle, KeyboardStyle,
+    Language, MouseStyle, MusicPlace, Output, PcGame, SIZES, Service, Soundtrack, TimeStyle,
+    Volumes,
 };
 use hub_display::window::zoom::Display;
 use hub_library::Roots;
@@ -23,6 +24,8 @@ pub struct Setup {
     pub language: Language,
     /// How Hub uses the screen.
     pub display: Display,
+    /// What Hub shows on.
+    pub displays: DisplayChoice,
     /// The color of what is on or chosen.
     pub accent: [u8; 3],
     /// How dates and times are shown.
@@ -85,6 +88,7 @@ impl Setup {
                 fullscreen: settings.fullscreen().unwrap_or(true),
                 size: nearest_size(settings.size().unwrap_or(DEFAULT_SIZE)),
             },
+            displays: settings.displays(),
             music,
             output: settings.output(),
             keyboard: settings.keyboard(),

@@ -66,6 +66,7 @@ use smithay::wayland::viewporter::ViewporterState;
 use crate::arrow::Arrow;
 use crate::backend::{Backend, MouseStyle};
 use crate::capture::Captures;
+use crate::displays::{Wanted, Wishes};
 use crate::glow::Glow;
 use crate::input::Pointer;
 use crate::lock::Lock;
@@ -84,6 +85,8 @@ pub struct Screen {
     pub(crate) backend: Backend,
     pub(crate) damage: OutputDamageTracker,
     pub(crate) output: Output,
+    /// Which display that is to be.
+    pub(crate) wishes: Wishes,
     /// Which part of it the player has.
     region: Region,
     /// Whether what is around the player has its colors.
@@ -215,6 +218,7 @@ impl Screen {
             damage: backend.damage(),
             backend,
             output,
+            wishes: Wishes::default(),
             region: Region::Whole,
             has_glow: false,
             glow: None,
@@ -313,6 +317,11 @@ impl Screen {
                 },
             },
             Asked::Fullscreen { on } => self.backend.set_fullscreen(on),
+            Asked::Display {
+                display,
+                modes,
+                trial,
+            } => self.want(Wanted { display, modes }, trial),
             Asked::Keyboard {
                 layout,
                 variant,

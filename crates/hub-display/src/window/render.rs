@@ -290,6 +290,7 @@ fn icon_name(icon: ViewIcon) -> &'static str {
         ViewIcon::Captures => "captures",
         ViewIcon::Settings | ViewIcon::Player => "settings",
         ViewIcon::Interface => "interface",
+        ViewIcon::Display => "display",
         ViewIcon::Sound => "sound",
         ViewIcon::Network => "wifi-4",
         ViewIcon::Wifi(strength, is_locked) => match (strength, is_locked) {

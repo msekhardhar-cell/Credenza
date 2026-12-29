@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use calloop::LoopHandle;
+use hub_pipe::compositor::{Display, DisplayMode};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
 use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, GbmBufferedSurface};
@@ -21,7 +22,7 @@ use smithay::backend::session::{Event as SessionEvent, Session};
 use smithay::backend::udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu};
 use smithay::output::Mode as OutputMode;
 use smithay::reexports::drm::control::connector::{self, Interface};
-use smithay::reexports::drm::control::{Device, Mode, ModeTypeFlags, crtc};
+use smithay::reexports::drm::control::{Device, Mode, ModeFlags, ModeTypeFlags, crtc, property};
 use smithay::reexports::input::event::{DeviceEvent, EventTrait};
 use smithay::reexports::input::{
     AccelProfile, Device as InputDevice, Event as InputEventOf, Libinput,
@@ -30,6 +31,8 @@ use smithay::reexports::rustix::fs::OFlags;
 use smithay::utils::{DeviceFd, Physical, Size};
 
 use crate::backend::{Backend, MouseStyle, Shown};
+use crate::displays::{Looked, Wanted};
+use crate::edid;
 use crate::screen::Screen;
 
 /// How large the screen is taken to be while there is none.
@@ -42,17 +45,30 @@ const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 type Surface = GbmBufferedSurface<GbmAllocator<DrmDeviceFd>, ()>;
 
+/// A display that is connected.
+struct Connected {
+    connector: connector::Handle,
+    display: Display,
+    /// What the kernel calls the modes of the display, in the same order.
+    modes: Vec<Mode>,
+}
+
 /// The display that shows something.
 struct Lit {
     connector: connector::Handle,
     surface: Surface,
+    id: String,
+    mode: DisplayMode,
 }
 
 pub struct Direct {
     renderer: GlesRenderer,
     gbm: GbmDevice<DrmDeviceFd>,
-    /// None while no display is connected.
+    connected: Vec<Connected>,
+    /// None while no display is connected, or it is not known yet which one is wanted.
     lit: Option<Lit>,
+    /// What was tried for that, the best first.
+    tried: Vec<(connector::Handle, String, DisplayMode)>,
     size: Size<i32, Physical>,
     refresh: Option<i32>,
     input: Libinput,
@@ -128,15 +144,17 @@ impl Direct {
         switched.map_err(|error| failed(error.to_string()))?;
         let plugged = events.insert_source(UdevBackend::new(&seat)?, |event, (), screen| {
             if let UdevEvent::Changed { .. } = event {
-                screen.plugged();
+                screen.look_again();
             }
         });
         plugged.map_err(|error| failed(error.to_string()))?;
 
-        let mut direct = Self {
+        Ok(Self {
             renderer,
             gbm,
+            connected: Vec::new(),
             lit: None,
+            tried: Vec::new(),
             size: USUAL_SIZE.into(),
             refresh: None,
             input,
@@ -146,9 +164,7 @@ impl Direct {
             is_on: true,
             has_failed: false,
             drm,
-        };
-        direct.look();
-        Ok(direct)
+        })
     }
 
     pub fn renderer(&mut self) -> &mut GlesRenderer {
@@ -186,55 +202,153 @@ impl Direct {
         }
     }
 
-    /// Finds out which displays are connected, and shows on one of them. Returns whether that is
-    /// another one than before.
-    fn look(&mut self) -> bool {
-        let wanted = self.connected();
-        let was = self.lit.as_ref().map(|lit| lit.connector);
-        if was == wanted.as_ref().map(|(connector, ..)| *connector) {
-            return false;
+    /// Finds out which displays are connected, and shows on the one that this `wanted` means now.
+    pub fn look(&mut self, wanted: &Wanted) -> Looked {
+        // It is found out once this console is on again.
+        if !self.is_on {
+            return Looked::default();
         }
+        self.connected = self.find();
+        let displays: Vec<_> = self.connected.iter().map(|it| it.display.clone()).collect();
+        let attempts = wanted.attempts(&displays);
+        let to_try: Vec<_> = attempts
+            .iter()
+            .map(|(at, mode)| {
+                (
+                    self.connected[*at].connector,
+                    displays[*at].id.clone(),
+                    *mode,
+                )
+            })
+            .collect();
+        let shows = self.lit.as_ref();
+        let shows = shows.map(|lit| (lit.connector, lit.id.clone(), lit.mode));
+        // One that is not the best was shown on after the better ones were tried.
+        if shows.is_some() && (to_try.first() == shows.as_ref() || to_try == self.tried) {
+            self.tried = to_try;
+            return Looked::default();
+        }
+        let was_dark = shows.is_none();
+        self.tried = to_try;
         // Another display can only have what this one lets go of.
         self.lit = None;
-        let Some((connector, name, mode)) = wanted else {
-            tracing::info!("no display is connected");
-            return true;
-        };
-        match self.light(connector, mode) {
-            Ok(surface) => {
-                let shown = OutputMode::from(mode);
-                tracing::info!(name, size = ?shown.size, refresh = shown.refresh, "showing on this display");
-                self.size = shown.size;
-                self.refresh = Some(shown.refresh);
-                self.lit = Some(Lit { connector, surface });
+        for (nth, (at, mode)) in attempts.into_iter().enumerate() {
+            let Connected {
+                connector,
+                display,
+                modes,
+            } = &self.connected[at];
+            let (connector, name, id) = (*connector, display.name.clone(), display.id.clone());
+            let of_kernel = display.modes.iter().position(|other| *other == mode);
+            let Some(of_kernel) = of_kernel.map(|at| modes[at]) else {
+                continue;
+            };
+            match self.light(connector, of_kernel) {
+                Ok(surface) => {
+                    let shown = OutputMode::from(of_kernel);
+                    tracing::info!(name, id, size = ?shown.size, refresh = shown.refresh, "showing on this display");
+                    self.size = shown.size;
+                    self.refresh = Some(shown.refresh);
+                    self.lit = Some(Lit {
+                        connector,
+                        surface,
+                        id,
+                        mode,
+                    });
+                    return Looked {
+                        is_other: true,
+                        is_refused: nth > 0,
+                    };
+                }
+                Err(error) => tracing::warn!(name, id, ?mode, "it does not show that: {error:#}"),
             }
-            Err(error) => tracing::error!(name, "nothing can be shown: {error:#}"),
         }
-        true
+        tracing::info!(connected = displays.len(), "no display shows anything");
+        Looked {
+            is_other: !was_dark,
+            is_refused: !displays.is_empty(),
+        }
     }
 
-    /// The display to show on: one that is not built in, if there is one.
-    fn connected(&self) -> Option<(connector::Handle, String, Mode)> {
-        let resources = self.drm.resource_handles().ok()?;
+    /// The displays there are, and which one shows, and how.
+    pub fn displays(&self) -> (Vec<Display>, Option<(String, DisplayMode)>) {
+        let all = self.connected.iter().map(|it| it.display.clone());
+        let shown = self.lit.as_ref().map(|lit| (lit.id.clone(), lit.mode));
+        (all.collect(), shown)
+    }
+
+    /// The displays that are connected, by where they are.
+    fn find(&self) -> Vec<Connected> {
+        let Ok(resources) = self.drm.resource_handles() else {
+            return Vec::new();
+        };
         let handles = resources.connectors().iter();
         let infos = handles.filter_map(|handle| self.drm.get_connector(*handle, true).ok());
-        let mut infos: Vec<_> = infos
-            .filter(|info| info.state() == connector::State::Connected)
-            .collect();
-        infos.sort_by_key(|info| {
-            let is_built_in = matches!(
-                info.interface(),
-                Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
-            );
-            (is_built_in, info.interface_id())
+        let infos = infos.filter(|info| info.state() == connector::State::Connected);
+        let mut all: Vec<Connected> = infos.map(|info| self.describe(&info)).collect();
+        all.sort_by(|one, other| one.display.port.cmp(&other.display.port));
+        // Some makers give all of a model the same serial number.
+        for at in 1..all.len() {
+            let (before, rest) = all.split_at_mut(at);
+            let display = &mut rest[0].display;
+            if before.iter().any(|other| other.display.id == display.id) {
+                display.id = format!("{}@{}", display.id, display.port);
+            }
+        }
+        all
+    }
+
+    fn describe(&self, info: &connector::Info) -> Connected {
+        let port = format!("{}-{}", info.interface().as_str(), info.interface_id());
+        let said = self.edid(info.handle()).and_then(|edid| edid::read(&edid));
+        let (id, name) = match said {
+            Some(said) if said.has_serial => (said.id, said.name),
+            // Two of the same model are told apart by where they are.
+            Some(said) => (format!("{}@{port}", said.id), said.name),
+            None => (port.clone(), None),
+        };
+        // One that shows every other line at a time is for old televisions, and most cards do not.
+        let is_whole = |mode: &&Mode| !mode.flags().contains(ModeFlags::INTERLACE);
+        let mut modes: Vec<_> = info.modes().iter().filter(is_whole).copied().collect();
+        // The kernel has the best first otherwise.
+        modes.sort_by_key(|mode| !mode.mode_type().contains(ModeTypeFlags::PREFERRED));
+        let mut shown: Vec<DisplayMode> = Vec::new();
+        modes.retain(|mode| {
+            let mode = shown_as(*mode);
+            let is_new = !shown.contains(&mode);
+            shown.extend(is_new.then_some(mode));
+            is_new
         });
-        infos.iter().find_map(|info| {
-            let preferred = |mode: &&Mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED);
-            let modes = info.modes();
-            let mode = modes.iter().find(preferred).or_else(|| modes.first())?;
-            let name = format!("{}-{}", info.interface().as_str(), info.interface_id());
-            Some((info.handle(), name, *mode))
-        })
+        Connected {
+            connector: info.handle(),
+            display: Display {
+                id,
+                name: name.unwrap_or_else(|| port.clone()),
+                port,
+                built_in: matches!(
+                    info.interface(),
+                    Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
+                ),
+                modes: shown,
+            },
+            modes,
+        }
+    }
+
+    /// What the display at `connector` says of itself, if it does.
+    fn edid(&self, connector: connector::Handle) -> Option<Vec<u8>> {
+        let properties = self.drm.get_properties(connector).ok()?;
+        for (handle, value) in &properties {
+            let info = self.drm.get_property(*handle).ok()?;
+            if info.name().to_bytes() == b"EDID" {
+                let property::Value::Blob(blob) = info.value_type().convert_value(*value) else {
+                    return None;
+                };
+                // There is none while nothing is connected.
+                return (blob != 0).then(|| self.drm.get_property_blob(blob).ok())?;
+            }
+        }
+        None
     }
 
     /// Has the display at `connector` show what is drawn from now on.
@@ -330,9 +444,17 @@ impl Direct {
         if let Err(error) = self.drm.activate(true) {
             tracing::error!(%error, "the screen cannot be had again");
         }
-        // What was on its way is gone, and another display may be there now.
+        // What was on its way is gone.
         self.lit = None;
-        self.look();
+    }
+}
+
+fn shown_as(mode: Mode) -> DisplayMode {
+    let (width, height) = mode.size();
+    DisplayMode {
+        width: width.into(),
+        height: height.into(),
+        refresh: OutputMode::from(mode).refresh.unsigned_abs(),
     }
 }
 
@@ -384,15 +506,11 @@ impl Screen {
             direct.switch(on);
         }
         self.focus(on);
-        self.resize();
-        self.wanted();
-    }
-
-    fn plugged(&mut self) {
-        if self.direct().is_some_and(Direct::look) {
-            self.resize();
-            self.wanted();
+        if on {
+            // Another display may be there now.
+            self.look_again();
         }
+        self.wanted();
     }
 
     /// Goes to another console, if `number` is the one of a key for that.

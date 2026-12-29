@@ -126,7 +126,7 @@ scripts/vm/trial.sh direct decorated <file in the machine> 9 record
 ```
 
 A trial starts Hub at the console, plays the file, and leaves pictures, the log and the video in `target/vm/trials`. `nested` in place of `direct` has a small
-compositor stand in for a desktop. `inside/wifi.sh` and `inside/bluetooth.sh` there make networks and radios that only the kernel has, and `inside/devices.py` a gamepad and a mouse. The data folder there is `~/data`, and `scripts/vm/inside/setup.sh` says where the content is.
+compositor stand in for a desktop. `inside/wifi.sh` and `inside/bluetooth.sh` there make networks and radios that only the kernel has, and `inside/devices.py` a gamepad and a mouse. `vm.sh plug 2 1920x1080` and `vm.sh pull 2` do so with the second display, and with the first by `1`. The data folder there is `~/data`, and `scripts/vm/inside/setup.sh` says where the content is.
 
 There is no graphics card in it, so the processor draws. That tells nothing about speed, except of two trials next to each other, and nothing about drivers.
 
@@ -413,7 +413,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   Wayland nor X11, it starts the compositor with `--direct`. *Why:* a machine for the living room needs no desktop below Credenza, and the compositor had all of its screen already.
   - *One seam:* `Backend` in the `hub-compositor` is a window or the screen itself (`direct.rs`). Layers, regions, the overlay, recording and the pace know nothing of which it is. libseat gives it the card and
     the devices, also in a unit of systemd; it draws with OpenGL into GBM and flips pages. `DrmOutputManager` of smithay does more, for several displays, which there are not.
-  - *One display:* the one that is plugged in from outside before the one that is built in, with the mode it prefers. Without any, everything goes on at 60 Hz and shows once there is one.
+  - *One display:* the one that is plugged in from outside before the one that is built in, with the mode it prefers, unless something else is chosen (ADR-0096). Without any, everything goes on at 60 Hz and shows once there is one.
   - *The pointer* is drawn by the compositor, as nobody else does. *Ctrl+Alt+F1 to F12* go to other consoles; meanwhile nothing is drawn or heard, and what is played goes on.
   - *When Hub ends, what is played does too*, unlike on a desktop (ADR-0035): it had the only screen, and a new Hub could not have it. Players are asked to end first, so nothing is lost. If Hub crashes,
     the compositor ends as well, and the console is back.
@@ -471,6 +471,25 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Tried* in a virtual machine, where the radios are the kernel's (`mac80211_hwsim`, `hci_vhci`): open networks, WPA2, WPA3, hidden ones, wrong passwords, a network that goes away, a cable that is pulled out, wrong addresses, signing in; pairing without
     a code, with one to compare and one to type, saying no, a device that is gone, BlueZ ending in between; WPA3 and pairing with a virtual gamepad only; the crate alone in the sandbox of a Flatpak. *Not tried:* any real
     radio, network or device, and the Flatpak as a whole.
+- **0096 — What to show on is chosen in Hub**, in *Settings › Display*: the display, its resolution and its refresh rate. On a desktop only which display Hub fills, and only if there are several.
+  *Why:* without a desktop nobody else can, and a television often prefers a mode that is not the best one for games. One display shows; the others are off.
+  - *The `hub-compositor` decides*, as displays come and go while Hub is busy or gone. Hub tells it everything that was chosen (`display` in [`docs/PIPE.md`](./docs/PIPE.md)), before its first picture, so that a display is
+    lit once. Nothing is said for half a second: it does as if nothing was chosen. `displays.rs` has the order as a pure function, `Wanted::attempts`.
+  - *The order:* the one that is chosen, then those plugged in from outside, then the one that is built in; each with the mode chosen for it if it has that, and else with what it prefers. What the card refuses is passed over.
+    A rate counts as the one chosen if it is within half a hertz. Interlaced modes are left out. Plugging in another one does not disturb the one that shows, if that is still the first in this order.
+  - *Known by its EDID:* maker, model and serial number. Many have no number, and two of the same kind are then told apart by where they are plugged in. So such a one is another display in another socket.
+    On a desktop it is only known by its socket, as Wayland says no more; that is why what is chosen there is not the same choice as without one.
+  - *Trying it out:* whatever is chosen in the page is on trial for 15 seconds, and goes back unless it is kept. The compositor counts, so it does also if Hub hangs. What is set by the command line counts at once.
+  - *Without any display* everything goes on, and Hub keeps what it knew, so that the page is still there afterwards.
+  - *Recording ends* when the picture gets another size, and the video is complete. It goes on over a change of the display alone. An encoder takes one size, and nobody asked for a second video.
+  - *What the desktop has is asked over a connection of its own* (`desktop.rs`). Over that of the window, winit took our displays for its own when that moved to another one, and the compositor broke.
+  - *The overlay takes its size from the screen that there is*, not from the one at the start. What is around a player is drawn once more after a change: where the processor draws, Mesa has the old size for one frame.
+  - *mpv clears its borders* with a color that is see-through (`background-color`). With `border-background=none` it left there what was in the memory, once its window had another size.
+  - *Left out:* something else on a second display, the same on two, turning the picture, scaling (the size of the interface does that), a variable refresh rate, and HDR, which gets a plan of its own.
+    Only the displays of the first graphics card are used, so not those that a notebook has on its second one.
+  - *Tried* in a virtual machine with two displays, plugged in and out by QEMU as a cable would be: going from one to the other, to none and back with a game and a film, in full screen and decorated; a start without any; twenty times in a row during a game; a decorated game that was recorded while the resolution changed; from 720 to 2160
+    lines and back under an open overlay, a comic and the `music-player`; choosing while Hub was stopped, and while another console showed; on a desktop with `mutter`, which is that of GNOME. *Measured* before and after: half of the frames wait as long, to within a millisecond, and none was lost.
+    `labwc`, another desktop, does not move a window that fills a display already. *Not tried:* any real display, so neither a serial number (only in tests) nor a mode that is refused, nor a television that is slow to wake up.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and
