@@ -16,7 +16,7 @@ In the Flatpak it is `flatpak run io.github.magiskboy.Credenza`, and in this rep
 | `… scan` | Looks for new content, and ends when that is done |
 | `… status`, `status --json` | Says whether Credenza runs, which tab is open and what plays |
 | `… overlay` | Opens the overlay over what is being played, or closes it |
-| `… quit` | Ends Credenza; what is being played goes on |
+| `… quit` | Ends Credenza; what is being played goes on, but ends too [without a desktop](./CONSOLE.md) |
 | `… config …` | Settings, see below |
 | `… theme …` | Making a theme, see [`THEMES.md`](./THEMES.md) |
 | `--version`, `--help` | |

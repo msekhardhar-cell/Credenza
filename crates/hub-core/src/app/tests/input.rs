@@ -1,4 +1,5 @@
 use super::*;
+use crate::Ending;
 use crate::edits::{Edit, Field};
 
 #[test]
@@ -287,6 +288,38 @@ fn leaving_has_to_be_confirmed() {
     assert!(view.dialog.is_none());
     assert_eq!(press(&mut app, &[Back, Right, Back]), None);
     assert_eq!(app.view().zone, Zone::Tabs, "going back is staying");
+    assert_eq!(press(&mut app, &LEAVING), Some(Effect::Quit));
+}
+
+#[test]
+fn the_computer_ends_with_hub_only_where_it_can_be_told() {
+    let mut app = AppState::new(library());
+    app.handle_input(Back);
+    let options = app.view().dialog.unwrap().options;
+    assert_eq!(options, ["Stay", "Leave"]);
+    assert_eq!(
+        press(&mut app, &[Right, Right, Confirm]),
+        Some(Effect::Quit)
+    );
+
+    let mut app = AppState::new(library());
+    app.set_preferences(Preferences {
+        ends_computer: true,
+        ..Preferences::default()
+    });
+    let end = |app: &mut AppState, steps: &[NavInput]| {
+        let ended = press(app, steps);
+        // The question is over, as the system may say no.
+        assert!(app.view().dialog.is_none());
+        match ended {
+            Some(Effect::Settings(SettingsRequest::EndComputer(ending))) => ending,
+            other => panic!("{other:?} is not the end of the computer"),
+        }
+    };
+    let restart = end(&mut app, &[Back, Right, Right, Confirm]);
+    assert_eq!(restart, Ending::Restart);
+    let off = end(&mut app, &[Back, Right, Right, Right, Right, Confirm]);
+    assert_eq!(off, Ending::TurnOff);
     assert_eq!(press(&mut app, &LEAVING), Some(Effect::Quit));
 }
 

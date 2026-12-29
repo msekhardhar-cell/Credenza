@@ -149,8 +149,8 @@ pub struct Texts {
 
     /// Whether to leave Hub.
     pub leave_question: &'static str,
-    /// The answers: no, and yes.
-    pub leave_options: [&'static str; 2],
+    /// The answers: no, yes, and yes with the computer: that it starts again, or goes off.
+    pub leave_options: [&'static str; 4],
 
     /// BIOS files.
     pub bios: BiosTexts,
@@ -752,6 +752,8 @@ pub struct MessageTexts {
     /// A change that counts only until Hub is closed, and why.
     pub not_kept: fn(&dyn Display) -> String,
     pub nothing_changed: fn(&dyn Display) -> String,
+    /// Why the computer neither starts again nor goes off.
+    pub computer_stays: fn(&dyn Display) -> String,
     /// The folder, and the error.
     pub cannot_open: fn(&dyn Display, &dyn Display) -> String,
     /// A core or shader that was chosen for a game that starts, and is gone.

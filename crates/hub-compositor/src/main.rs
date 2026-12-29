@@ -192,13 +192,15 @@ fn in_window(events: &EventLoop<'static, Screen>, windowed: bool) -> Result<Scre
         Ok(displays) => {
             handle
                 .insert_source(displays, |displays, (), screen| {
-                    let (Event::Msg(displays), Backend::Window(window)) =
-                        (displays, &mut screen.backend)
-                    else {
-                        return;
+                    let Event::Msg(displays) = displays else {
+                        // winit does not say it, and what is played would go on unseen.
+                        tracing::info!("the desktop is gone");
+                        return screen.stop();
                     };
-                    window.set_displays(displays);
-                    screen.look_again();
+                    if let Backend::Window(window) = &mut screen.backend {
+                        window.set_displays(displays);
+                        screen.look_again();
+                    }
                 })
                 .map_err(|error| insert(error.to_string()))?;
         }

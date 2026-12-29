@@ -58,7 +58,7 @@ mod typing;
 pub mod view;
 
 pub use app::{AppState, Effect, Tab};
-pub use asking::{BiosQuestion, BiosStage, Lack};
+pub use asking::{BiosQuestion, BiosStage, Ending, Lack};
 pub use bluetooth::{
     Bluetooth, BluetoothDevice, BluetoothKind, BluetoothRequest, BluetoothTrouble, PairingCode,
     PairingQuestion,

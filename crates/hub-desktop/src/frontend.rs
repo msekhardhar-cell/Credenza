@@ -45,6 +45,7 @@ use crate::key_and_mouse::KeysAndMouse;
 use crate::lookups::Lookups;
 use crate::overlay_key::OverlayKey;
 use crate::own_screen::{self, OwnScreen};
+use crate::power;
 use crate::scans::Scans;
 use crate::session::{Scan, Session};
 use crate::setup::Setup;
@@ -95,6 +96,8 @@ pub struct Frontend {
     getting: RefCell<BTreeMap<String, BiosQuestion>>,
     /// Whether Hub is to start anew once it has ended.
     restarts: Cell<bool>,
+    /// Whether the computer can be started again and turned off from here.
+    ends_computer: Cell<bool>,
     this: Weak<Self>,
 }
 
@@ -165,6 +168,7 @@ impl Frontend {
             overlay_key_timer: slint::Timer::default(),
             getting: RefCell::default(),
             restarts: Cell::default(),
+            ends_computer: Cell::default(),
             this: this.clone(),
         });
         let this = frontend.this.clone();
@@ -194,6 +198,14 @@ impl Frontend {
         frontend.appearance.on_reloaded(frontend.refresher());
         frontend.refresh();
         frontend.keys_and_mouse.look(frontend.refresher());
+        power::look(|| {
+            let _ = slint::invoke_from_event_loop(|| {
+                if let Some(frontend) = FRONTEND.with_borrow(Weak::upgrade) {
+                    frontend.ends_computer.set(true);
+                    frontend.refresh();
+                }
+            });
+        });
         FRONTEND.set(frontend.this.clone());
         frontend
     }
@@ -391,6 +403,19 @@ impl Frontend {
             SettingsRequest::Restart => {
                 self.restarts.set(true);
                 let _ = slint::quit_event_loop();
+                String::new()
+            }
+            SettingsRequest::EndComputer(ending) => {
+                match power::end(ending) {
+                    Ok(()) => {
+                        let _ = slint::quit_event_loop();
+                    }
+                    // It was not asked for in the settings.
+                    Err(error) => {
+                        let message = (self.texts().computer_stays)(&error);
+                        self.session.set_notice(&message);
+                    }
+                }
                 String::new()
             }
             SettingsRequest::OverlayKey(on) => {
@@ -1246,6 +1271,7 @@ impl Frontend {
             network: self.connections.network(),
             bluetooth: self.connections.bluetooth(),
             output: setup.output,
+            ends_computer: self.ends_computer.get(),
             hidden: self.storage.hidden.borrow().clone(),
         });
     }

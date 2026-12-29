@@ -7,12 +7,22 @@ use crate::view::{ViewDialog, Zone};
 
 /// The answer that leaves Hub, of the [`leave_options`](Texts::leave_options).
 pub(crate) const LEAVE: usize = 1;
+/// The answers after it, which are only there if the computer can be told.
+pub(crate) const RESTART: usize = 2;
+pub(crate) const TURN_OFF: usize = 3;
 /// The answer that goes on with what is tried out, of the
 /// [`keep_display_options`](crate::language::SettingsTexts::keep_display_options).
 pub(crate) const KEEP: usize = 1;
 /// The answer that opens the page of the network, of the
 /// [`sign_in_options`](crate::language::NetworkTexts::sign_in_options).
 pub(crate) const SIGN_IN: usize = 1;
+
+/// What the computer is to do once Hub has ended (ADR-0097).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ending {
+    Restart,
+    TurnOff,
+}
 
 /// What there is to say or ask about BIOS files that are missing (ADR-0048).
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -51,8 +61,10 @@ pub enum BiosStage {
 
 /// What a question is about.
 pub(crate) enum About {
-    /// Whether to leave Hub.
-    Leaving,
+    /// Whether to leave Hub, perhaps with the computer.
+    Leaving {
+        with_computer: bool,
+    },
     /// Whether to open the page that a network wants to be seen first.
     SigningIn,
     /// Whether to go on with a display that is tried out.
@@ -72,7 +84,12 @@ pub(crate) struct Asking {
 impl Asking {
     pub(crate) fn options(&self, texts: &'static Texts) -> &'static [&'static str] {
         match &self.about {
-            About::Leaving => &texts.leave_options,
+            About::Leaving {
+                with_computer: true,
+            } => &texts.leave_options,
+            About::Leaving {
+                with_computer: false,
+            } => &texts.leave_options[..RESTART],
             About::SigningIn => &texts.network.sign_in_options,
             About::KeepingDisplay => &texts.settings.keep_display_options,
             About::Bios(question) => match question.stage {
@@ -84,7 +101,7 @@ impl Asking {
 
     pub(crate) fn view(&self, texts: &'static Texts) -> ViewDialog {
         let title = match &self.about {
-            About::Leaving => texts.leave_question.into(),
+            About::Leaving { .. } => texts.leave_question.into(),
             About::SigningIn => texts.network.sign_in_question.into(),
             About::KeepingDisplay => texts.settings.keep_display_question.into(),
             About::Bios(question) => {

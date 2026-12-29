@@ -569,7 +569,7 @@ impl AppState {
     pub fn bios_question(&self) -> Option<&BiosQuestion> {
         match &self.asking.as_ref()?.about {
             About::Bios(question) => Some(question),
-            About::Leaving | About::SigningIn | About::KeepingDisplay => None,
+            About::Leaving { .. } | About::SigningIn | About::KeepingDisplay => None,
         }
     }
 

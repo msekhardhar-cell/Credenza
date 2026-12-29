@@ -32,7 +32,7 @@ pub fn command(data: Option<&Path>, fullscreen: Option<bool>) -> Result<Command>
 pub fn run(mut command: Command) -> Result<()> {
     use std::os::unix::process::CommandExt;
 
-    tracing::info!("starting anew");
+    tracing::debug!("starting anew");
     Err(command.exec()).context("starting Credenza anew")
 }
 

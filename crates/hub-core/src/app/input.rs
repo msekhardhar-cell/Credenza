@@ -2,7 +2,9 @@
 
 use hub_traits::{NavInput, Target as Pick, Way};
 
-use crate::asking::{About, BiosQuestion, BiosStage, KEEP, LEAVE, SIGN_IN};
+use crate::asking::{
+    About, BiosQuestion, BiosStage, Ending, KEEP, LEAVE, RESTART, SIGN_IN, TURN_OFF,
+};
 use crate::cues::Place;
 use crate::display::DisplayRequest;
 use crate::edits::Target;
@@ -271,7 +273,16 @@ impl AppState {
                 asking.focused = last.min(asking.focused + 1);
             }
             NavInput::Confirm => match (&asking.about, asking.focused) {
-                (About::Leaving, LEAVE) => return Some(Effect::Quit),
+                (About::Leaving { .. }, LEAVE) => return Some(Effect::Quit),
+                (About::Leaving { .. }, answer @ (RESTART | TURN_OFF)) => {
+                    let ending = match answer {
+                        RESTART => Ending::Restart,
+                        _ => Ending::TurnOff,
+                    };
+                    // Hub stays if the system says no.
+                    self.stop_asking();
+                    return Some(Effect::Settings(SettingsRequest::EndComputer(ending)));
+                }
                 (About::SigningIn, SIGN_IN) => {
                     self.stop_asking();
                     let open = SettingsRequest::Network(NetworkRequest::SignIn);
@@ -520,7 +531,9 @@ impl AppState {
             self.select_tab(0);
             return None;
         } else {
-            self.ask(About::Leaving);
+            self.ask(About::Leaving {
+                with_computer: self.preferences().ends_computer,
+            });
             return None;
         }
         self.zone = Zone::Grid;

@@ -6,8 +6,10 @@ On a machine without a desktop, log in at the console and start it:
 hub-desktop
 ```
 
-It has the whole screen then, with everything that it opens. If a desktop runs, it is a window there, as always. Quitting leads
-back to the console, and ends what is still played.
+It has the whole screen then, with everything that it opens. If a desktop runs, it is a window there, as always.
+
+Going back on *Home* asks whether to leave. *Leave* leads back to the console, and ends what is still played. *Restart computer* and *Turn off computer* do so once everything is saved; they are there if your
+user may do that without a password, as with Fedora. If another program is against it just then, Credenza stays and says why.
 
 ## What it needs
 
@@ -52,10 +54,12 @@ name and a certificate, are in the list but cannot be joined here. An address of
 ## If something goes wrong
 
 - *It does not start:* the reason is on the console.
+- *Something else goes wrong:* the log is in the journal, `journalctl --user -t credenza` for Credenza itself and `journalctl --user -t hub-compositor` for the screen.
 - *It hangs:* go to another console, log in, and end it with `pkill hub-desktop`. The first console is back then.
 
 ## What does not work
 
+- Suspending, and turning the display off when nobody is there.
 - Programs that only know X11: there is nothing to show them.
 - HDR, and more than one display at a time.
 - Displays that are connected to a second graphics card, as some sockets of notebooks are.

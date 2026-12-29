@@ -3,7 +3,7 @@
 Đích đến là [issue #2](https://github.com/zen8labs/Credenza/issues/2): một máy Linux không có desktop, đăng nhập ở dòng lệnh, chạy `credenza`, và thấy Home.
 Khi đó không còn GNOME lo bàn phím, mạng, màn hình và âm thanh, nên Credenza phải tự có những phần đó.
 
-**Trạng thái (2026-12-29):** đã được duyệt. Giai đoạn 0 đến 5 đã làm xong, mỗi giai đoạn trên một nhánh riêng và chỉ thử trong máy ảo. **Chưa có gì được merge vào `main`.**
+**Trạng thái (2026-12-29):** đã được duyệt. Mọi giai đoạn, 0 đến 6, đã làm xong, mỗi giai đoạn trên một nhánh riêng và chỉ thử trong máy ảo. **Chưa có gì được merge vào `main`.**
 
 | Mục | |
 |---|---|
@@ -360,24 +360,35 @@ Chạy lồng thì câu hỏi như hiện nay, vì tắt máy là việc của d
 
 **Cách làm**
 
-- [ ] 6.1 `hub-core`: hai lựa chọn thêm ở câu hỏi khi thoát, chỉ khi hệ thống cho phép (`CanPowerOff`, `CanReboot`)
-- [ ] 6.2 `hub-desktop/src/power.rs`: `PowerOff` và `Reboot` của logind qua D-Bus. Trước đó đóng những gì đang chạy và ghi xong `hub.db`, như khi thoát
-- [ ] 6.3 Logind từ chối, chẳng hạn vì có người khác đang đăng nhập: báo lỗi và ở lại Hub
-- [ ] 6.4 Về dòng lệnh: compositor trả lại chế độ màn hình, bàn phím và TTY. Log không in đè lên dòng lệnh
-- [ ] 6.5 Compositor hoặc Hub bị `kill -9`: TTY phải dùng lại được mà không cần khởi động lại máy
+- [x] 6.1 `hub-core`: hai lựa chọn thêm ở câu hỏi khi thoát, chỉ khi hệ thống cho phép (`CanPowerOff`, `CanReboot`)
+- [x] 6.2 `hub-desktop/src/power.rs`: `PowerOff` và `Reboot` của logind qua D-Bus. Trước đó đóng những gì đang chạy và ghi xong `hub.db`, như khi thoát
+- [x] 6.3 Logind từ chối, chẳng hạn vì có người khác đang đăng nhập: báo lỗi và ở lại Hub
+- [x] 6.4 Về dòng lệnh: compositor trả lại chế độ màn hình, bàn phím và TTY. Log không in đè lên dòng lệnh
+- [x] 6.5 Compositor hoặc Hub bị `kill -9`: TTY phải dùng lại được mà không cần khởi động lại máy
 
 **Thử:** tắt và khởi động lại từ Home và khi nhạc đang phát nền; tiến độ và save còn nguyên ở lần bật sau; thoát rồi chạy lại 20 lần; `kill -9` từng chương trình khi đang chơi, rồi gõ
 được ở dòng lệnh.
 
 **Xong khi** cả kịch bản ở mục 1 chạy liền một mạch trong máy ảo.
 
+**Kết quả** (2026-12-29, chỉ trong máy ảo; ADR-0097): xong 6.1 đến 6.5, và cả kịch bản ở mục 1 chạy liền một mạch trong một phiên.
+
+- Câu hỏi có thêm hai lựa chọn; *Leave* giữ tên cũ thay vì *Quit*.
+- Thứ tự khác với 6.2: Hub hỏi logind trước, giữ một khoá trì hoãn, rồi mới đóng mọi thứ. Đóng trước mà bị từ chối thì không còn Hub để ở lại nữa.
+- 6.4: màn hình, bàn phím và TTY tự về như cũ. Chỉ có log in đè lên dòng lệnh, nên khi chạy trực tiếp log vào journal.
+- 6.5: `kill -9` Hub, compositor, hoặc tất cả cùng lúc khi đang chơi: dòng lệnh gõ được ngay. Mở rồi thoát 20 lần đều sạch.
+- Thử thêm: nhấn nút nguồn của máy khi đang chơi, game vẫn được lưu. Xem dở phim rồi tắt máy, bật lại thì phim chạy tiếp từ chỗ cũ.
+- Lỗi tìm thấy khi thử và đã sửa: desktop biến mất thì compositor không nhận ra, phim vẫn phát tiếng mà không ai thấy. Giờ compositor dừng theo.
+- Kiểm tra chung: 854 test đều qua. Không rớt khung nào khi vừa chơi vừa quay. Khung giữa vẽ trong 3,2 ms (game toàn màn hình), 4,7 ms (game trang trí), 5,9 ms (phim toàn màn hình) và 11,8 ms (phim trang trí) khi chạy trực tiếp, ngang với sau giai đoạn 5.
+- Chưa thử: máy thật, và khi có người khác đang đăng nhập (chỉ thử một chương trình khác chặn việc tắt máy).
+
 ### Điều kiện chung của mọi giai đoạn
 
-- [ ] `cargo fmt`, `clippy -D warnings` và `cargo test` sạch
-- [ ] Đã thử trong máy ảo, **cả toàn màn hình và decorated**, trực tiếp và lồng
-- [ ] Quay màn hình vẫn lấy từ compositor, không qua ScreenCast, đủ khung và tiếng
-- [ ] Khung bị rớt và thời gian chờ không xấu hơn số đo gốc
-- [ ] Có ADR, tài liệu đã sửa, và ghi rõ phần nào chưa thử
+- [x] `cargo fmt`, `clippy -D warnings` và `cargo test` sạch
+- [x] Đã thử trong máy ảo, **cả toàn màn hình và decorated**, trực tiếp và lồng
+- [x] Quay màn hình vẫn lấy từ compositor, không qua ScreenCast, đủ khung và tiếng
+- [x] Khung bị rớt và thời gian chờ không xấu hơn số đo gốc
+- [x] Có ADR, tài liệu đã sửa, và ghi rõ phần nào chưa thử
 
 ## 5. Luật và tài liệu phải đổi
 

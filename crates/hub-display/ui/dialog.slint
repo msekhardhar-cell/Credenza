@@ -13,7 +13,7 @@ export component Dialog inherits Rectangle {
     MouseArea { }
 
     ShellGlass {
-        width: 600px;
+        width: Frame.dialog-options.length > 3 ? 860px : 600px;
         height: box.preferred-height;
         // There can be covers right behind it.
         density: 0.88;

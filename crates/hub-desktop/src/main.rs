@@ -35,6 +35,8 @@ mod clock;
 mod commands;
 mod config;
 mod connections;
+#[cfg(target_os = "linux")]
+mod console;
 mod covers;
 mod dirs;
 mod displays;
@@ -53,6 +55,7 @@ mod lookups;
 mod overlay_key;
 mod own_screen;
 mod players;
+mod power;
 mod programs;
 mod recovery;
 mod remote;
@@ -69,6 +72,7 @@ mod trial;
 mod when;
 
 use std::cell::RefCell;
+use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -125,8 +129,14 @@ fn act() -> Result<()> {
         Action::Start(_) => ("info", BoxMakeWriter::new(std::io::stdout)),
         _ => ("warn", BoxMakeWriter::new(std::io::stderr)),
     };
+    // The journal would keep the colors as they are written.
+    let is_colored = match action {
+        Action::Start(_) => own_screen::has_desktop() && std::io::stdout().is_terminal(),
+        _ => std::io::stderr().is_terminal(),
+    };
     tracing_subscriber::fmt()
         .with_writer(log)
+        .with_ansi(is_colored)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(level))
@@ -146,9 +156,21 @@ fn act() -> Result<()> {
         }
         Action::Start(start) => {
             own_screen::prepare();
+            #[cfg(target_os = "linux")]
+            let quiet = own_screen::is_all_there_is().then(|| {
+                let quiet = console::Quiet::begin();
+                quiet.unwrap_or_else(|error| {
+                    tracing::warn!(%error, "the log is on the console");
+                    None
+                })
+            });
             // Found out now, as another build may take its place meanwhile.
             let anew = restart::command(data.as_deref(), start.fullscreen);
-            match run(started, start, data)? {
+            let after = run(started, start, data);
+            // Whatever comes now is for whoever is at the console.
+            #[cfg(target_os = "linux")]
+            drop(quiet);
+            match after? {
                 After::End => Ok(()),
                 After::Restart => restart::run(anew?),
                 After::WithoutScreen => restart::run(own_screen::without()?),

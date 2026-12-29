@@ -39,7 +39,7 @@ use std::path::PathBuf;
 
 use hub_traits::{Device, Gamepad, NavInput};
 
-use crate::asking::BiosQuestion;
+use crate::asking::{BiosQuestion, Ending};
 use crate::bluetooth::{Bluetooth, BluetoothRequest};
 use crate::browser::Browser;
 use crate::collections::CollectionChange;
@@ -170,6 +170,8 @@ pub struct Preferences {
     /// Nothing if nobody can be asked about it, here and below.
     pub network: Option<Network>,
     pub bluetooth: Option<Bluetooth>,
+    /// Whether the computer can be started again and turned off from here.
+    pub ends_computer: bool,
     /// What is chosen for players but not installed.
     pub gone: Vec<Installed>,
     /// The items the user does not want to see.
@@ -351,6 +353,8 @@ pub enum SettingsRequest {
     Fullscreen(bool),
     /// End, and start anew.
     Restart,
+    /// End, and have the computer do so.
+    EndComputer(Ending),
     /// Ask the desktop to hear Shift+Tab for the overlay, or do without.
     OverlayKey(bool),
     /// Delete this picture or video of the screen.

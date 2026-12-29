@@ -131,7 +131,7 @@ pub(super) const TEXTS: Texts = Texts {
     everything: "Everything",
 
     leave_question: "Leave Credenza?",
-    leave_options: ["Stay", "Leave"],
+    leave_options: ["Stay", "Leave", "Restart computer", "Turn off computer"],
 
     bios: BiosTexts {
         bios: "BIOS",
@@ -690,6 +690,7 @@ pub(super) const TEXTS: Texts = Texts {
         cannot_scan: |error| format!("Cannot scan: {error}"),
         not_kept: |error| format!("The last change could not be stored: {error}"),
         nothing_changed: |error| format!("Nothing was changed: {error}"),
+        computer_stays: |error| format!("The computer stays on: {error}"),
         cannot_open: |folder, error| format!("Cannot open {folder}: {error}"),
         not_used: |name| format!("{name} is not installed and was not used."),
         not_installed: |name, error| format!("{name} could not be installed: {error}"),

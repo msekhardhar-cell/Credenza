@@ -68,3 +68,5 @@ resvg = { version = "0.49", default-features = false }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Hears commands. Slint has it in the build already, for screen readers.
 zbus = "5"
+# Keeps the log off the console.
+rustix = { version = "1", features = ["stdio"] }
