@@ -1,4 +1,5 @@
-# A tag such as v1.2.3: tests, builds the Flatpak and releases it on GitHub.
+# A tag such as v1.2.3: tests, builds the Flatpak and the image of a machine, and releases them on GitHub. The packages
+# that such machines update themselves with are released there too, and what lists them is on GitHub Pages.
 name: Release
 
 on:
@@ -35,9 +36,61 @@ jobs:
     with:
       artifact: credenza-${{ github.ref_name }}
 
+  image:
+    name: Build the image and its packages
+    needs: check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    outputs:
+      made: ${{ steps.key.outputs.there }}
+    steps:
+      # A machine only takes updates by the key that its image was made with, so there is no image without it.
+      - name: The key that signs the packages
+        id: key
+        run: |
+          if [ -z "$KEY" ]; then
+              echo "::warning::the secret CREDENZA_SIGNING_KEY is not set, so there is no image"
+              exit
+          fi
+          (umask 077 && printf '%s\n' "$KEY" >"$RUNNER_TEMP/key.asc")
+          echo "there=true" >>"$GITHUB_OUTPUT"
+        env:
+          KEY: ${{ secrets.CREDENZA_SIGNING_KEY }}
+      - uses: actions/checkout@v7
+        if: steps.key.outputs.there
+        with:
+          # The release of the package with RetroArch is the time of its last change.
+          fetch-depth: 0
+      - name: Room for it
+        if: steps.key.outputs.there
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+      - if: steps.key.outputs.there
+        run: packaging/image/build.sh
+        env:
+          CREDENZA_SIGNING_KEY: ${{ runner.temp }}/key.asc
+          # The packages are beside the image, and the list of them on GitHub Pages.
+          CREDENZA_PACKAGES_AT: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/
+      - if: steps.key.outputs.there
+        run: |
+          mkdir -p out pages/fedora/44/x86_64
+          mv target/image/*.img.xz target/image/*-packages.json target/rpm/repo/*.rpm out/
+          (cd out && sha256sum *.img.xz >"credenza-${GITHUB_REF_NAME#v}-x86_64.img.xz.sha256")
+          mv target/rpm/repo/repodata target/rpm/repo/RPM-GPG-KEY-credenza pages/fedora/44/x86_64/
+      - uses: actions/upload-artifact@v7
+        if: steps.key.outputs.there
+        with:
+          name: credenza-image-${{ github.ref_name }}
+          path: out
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.key.outputs.there
+        with:
+          path: pages
+
   release:
     name: Release
-    needs: check
+    needs: [check, image]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -46,7 +99,27 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: credenza-${{ github.ref_name }}
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Credenza $GITHUB_REF_NAME" --generate-notes ./*.flatpak
+          path: out
+      - uses: actions/download-artifact@v8
+        if: needs.image.outputs.made
+        with:
+          name: credenza-image-${{ github.ref_name }}
+          path: out
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Credenza $GITHUB_REF_NAME" --generate-notes out/*
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+
+  packages:
+    name: List the packages
+    needs: [image, release]
+    if: needs.image.outputs.made
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v5

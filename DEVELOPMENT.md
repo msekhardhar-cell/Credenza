@@ -131,6 +131,7 @@ compositor stand in for a desktop. `inside/wifi.sh` and `inside/bluetooth.sh` th
 The image (ADR-0098) has a machine of its own:
 
 ```sh
+packaging/rpm/build.sh                       # target/rpm/repo, which the image is made of and is updated from
 packaging/image/build.sh --quick             # target/image/credenza.raw
 scripts/vm/image.sh new && scripts/vm/image.sh start && scripts/vm/image.sh wait
 scripts/vm/image.sh root journalctl -b       # "image.sh" alone says what else there is
@@ -218,6 +219,20 @@ GitHub Actions (`.github/workflows/`) formats, lints, tests and builds the Flatp
    `<release>` to `packaging/flatpak/io.github.magiskboy.Credenza.metainfo.xml`. Commit that to `main`.
 2. `git tag v1.2.3 && git push origin v1.2.3`. The same checks run again, and then the release is on GitHub with the
    Flatpak. A tag that is not the version in the source is refused.
+
+The image (ADR-0098) and the packages that it updates itself with (ADR-0103) are only made if the repository has the key
+that signs them. This takes, once:
+
+1. A key of its own, kept in a safe place too: a machine only takes updates that are signed with the one that its image was
+   made with, so nobody could update any more without it.
+   ```sh
+   gpg --batch --passphrase '' --quick-generate-key "Credenza packages" ed25519 sign never
+   gpg --armor --export-secret-keys "Credenza packages"      # the secret CREDENZA_SIGNING_KEY of the repository
+   ```
+2. *Settings › Pages › Source: GitHub Actions*, for the list of the packages. Its address is in
+   `packaging/rpm/machine/etc/yum.repos.d/credenza.repo`, and machines that are out there look for it there.
+
+*Not tried:* this part of the workflow has never run.
 
 ## 7. Architecture Decision Records (ADRs)
 
@@ -515,11 +530,13 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   *Why:* a package would leave the drivers, the login, the sound and the start to the user. *Why not bootc,* which goes back to an earlier system by itself: its smallest image is 1058 MB without graphics, sound or mpv, and as `/usr` is read-only, what is installed later is lost.
   - *Made by mkosi* in a container. `mkosi.conf` has one list of packages, each there for a reason, without what they only recommend and without documentation. `build.sh` refuses more than 1200 MB.
     Some 170 MB on the drive are there only because packages of Fedora ask for them (GTK for GStreamer, Python for mpv, a voice for ffmpeg). Taking them out would mean own builds of those, with their security updates.
-  - *Starting:* UEFI only. shim, which Microsoft signed, then grub and the kernel, which Fedora signed, so that Secure Boot can stay on; Fedora has no signed systemd-boot. Only shim and grub are on the EFI partition, where their packages update them.
-    The kernels are in btrfs with everything else, so that a snapshot has them too. `kernel-install` writes an entry for each, and grub shows them while Esc or Shift is held.
-  - *Two subvolumes*, `root` and `home`: going back to an earlier system leaves what the user has. The root partition takes the rest of the drive at the first start (`systemd-repart`).
+  - *Starting:* UEFI only. shim, which Microsoft signed, then grub and the kernel, which Fedora signed, so that Secure Boot can stay on; Fedora has no signed systemd-boot. Only shim and grub are on the EFI partition, where an update brings them (ADR-0103).
+    The kernels are in btrfs with everything else, so that a snapshot has them too. `kernel-install` writes an entry for each, and grub shows them when F4 is pressed.
+  - *Three subvolumes*, `root`, `var` and `home`: going back to an earlier system leaves what the user and the machine have (ADR-0103). The root partition takes the rest of the drive at the first start (`systemd-repart`).
   - *The user `credenza` is logged in at the first console*, by getty and not by a service, so that there is a session as after any login, and a command line once Hub is left. Hub starts again when it fails, but not after three times within a minute.
     Neither that user nor `root` has a password, so neither can be logged in to; Hub is never `root`. What it asks for, such as Wi-Fi or turning off, everybody at the screen may do as Fedora has it. No service listens to the network.
+  - *It calls itself Credenza*, as whoever changes Fedora may not call it that: `generic-release` takes the place of `fedora-release`, with an `os-release` of our own, and the firmware shows the name too.
+    Only the folder `EFI/fedora` is still there, as the signed grub looks for its configuration in it.
   - *All firmware for Wi-Fi, Bluetooth, sound, Intel and AMD is there*, as nothing can be downloaded without Wi-Fi. NVIDIA is for later: until then the firmware draws, and the processor.
   - *Trying it:* `scripts/vm/image.sh` starts it as a computer would. It has no way in, so systemd is handed a shell by the firmware of QEMU (`systemd.extra-unit`), and nothing in the image is made for trials.
   - *Tried* in a virtual machine only: from NVMe, SATA and USB, on 16 and 64 GB, with Secure Boot; all four kinds of content, full screen and decorated; the five emulators of ADR-0078 and the browser, without X11. *Not tried:* any real machine, so no firmware, Wi-Fi or graphics card.
@@ -532,7 +549,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - Taking one out writes what is still to be written, which the row shows, then turns the drive off. One that is in use stays, and Hub says so. It is not opened again before it was gone.
   - If a folder of the library is on a drive that comes or goes, all folders are scanned again. The file browser of the settings lists drives in the home of the user, as nobody looks for them in `/run/media`.
 - **0101 — H.264 is played by the codec of Cisco, which Hub downloads where there is none** (`Codec` in `hub-installer`), into the data folder, and mpv finds it by `LD_LIBRARY_PATH`.
-  *Why:* Fedora may not hand one out. Cisco pays for the patents of its own build if the machine of the user gets it from there, if the user can turn it off, and if one sentence is read at that place. So that is the name of the switch in *Settings › Video*, in the words of the license, and `packaging/image/licenses` has the rest of it.
+  *Why:* Fedora may not hand one out. Cisco pays for the patents of its own build if the machine of the user gets it from there, if the user can turn it off, and if one sentence is read at that place. So that is the name of the switch in *Settings › Video*, in the words of the license, and `packaging/rpm/licenses` has the rest of it.
   - *Why not the package of Fedora for it:* that takes `root`, and a second package to turn it off again.
   - Only where Hub is all there is. The Flatpak has its own codecs, and a desktop its own ways.
   - *A video that nothing can decode* ends mpv with a code of ours (`NO_PICTURE`, `picture.lua`), and Hub says so, also in the Flatpak. mpv alone goes on with the sound, without a window, so the launch screen would stay.
@@ -540,6 +557,24 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Videos of the screen* are still only encoded by a graphics card (ADR-0064), and the drivers of Fedora leave H.264 out for some. *Not tried*, as that takes such a card.
 - **0102 — *Settings › Utilities › Hardware* says what has no driver**, by what the kernel and udev know, and only where no desktop shows it. Graphics, sound, networks and Bluetooth are always listed, other things only when they lack one.
   A graphics card has a driver and can still leave the drawing to the processor, which is said too. `hardware.rs` reads a folder, so that tests can have any machine; finding NVIDIA cards will begin there.
+- **0103 — An update of the machine is made in a copy, and has to show that it works** (`update-system` in `packaging/rpm/machine`). Credenza is in packages of its own,
+  in a signed repository, so `dnf5` updates it together with Fedora.
+  1. The packages are downloaded, and then installed in `root-next`, a snapshot of the running system. If the power goes, or anything fails, nothing has changed.
+  2. `root-next` and `root` change places in one step of the kernel (`RENAME_EXCHANGE`). What was `root` is `root-previous`, and runs until the machine starts again.
+  3. grub starts an update once (`trial=new`, then `tried`, in a file on the partition of the firmware, as grub cannot write to btrfs). When Credenza has run for a minute, it is `kept`.
+     If that is never said, the next start is with `root-previous`, which then becomes `root` again, and Hub says so. If Credenza fails three times, or the kernel does, the machine
+     restarts by itself for that. The update that was undone is dropped, so that *Undo* never leads to one.
+  - *Why not Fedora CoreOS or bootc:* they do the same with more of their own around it. This is one script, and the machine stays an ordinary Fedora.
+  - *Why not an update at the next start, as a desktop does it:* the user would wait in front of it, and going back would still take a snapshot.
+  - `/var` and `/home` are not part of it. So known networks, paired gamepads and everything of the user stay when an earlier system starts. For that NetworkManager keeps its networks in `/var`.
+  - Programs in the copy find an empty `/run` and no SELinux, so they cannot restart or change anything that runs. Its files are labelled afterwards, also from inside: from outside
+    `setfiles` gives up at the first label that the running kernel does not know, and a new policy always has some. Those few are written at the first start.
+  - *What cannot be undone:* shim and grub, which both systems have in common. They are replaced one file at a time, by a rename, out of `/usr/lib/efi`, where their packages keep them.
+  - *What is not noticed:* a Credenza that runs and shows nothing. Then *Before the last update* in the menu of grub helps: it says that the update was tried and starts anew, as `blscfg` reads kernels of the same name only once.
+  - Whoever is at the machine may start these three services and nothing else as `root`, by a rule of polkit. They take no argument.
+  - Hub looks for updates only when the user asks for it.
+  - RetroArch is a package of its own, with the time of its last change as its release, so that nobody downloads it again for each Credenza.
+  - *Left out:* going on to the next Fedora. An update of Credenza can bring that, as it brings `update-system`.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

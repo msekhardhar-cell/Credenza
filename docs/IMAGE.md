@@ -13,13 +13,25 @@ Credenza: no desktop, no password, no command to type. On a computer with a desk
 
 ## Writing it
 
-1. Download `credenza-<version>-x86_64.img.xz`, and compare its checksum.
-2. Write it to the drive with [Fedora Media Writer](https://fedoraproject.org/workstation/download), [balenaEtcher](https://etcher.balena.io) or
-   [Rufus](https://rufus.ie), which all take the file as it is. On Linux:
-   ```sh
-   xz -dc credenza-<version>-x86_64.img.xz | sudo dd of=/dev/<drive> bs=4M oflag=direct status=progress
-   ```
-3. Start the computer from that drive. The first start takes the rest of the drive into use.
+You need another computer, and the drive in it or plugged into it: an SSD in a USB case, or a USB stick that is fast enough.
+
+1. Download `credenza-<version>-x86_64.img.xz` and the file with the same name and `.sha256` from the [releases](https://github.com/zen8labs/Credenza/releases).
+2. Compare the checksum:
+
+   | | |
+   |---|---|
+   | Windows, in PowerShell | `Get-FileHash credenza-<version>-x86_64.img.xz` |
+   | macOS | `shasum -a 256 credenza-<version>-x86_64.img.xz` |
+   | Linux | `sha256sum -c credenza-<version>-x86_64.img.xz.sha256` |
+
+3. **Unplug every other drive that you do not want to lose.** Then write the file, as it is, to the drive:
+   - Windows: [Rufus](https://rufus.ie) or [balenaEtcher](https://etcher.balena.io). When Windows offers to format the drive afterwards, say no.
+   - macOS: balenaEtcher. When macOS says that it cannot read the drive, choose *Eject*.
+   - Linux: balenaEtcher, or this, where `/dev/<drive>` is what `lsblk` calls the whole drive:
+     ```sh
+     xz -dc credenza-<version>-x86_64.img.xz | sudo dd of=/dev/<drive> bs=4M oflag=direct status=progress
+     ```
+4. Start the computer from that drive. Most show a list of drives if you hold F12, F11, F8 or Esc right after turning them on. The first start takes the rest of the drive into use.
 
 Do not keep two drives with the same image plugged in: they cannot be told apart.
 
@@ -42,17 +54,31 @@ Plug in a USB stick or drive, and it is opened by itself.
 - *Settings › Utilities › Hardware* says what this computer has, and what lacks a driver.
 - **Videos in H.265 (HEVC)** are not played. Those in H.264, AV1 and VP9 are.
 - H.264 is played by the OpenH264 Video Codec provided by Cisco Systems, Inc., which Credenza downloads from there. *Settings › Video* turns it off. Its license is in `/usr/share/licenses/credenza/openh264.txt`, and
-  [here](../packaging/image/licenses/openh264.txt).
+  [here](../packaging/rpm/licenses/openh264.txt).
+
+## Updating it
+
+*Settings › Utilities › Update the system* looks for updates of Credenza and of everything else. Choose it again to install them, and once more to restart. You can play meanwhile.
+
+- The update is made in a copy, so nothing happens if the power goes or the network breaks off.
+- If Credenza does not run after it, the computer goes back to how it was before, by itself. If the screen stays black for some minutes, turn the computer off and on again.
+- *Undo the last update* is for one that works, but not as you like. Your content and settings stay in both cases.
+- Known networks and paired gamepads stay too.
 
 ## Leaving it, and helping yourself
 
 Going back on *Home* asks whether to leave, restart or turn off. *Leave* leads to a command line, as the user `credenza`, and `exit` starts Credenza again. If Credenza fails three times
 within a minute, the command line is there too, and says where to look for the reason.
 
-Nobody can become `root` there, as nobody has a password, and nothing listens to the network. Whoever has the computer in front of them can still get in, as with any other: hold *Esc* or *Shift* while it
+Nobody can become `root` there, as nobody has a password, and nothing listens to the network. Whoever has the computer in front of them can still get in, as with any other: press *F4* a few times while it
 starts, press `e`, add `init=/bin/bash` to the line that begins with `linux`, and press Ctrl+X.
 
-The same menu has the kernels from before the last updates.
+The same menu has *Before the last update*, for when Credenza runs and shows nothing.
+
+## What it is made of
+
+Packages of Fedora, unchanged, and those of Credenza. It is not made by the Fedora Project, which does not support it either. Each release has a list of all packages, whose source is in the
+[repositories of Fedora](https://src.fedoraproject.org), and their licenses are in `/usr/share/licenses`.
 
 ## Making it
 

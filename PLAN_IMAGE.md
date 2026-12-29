@@ -140,12 +140,34 @@ Credenza thành một gói RPM trong kho riêng có chữ ký, nên `dnf` cập 
 **Xong khi** một người chỉ có tay cầm đi từ máy mới tới lúc chơi một game chép từ USB.
 
 ### Giai đoạn 3: cập nhật và phát hành
-- [ ] 3.0 Chia thêm `var`, chuyển mật khẩu Wi-Fi sang đó
-- [ ] 3.1 Gói RPM và kho có chữ ký
-- [ ] 3.2 *Settings*: tìm bản mới, cập nhật, quay về; tự quay về khi bản mới không chạy
-- [ ] 3.3 CI: tag phiên bản dựng ra Flatpak, RPM và `.img` nén, kèm checksum
-- [ ] 3.4 Nhận diện: thay logo và gói nhận diện của Fedora theo luật thương hiệu, tệp giấy phép của các gói đi kèm
-- [ ] 3.5 Hướng dẫn ghi `.img` từ Windows, macOS và Linux, cảnh báo rõ là **xoá sạch ổ**
+- [x] 3.0 Chia thêm `var`, chuyển mật khẩu Wi-Fi sang đó.
+  **Kết quả:** `root`, `var` và `home` là ba phần riêng của btrfs. `grub` tự chọn hệ thống qua biến `$system`
+- [x] 3.1 Gói RPM và kho có chữ ký.
+  **Kết quả:** ba gói: `credenza` (63 MB), `credenza-retroarch` (122 MB, chỉ tải lại khi nó đổi), `credenza-machine` (những gì làm máy thành Credenza). Image giờ dựng từ chính các gói đó, nên máy mới và máy cập nhật giống nhau. **Khoá ký thật và địa chỉ kho do người bảo trì đặt**, xem *Releasing* trong `DEVELOPMENT.md`; bản dựng thử dùng khoá tạm
+- [x] 3.2 *Settings*: tìm bản mới, cập nhật, quay về; tự quay về khi bản mới không chạy (ADR-0103).
+  **Kết quả:** xem bảng dưới
+- [ ] 3.3 CI: tag phiên bản dựng ra Flatpak, RPM và `.img` nén, kèm checksum.
+  **Đã viết, chưa chạy lần nào**, vì chưa được đẩy lên GitHub. Không có khoá thì CI vẫn phát hành Flatpak như cũ và chỉ cảnh báo
+- [x] 3.4 Nhận diện: thay gói nhận diện của Fedora bằng `generic-release`, hệ thống và firmware đều gọi tên là *Credenza*, giấy phép của các gói đi kèm trong `/usr/share/licenses`, danh sách gói kèm mỗi bản phát hành.
+  **Người bảo trì nên đọc lại** luật thương hiệu của Fedora và nghĩa vụ mã nguồn GPL trước khi phát hành, tôi không thay được luật sư
+- [x] 3.5 Hướng dẫn ghi `.img` từ Windows, macOS và Linux, cảnh báo rõ là **xoá sạch ổ** (`docs/IMAGE.md`). **Chưa thử** trên Windows và macOS
+
+Những tình huống đã thử trong máy ảo, từ một máy mới:
+
+| Tình huống | Kết quả |
+|---|---|
+| Cập nhật từ *Settings*, chỉ có Credenza mới | 13 giây, khởi động lại là xong |
+| Kernel mới | 2 phút |
+| `grub`, `shim`, chính sách SELinux mới, rồi ngắt điện ngay sau khi xong | Chạy bản mới, nhãn SELinux sạch |
+| Rút dây mạng | Báo lỗi, không đổi gì |
+| Ngắt điện giữa lúc cài | Chạy bản cũ, cập nhật lại được |
+| Bản mới có Credenza hỏng | Máy tự khởi động lại, về bản cũ, có thông báo |
+| Bản mới có kernel không khởi động được | Máy tự khởi động lại sau 10 giây, về bản cũ |
+| *Undo the last update* trong *Settings* | Khởi động lại là về bản cũ, cập nhật lại được |
+| *Before the last update* trong menu của `grub` (F4) | Về bản cũ. Lần đầu bị lỗi, đã sửa |
+| Người dùng máy khởi động dịch vụ khác của hệ thống | Bị từ chối |
+
+**Chưa thử:** lên Fedora 45 (bỏ lại, xem ADR-0103); kho thật trên GitHub Pages.
 
 **Xong khi** một bản cập nhật cố tình làm hỏng vẫn quay về được bằng tay cầm.
 
