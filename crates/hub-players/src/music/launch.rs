@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use hub_core::{ItemDetails, LibraryItem, MusicSettings, Output, ReplayGain};
+use hub_core::{ItemDetails, LibraryItem, Mode, MusicSettings, Output, ReplayGain};
 use hub_pipe::music::{self, Opening, Track};
 use hub_traits::LaunchPlan;
 
@@ -65,6 +65,7 @@ pub fn opening(
         replay_gain: all.replay_gain.map(gain),
         gapless: all.gapless,
         device: output.map(|output| output.name.clone()),
+        decorated: all.mode == Some(Mode::Decorated),
     }
 }
 
@@ -108,6 +109,7 @@ mod tests {
         let all = MusicSettings {
             replay_gain: Some(ReplayGain::Off),
             gapless: Some(true),
+            mode: Some(Mode::Decorated),
             ..MusicSettings::default()
         };
         let output = Output {
@@ -121,6 +123,7 @@ mod tests {
             replay_gain: Some(music::ReplayGain::Off),
             gapless: Some(true),
             device: Some("Loa 1".into()),
+            decorated: true,
         };
         assert_eq!(opening(tracks, 1, (&all, Some(&output))), expected);
     }

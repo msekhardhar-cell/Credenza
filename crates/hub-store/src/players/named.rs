@@ -37,7 +37,11 @@ const VIDEOS: Names = &[
     (HARDWARE_DECODING, HARDWARE_DECODING),
     (PASSTHROUGH, PASSTHROUGH),
 ];
-const MUSIC: Names = &[(REPLAY_GAIN, REPLAY_GAIN), (GAPLESS, GAPLESS)];
+const MUSIC: Names = &[
+    (REPLAY_GAIN, REPLAY_GAIN),
+    (GAPLESS, GAPLESS),
+    (MODE, MUSIC_MODE),
+];
 const COMICS: Names = &[
     (DIRECTION, DIRECTION),
     (TWO_PAGES, TWO_PAGES),
@@ -92,7 +96,7 @@ impl PlayerSetting {
             SCALE => numbers(SCALES),
             ANTIALIASING => numbers(SAMPLES),
             ASPECT => names(&ASPECTS),
-            MODE | COMIC_MODE => names(&MODES),
+            MODE | COMIC_MODE | MUSIC_MODE => names(&MODES),
             SPEED => numbers(SPEEDS),
             RUN_AHEAD => numbers(0..=MOST_RUN_AHEAD),
             AUDIO_LANGUAGE | SUBTITLE_LANGUAGE => numbers(LANGUAGES),

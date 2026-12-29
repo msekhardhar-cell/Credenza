@@ -1,0 +1,402 @@
+// What the window of the player is made of.
+
+export struct TrackRow {
+    // Its place in the queue, from 1 on.
+    number: string,
+    title: string,
+    artist: string,
+    // How long it is, once that is known.
+    length: string,
+    playing: bool,
+}
+
+export struct MenuRow {
+    label: string,
+    value: string,
+}
+
+// What the buttons at the bottom do, and clicks elsewhere.
+export enum Button {
+    previous,
+    toggle,
+    next,
+    queue,
+    menu,
+    favorite,
+    visual,
+    back,
+    none,
+}
+
+// Everything is laid out for a screen of 1280x720 and as much larger as the screen is.
+export global Unit {
+    in-out property <length> u: 1px;
+}
+
+// What the buttons show, drawn in 24x24.
+export global Icon {
+    out property <string> previous: "M5 4 H8 V20 H5 Z M20 4 V20 L9 12 Z";
+    out property <string> pause: "M5 3 H10 V21 H5 Z M14 3 H19 V21 H14 Z";
+    out property <string> play: "M6 2 L21 12 L6 22 Z";
+    out property <string> next: "M16 4 H19 V20 H16 Z M4 4 V20 L15 12 Z";
+    out property <string> visual: "M4 13 H8 V21 H4 Z M10 4 H14 V21 H10 Z M16 9 H20 V21 H16 Z";
+    out property <string> favorite: "M12 21 L3.5 12.4 A5.2 5.2 0 0 1 12 6.4 A5.2 5.2 0 0 1 20.5 12.4 Z";
+    out property <string> no-favorite: "M12 21 L3.5 12.4 A5.2 5.2 0 0 1 12 6.4 A5.2 5.2 0 0 1 20.5 12.4 Z M12 18.2 L19 11.1 A3.2 3.2 0 0 0 12 9.4 A3.2 3.2 0 0 0 5 11.1 Z";
+    out property <string> queue: "M3 5 H21 V7.5 H3 Z M3 11 H21 V13.5 H3 Z M3 17 H14 V19.5 H3 Z";
+    out property <string> menu: "M10 3 H14 V7 H10 Z M10 10 H14 V14 H10 Z M10 17 H14 V21 H10 Z";
+    out property <string> note: "M9 3 L20 1 V16 A3.5 3 0 1 1 18 13.2 V6 L11 7.3 V19 A3.5 3 0 1 1 9 16.2 Z";
+}
+
+export component Label inherits Text {
+    color: #f2f2f2;
+    font-size: 18 * Unit.u;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// Something over the music that can be clicked.
+export component Click inherits TouchArea {
+    callback back();
+    callback wheel(length, length);
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+            root.back();
+        }
+    }
+    scroll-event(event) => {
+        root.wheel(event.delta-x, event.delta-y);
+        accept
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> focused;
+    callback clicked <=> area.clicked;
+    callback back <=> area.back;
+    callback wheel <=> area.wheel;
+    in property <length> size: 52 * Unit.u;
+    in property <brush> ground: transparent;
+
+    width: root.size;
+    height: root.size;
+    border-radius: self.height / 2;
+    background: root.focused ? #f2f2f2 : area.has-hover ? #ffffff26 : root.ground;
+
+    Path {
+        width: min(24 * Unit.u, root.size / 2);
+        height: self.width;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        fill: root.focused ? #101014 : #f2f2f2;
+        fill-rule: evenodd;
+    }
+    area := Click { }
+}
+
+export component Panel inherits Rectangle {
+    in property <string> heading;
+    callback back <=> area.back;
+    callback wheel <=> area.wheel;
+
+    width: 440 * Unit.u;
+    background: #161616f0;
+
+    area := Click { }
+
+    VerticalLayout {
+        padding: 24 * Unit.u;
+        spacing: 6 * Unit.u;
+        alignment: start;
+
+        if root.heading != "": Label {
+            height: 40 * Unit.u;
+            text: root.heading;
+            font-size: 22 * Unit.u;
+            font-weight: 700;
+        }
+        @children
+    }
+}
+
+// What can be done with a track in the queue, on its row.
+export component PartButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> focused;
+    // Whether the row is light.
+    in property <bool> on-light;
+    out property <bool> has-hover: area.has-hover;
+    callback clicked <=> area.clicked;
+    callback back <=> area.back;
+    callback wheel <=> area.wheel;
+
+    width: 36 * Unit.u;
+    height: 36 * Unit.u;
+    border-radius: self.height / 2;
+    background: root.focused ? (root.on-light ? #101014 : #f2f2f2) : area.has-hover ? #80808040 : transparent;
+
+    Path {
+        width: 16 * Unit.u;
+        height: 16 * Unit.u;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        fill: root.focused != root.on-light ? #101014 : #f2f2f2;
+    }
+    area := Click { }
+}
+
+// Those that a row has: up, down, and out of the queue.
+export component PartButtons inherits HorizontalLayout {
+    // The one that has the focus, from 1 on.
+    in property <int> part;
+    in property <bool> on-light;
+    out property <bool> has-hover: up.has-hover || down.has-hover || remove.has-hover;
+    callback pick(int);
+    callback back();
+    callback wheel(length, length);
+
+    width: self.preferred-width;
+    height: 36 * Unit.u;
+    padding-right: 10 * Unit.u;
+
+    up := PartButton {
+        on-light: root.on-light;
+        icon: "M12 5 L21 14 L18.5 16.5 L12 10 L5.5 16.5 L3 14 Z";
+        focused: root.part == 1;
+        clicked => { root.pick(1); }
+        back => { root.back(); }
+        wheel(x, y) => { root.wheel(x, y); }
+    }
+    down := PartButton {
+        on-light: root.on-light;
+        icon: "M12 19 L3 10 L5.5 7.5 L12 14 L18.5 7.5 L21 10 Z";
+        focused: root.part == 2;
+        clicked => { root.pick(2); }
+        back => { root.back(); }
+        wheel(x, y) => { root.wheel(x, y); }
+    }
+    remove := PartButton {
+        on-light: root.on-light;
+        icon: "M6.5 4 L12 9.5 L17.5 4 L20 6.5 L14.5 12 L20 17.5 L17.5 20 L12 14.5 L6.5 20 L4 17.5 L9.5 12 L4 6.5 Z";
+        focused: root.part == 3;
+        clicked => { root.pick(3); }
+        back => { root.back(); }
+        wheel(x, y) => { root.wheel(x, y); }
+    }
+}
+
+export component QueueLine inherits Rectangle {
+    in property <TrackRow> line;
+    in property <bool> focused;
+    // Which part of it has the focus: the track, or a button after it.
+    in property <int> part;
+    callback pick();
+    callback pick-part(int);
+    callback back();
+    callback wheel(length, length);
+
+    private property <bool> open: root.focused || area.has-hover || buttons.has-hover;
+
+    height: 56 * Unit.u;
+    border-radius: 8 * Unit.u;
+    background: root.focused ? #ffffff26 : transparent;
+
+    Rectangle {
+        visible: root.line.playing;
+        x: 0;
+        width: 4 * Unit.u;
+        height: 60%;
+        border-radius: self.width / 2;
+        background: #f2f2f2;
+    }
+    area := Click {
+        clicked => { root.pick(); }
+        back => { root.back(); }
+        wheel(x, y) => { root.wheel(x, y); }
+    }
+    VerticalLayout {
+        x: 0;
+        width: root.width - (root.open ? buttons.width : 0px);
+        padding-left: 18 * Unit.u;
+        padding-right: 18 * Unit.u;
+        alignment: center;
+        Label {
+            text: root.line.title;
+            font-weight: root.line.playing ? 700 : 400;
+        }
+        if root.line.artist != "": Label {
+            text: root.line.artist;
+            font-size: 14 * Unit.u;
+            color: #a8a8b0;
+        }
+    }
+    buttons := PartButtons {
+        visible: root.open;
+        x: root.width - self.width;
+        part: root.focused ? root.part : 0;
+        pick(part) => { root.pick-part(part); }
+        back => { root.back(); }
+        wheel(x, y) => { root.wheel(x, y); }
+    }
+}
+
+export component MenuLine inherits Rectangle {
+    in property <MenuRow> line;
+    in property <bool> focused;
+    callback pick();
+    callback step(bool);
+    callback back();
+
+    height: 48 * Unit.u;
+    border-radius: 8 * Unit.u;
+    background: root.focused ? #ffffff26 : transparent;
+
+    Click {
+        clicked => { root.pick(); }
+        back => { root.back(); }
+    }
+    Label {
+        x: 18 * Unit.u;
+        text: root.line.label;
+    }
+    HorizontalLayout {
+        x: parent.width - self.width - 6 * Unit.u;
+        width: self.preferred-width;
+        spacing: 4 * Unit.u;
+
+        for part[index] in ["‹", root.line.value, "›"]: Rectangle {
+            width: index == 1 ? value.preferred-width : 32 * Unit.u;
+            value := Label {
+                text: part;
+                color: index == 1 || root.focused ? #f2f2f2 : #ffffff66;
+                font-weight: 700;
+                horizontal-alignment: center;
+                overflow: clip;
+            }
+            if index != 1: Click {
+                clicked => { root.step(index == 2); }
+                back => { root.back(); }
+            }
+        }
+    }
+}
+
+// Lyrics, with the line that is sung in the middle. Without times they go by evenly, in the
+// `share` of the track that was heard.
+export component Lyrics inherits Rectangle {
+    in property <[string]> lines;
+    in property <int> line;
+    in property <bool> timed;
+    in property <float> share;
+    in property <length> size: 32 * Unit.u;
+    in property <TextHorizontalAlignment> alignment: center;
+
+    // The middle of the line that is sung, or that comes first.
+    private property <length> sung;
+    private property <length> middle: root.timed ? root.sung : list.height * root.share;
+    animate middle {
+        duration: root.timed ? 450ms : 250ms;
+        easing: root.timed ? ease-out : linear;
+    }
+
+    clip: true;
+
+    list := VerticalLayout {
+        y: root.height / 2 - root.middle;
+        width: 100%;
+        height: self.preferred-height;
+        alignment: start;
+
+        for text[index] in root.lines: Rectangle {
+            property <bool> now: root.timed && index == root.line;
+            property <bool> in-middle: index == max(root.line, 0);
+            // How far from the middle all of it is, from 0 to 1 at the edge.
+            property <length> off: abs(list.y + self.y + self.height / 2 - root.height / 2);
+            property <float> away: (self.off + self.height / 2) / (root.height / 2);
+
+            function tell() {
+                if (self.in-middle) {
+                    root.sung = self.y + self.height / 2;
+                }
+            }
+            init => { self.tell(); }
+            changed in-middle => { self.tell(); }
+            changed y => { self.tell(); }
+            changed height => { self.tell(); }
+
+            height: words.preferred-height + 18 * Unit.u;
+            visible: self.away < 1;
+            opacity: clamp(1.6 * (1 - self.away), 0, 1);
+
+            words := Text {
+                width: 100%;
+                text: text;
+                color: parent.now || !root.timed ? #ffffff : #ffffff80;
+                font-size: root.size;
+                font-weight: 700;
+                horizontal-alignment: root.alignment;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                animate color { duration: 300ms; }
+            }
+        }
+    }
+}
+
+// Where the track is, with how much is behind and how much is left.
+export component TrackBar inherits HorizontalLayout {
+    in property <string> position;
+    in property <string> left;
+    in property <float> share;
+    // Whether it shows where the music goes once a button is let go.
+    in property <bool> seeking;
+    in property <bool> focused;
+    // How much room the times have, and whether they are at the outer edges of it.
+    in property <length> beside: 80 * Unit.u;
+    in property <bool> at-edges;
+    callback go(float);
+    callback back();
+    callback wheel(length, length);
+
+    height: 34 * Unit.u;
+    spacing: 16 * Unit.u;
+
+    Label {
+        width: root.beside;
+        text: root.position;
+        horizontal-alignment: root.at-edges ? TextHorizontalAlignment.left : TextHorizontalAlignment.right;
+    }
+    Rectangle {
+        Rectangle {
+            height: (root.seeking ? 10 : 6) * Unit.u;
+            border-radius: self.height / 2;
+            background: #ffffff40;
+            Rectangle {
+                x: 0;
+                width: parent.width * root.share;
+                border-radius: self.height / 2;
+                background: #f2f2f2;
+            }
+        }
+        Rectangle {
+            visible: root.focused;
+            x: parent.width * root.share - self.width / 2;
+            width: (root.seeking ? 22 : 16) * Unit.u;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: #f2f2f2;
+        }
+        bar := Click {
+            clicked => { root.go(self.mouse-x / self.width); }
+            back => { root.back(); }
+            wheel(x, y) => { root.wheel(x, y); }
+        }
+    }
+    Label {
+        width: root.beside;
+        text: root.left;
+        horizontal-alignment: root.at-edges ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+    }
+}

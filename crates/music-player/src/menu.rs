@@ -46,9 +46,14 @@ impl Row {
     ];
 
     /// Those there are now. Not everybody keeps favorites.
-    pub fn all(mode: &Mode) -> impl ExactSizeIterator<Item = Self> + use<> {
-        let first = usize::from(mode.favorite.is_none());
-        Self::ALL.into_iter().skip(first)
+    pub fn all(mode: &Mode) -> impl Iterator<Item = Self> + use<> {
+        let (keeps_favorites, decorated) = (mode.favorite.is_some(), mode.decorated);
+        Self::ALL.into_iter().filter(move |row| match row {
+            Self::Favorite => keeps_favorites,
+            // There is a record in place of them.
+            Self::Visual | Self::ChangeVisual | Self::Cover => !decorated,
+            _ => true,
+        })
     }
 
     pub fn label(self) -> &'static str {

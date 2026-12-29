@@ -338,13 +338,13 @@ fn music_is_set_up_for_all_an_album_and_a_track() {
     assert_eq!(app.view().heading, "Music");
     press(&mut app, &[Right, Right, Menu, Down, Down, Down, Confirm]);
     assert_eq!(menu_title(&app), "One — Q");
-    assert_eq!(rows(&app).len(), 2);
+    assert_eq!(rows(&app).len(), 3);
     assert_eq!(rows(&app)[0].1, "Not set · Album");
     let album = set_up(&mut app, &[Confirm, Down, Confirm]);
     assert!(matches!(&*album, [Scope::Group(Group::Album { .. })]));
     press(&mut app, &[Menu, Confirm, Menu, Down, Down, Down, Confirm]);
     assert_eq!(menu_title(&app), "a");
-    assert_eq!(rows(&app).len(), 5);
+    assert_eq!(rows(&app).len(), 6);
     assert_eq!(rows(&app)[0].1, "Not set · Off");
     // What is a little quieter or louder is next to what is usual.
     let quieter = set_up(&mut app, &[Down, Down, Confirm, Up, Confirm]);

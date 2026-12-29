@@ -270,6 +270,8 @@ pub struct MusicSettings {
     pub unshuffled: Option<bool>,
     /// Whether it goes on where it was left, as for a long recording.
     pub resume: Option<bool>,
+    /// How much of the screen the cover has.
+    pub mode: Option<Mode>,
 }
 
 impl MusicSettings {
@@ -282,6 +284,7 @@ impl MusicSettings {
             volume: self.volume.or(other.volume),
             unshuffled: self.unshuffled.or(other.unshuffled),
             resume: self.resume.or(other.resume),
+            mode: self.mode.or(other.mode),
         }
     }
 }
@@ -575,6 +578,11 @@ impl Players {
     pub(crate) fn music_in(&self, scopes: &[Scope]) -> MusicSettings {
         let levels = scopes.iter().map(|scope| self.music(scope));
         levels.fold(MusicSettings::default(), MusicSettings::or)
+    }
+
+    /// The mode for a track in `scopes`, the closest first.
+    pub(crate) fn mode_of_track(&self, scopes: &[Scope]) -> Mode {
+        self.music_in(scopes).mode.unwrap_or_default()
     }
 
     /// What is set for a track in `scopes`, the closest first, by something closer than all

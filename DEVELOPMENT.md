@@ -363,7 +363,8 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Buttons are read, not taken:* the gamepad stays open for reading while a player has it, as for the overlay. They are shown by what the user assigned (ADR-0051).
     A keyboard is not shown, as Hub does not hear that while a game runs.
   - *Our own programs draw it themselves*, in their window, and are told by `hub-pipe`. The compositor is for programs that know nothing of Hub.
-    Beside a comic are those before and after it in its folder, and what is around has the color of its cover.
+    Beside a comic are those before and after it in its folder. Music is a record that turns while it plays, with the lyrics beside it; the list
+    takes the place of the record. What is around has the color of the cover.
   - *What changes around a game is drawn with the next frame of it.* By itself it would take the place of that frame, and the game would be seen later.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.

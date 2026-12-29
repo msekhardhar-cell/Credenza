@@ -3,13 +3,16 @@
 //! The music goes on without a window, so there is a new one each time it is to be seen.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use hub_colors::Colors;
 use hub_input::{Assigned, Combo, Input, InputSource, Key};
-use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{
+    Color, ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
+};
 
 use crate::details::{self, Tags};
 use crate::engine::{Engine, Event};
@@ -19,12 +22,13 @@ use crate::menu::{Row, visual_name};
 use crate::options::Options;
 use crate::playback::{Action, Opening, Playback};
 use crate::press::{self, Press};
+use crate::queue::Entry;
 use crate::remote::{self, Found, Remote};
 use crate::seek::{self, Hold};
 use crate::settings::Cover;
 use crate::status::Latest;
 use crate::track::{Track, tracks_of};
-use crate::view::{Control, Focus, Overlay, Part, View, Wish, first_shown};
+use crate::view::{Control, Focus, Overlay, Part, View, Wish, first_shown, room};
 use crate::{Button, MenuRow, PlayerWindow, TrackRow, texts, trial, visual};
 
 /// How often to look what gamepads do.
@@ -72,7 +76,11 @@ pub struct App {
     /// The track whose cover is shown, or being read.
     covered: Cell<Option<u64>>,
     cover: RefCell<Option<Image>>,
+    /// The same as it is on a record.
+    label: RefCell<Option<Image>>,
     colors: Cell<Colors>,
+    /// How long the tracks are that were in the list, by their numbers, once that is known.
+    lengths: RefCell<HashMap<u64, Option<Duration>>>,
     /// The lyrics of the track, once they are read, if there are any.
     lyrics: RefCell<Option<Lyrics>>,
     /// Waits for the next line of them.
@@ -126,6 +134,8 @@ pub fn run(options: Options) -> Result<()> {
         tags: Tags::default(),
         covered: Cell::new(None),
         cover: RefCell::default(),
+        label: RefCell::default(),
+        lengths: RefCell::default(),
         colors: Cell::default(),
         lyrics: RefCell::default(),
         lines: Timer::default(),
@@ -150,7 +160,10 @@ pub fn run(options: Options) -> Result<()> {
         app.show()?;
         match opening {
             Some(opening) => app.open(opening),
-            None => app.act(Action::Play),
+            None => {
+                app.act(Action::Decorate(options.decorated));
+                app.act(Action::Play);
+            }
         }
     }
     if trial::is_on() {
@@ -180,6 +193,7 @@ fn opening(options: &Options) -> Result<Option<Opening>> {
         choices: options.choices.clone(),
         device: options.device.clone(),
         background: options.background,
+        decorated: options.decorated,
     }))
 }
 
@@ -380,7 +394,8 @@ impl App {
 
     /// What is to be drawn, if anything.
     pub fn visual(&self) -> Option<hub_shader::Visual> {
-        self.with_playback(|playback| playback.mode().visual.drawn())
+        let mode = self.with_playback(Playback::mode);
+        mode.visual.drawn().filter(|_| !mode.decorated)
     }
 
     fn has_mouse(&self) -> bool {
@@ -576,6 +591,25 @@ impl App {
         });
     }
 
+    /// Finds out how long the tracks of these `entries` are, unless that was done.
+    fn read_lengths<'a>(&self, entries: impl Iterator<Item = &'a Entry>) {
+        let mut lengths = self.lengths.borrow_mut();
+        let unknown = entries.filter(|entry| !lengths.contains_key(&entry.id));
+        let unknown: Vec<_> = unknown
+            .map(|entry| (entry.id, entry.track.clone()))
+            .collect();
+        if unknown.is_empty() {
+            return;
+        }
+        lengths.extend(unknown.iter().map(|(id, _)| (*id, None)));
+        details::read_lengths(unknown, |found| {
+            later(move |app| {
+                app.lengths.borrow_mut().extend(found);
+                app.refresh();
+            });
+        });
+    }
+
     /// Takes in what the engine reports.
     fn take(&self, event: Event) {
         self.playback.borrow_mut().take(event);
@@ -596,9 +630,10 @@ impl App {
         self.lyrics.take();
         self.with_window(|window| self.show_lyrics(window));
         let Some(track) = entry.map(|entry| entry.track.clone()) else {
-            self.cover.replace(None);
+            self.cover.take();
+            self.label.take();
             self.colors.take();
-            return;
+            return self.with_window(|window| self.show_picture(window));
         };
         details::read_lyrics(track.clone(), move |lyrics| {
             later(move |app| {
@@ -612,8 +647,10 @@ impl App {
         details::read_cover(track, move |cover| {
             later(move |app| {
                 if app.covered.get() == id {
-                    let (cover, colors) = cover.unzip();
+                    let colors = cover.as_ref().map(|cover| cover.colors);
+                    let (cover, label) = cover.map(|cover| (cover.pixels, cover.label)).unzip();
                     app.cover.replace(cover.map(Image::from_rgba8));
+                    app.label.replace(label.map(Image::from_rgba8));
                     app.colors.set(colors.unwrap_or_default());
                     app.with_window(|window| {
                         app.show_picture(window);
@@ -628,6 +665,9 @@ impl App {
         let cover = self.cover.borrow();
         window.set_has_cover(cover.is_some());
         window.set_cover(cover.clone().unwrap_or_default());
+        window.set_label(self.label.borrow().clone().unwrap_or_default());
+        let [red, green, blue] = self.colors().ground();
+        window.set_ground(Color::from_rgb_f32(red, green, blue));
     }
 
     fn show_lyrics(&self, window: &PlayerWindow) {
@@ -677,9 +717,9 @@ impl App {
     /// The first row of what is open that is shown.
     fn first_row(&self) -> usize {
         match self.view.borrow().overlay {
-            Some(Overlay::Queue(focused, _)) => {
-                first_shown(focused, self.playback.borrow().queue().len())
-            }
+            Some(Overlay::Queue(focused, _)) => self.with_playback(|playback| {
+                first_shown(focused, playback.queue().len(), room(&playback.mode()))
+            }),
             _ => 0,
         }
     }
@@ -704,7 +744,13 @@ impl App {
             window.set_artist(track.map(by_whom).unwrap_or_default().into());
             window.set_problem(playback.problem().unwrap_or_default().into());
             window.set_playing(playback.plays());
-            let favorite = playback.mode().favorite;
+            let mode = playback.mode();
+            window.set_decorated(mode.decorated);
+            let of_track =
+                |text: fn(&Track) -> &String| track.map(text).cloned().unwrap_or_default();
+            window.set_album(of_track(|track| &track.album).into());
+            window.set_by(of_track(|track| &track.artist).into());
+            let favorite = mode.favorite;
             window.set_has_favorites(favorite.is_some());
             window.set_favorite(favorite == Some(true));
             window.set_gamepad(!self.has_mouse());
@@ -716,7 +762,8 @@ impl App {
             });
             let in_use = self.used.get().elapsed() < CONTROLS_FOR;
             let controls = in_use || overlay.is_some() || !playback.plays();
-            window.set_controls(controls);
+            window.set_controls(controls || mode.decorated);
+            window.set_idle(!controls);
             self.show_overlay(window, &playback, overlay);
             let visual = playback.mode().visual;
             window.set_round(visual.cover() == Cover::Round);
@@ -764,12 +811,27 @@ impl App {
                 window.set_part(part as i32);
                 let queue = playback.queue();
                 let focused = focused.min(queue.len().saturating_sub(1));
-                let first = first_shown(focused, queue.len());
-                let rows = queue.iter().enumerate().skip(first).take(crate::view::ROOM);
-                let rows = rows.map(|(at, entry)| TrackRow {
-                    title: entry.track.name().into(),
-                    artist: entry.track.artist.as_str().into(),
-                    playing: at == queue.at(),
+                let mode = playback.mode();
+                let first = first_shown(focused, queue.len(), room(&mode));
+                let rows = queue.iter().enumerate().skip(first).take(room(&mode));
+                let rows: Vec<_> = rows.collect();
+                if mode.decorated {
+                    self.read_lengths(rows.iter().map(|(_, entry)| *entry));
+                }
+                let lengths = self.lengths.borrow();
+                let by = queue.current().map(|entry| &entry.track.artist);
+                let rows = rows.into_iter().map(|(at, entry)| {
+                    let artist = Some(&entry.track.artist);
+                    // Decorated, that of most of them is above.
+                    let artist = artist.filter(|artist| !mode.decorated || Some(*artist) != by);
+                    let length = lengths.get(&entry.id).copied().flatten();
+                    TrackRow {
+                        number: (at + 1).to_string().into(),
+                        title: entry.track.name().into(),
+                        artist: artist.cloned().unwrap_or_default().into(),
+                        length: length.map(texts::time).unwrap_or_default().into(),
+                        playing: at == queue.at(),
+                    }
                 });
                 let place = texts::place(queue.at() + 1, queue.len());
                 window.set_queue_heading(place.into());

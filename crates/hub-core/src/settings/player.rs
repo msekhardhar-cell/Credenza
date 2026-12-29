@@ -138,6 +138,7 @@ impl SettingsPages {
                 switch(names.resume, |settings| &mut settings.resume),
             ]);
         }
+        rows.push(self.mode_of(&set, |settings| &mut settings.mode));
         rows
     }
 

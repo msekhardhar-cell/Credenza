@@ -104,6 +104,7 @@ before when it goes on. The time runs on during a pause. It is not kept for the 
 | `--shuffle` | `yes`, `no` | In random order |
 | `--device` | a name | What to play on. If it is not there, the usual device is used |
 | `--background` | | Go on playing when the window is left |
+| `--decorated` | | The record, with what is playing and its lyrics beside it. The list takes the place of the record |
 | `--windowed` | | In a window |
 | `--stdio` | | See [Credenza](#credenza) |
 | `--gamepad-mapping` | an SDL mapping | Where the buttons of a gamepad are. Can be given several times |

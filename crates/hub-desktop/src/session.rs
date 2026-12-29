@@ -12,8 +12,8 @@ use hub_core::{
     Adding, Aspect, BiosQuestion, BiosStage, Candidate, Capture, CollectionChange, ComicSettings,
     ContentKind, Edits, Flow, GameSettings, Group, Hidden, Hub, Installed, ItemDetails, ItemId,
     KeptItem, Lack, Layout, Library, LibraryItem, Listing, Matches, Member, Metadata, Mode,
-    NowPlaying, Own, Preferences, Question, RETROARCH, Reached, Scope, SettingsRequest, System,
-    Tab, Target, decor,
+    MusicSettings, NowPlaying, Own, Preferences, Question, RETROARCH, Reached, Scope,
+    SettingsRequest, System, Tab, Target, decor,
 };
 use hub_display::window::front::screen_size;
 use hub_display::window::render::{SlintRenderer, set, shared};
@@ -668,7 +668,15 @@ impl Session {
                 store.set_comics(std::slice::from_ref(&scope), kept, &settings);
                 players.set_comics(scope, settings);
             }
-            _ => {
+            ContentKind::Music => {
+                let settings = MusicSettings {
+                    mode,
+                    ..players.music(&scope)
+                };
+                store.set_music(std::slice::from_ref(&scope), kept, &settings);
+                players.set_music(scope, settings);
+            }
+            ContentKind::Game | ContentKind::Video => {
                 let settings = GameSettings {
                     mode,
                     ..players.games(&scope)

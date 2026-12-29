@@ -155,6 +155,7 @@ const CROP: &str = "crop";
 const BACKGROUND: &str = "background";
 /// Not as for games, as names are told apart by themselves.
 const COMIC_MODE: &str = "comic-mode";
+const MUSIC_MODE: &str = "music-mode";
 
 const REPLAY_GAIN: &str = "replay-gain";
 const GAPLESS: &str = "gapless";
@@ -206,7 +207,14 @@ const SHAPES: [(VideoShape, &str); 4] = [
 ];
 
 /// Those for music.
-const MUSIC_NAMES: [&str; 5] = [REPLAY_GAIN, GAPLESS, VOLUME, UNSHUFFLED, RESUME_TRACK];
+const MUSIC_NAMES: [&str; 6] = [
+    REPLAY_GAIN,
+    GAPLESS,
+    VOLUME,
+    UNSHUFFLED,
+    RESUME_TRACK,
+    MUSIC_MODE,
+];
 
 /// Those for comics; the rest are for games.
 const COMIC_NAMES: [&str; 8] = [
@@ -306,6 +314,7 @@ fn music_rows(settings: &MusicSettings) -> Vec<(&'static str, String)> {
         volume,
         unshuffled,
         resume,
+        mode,
     } = settings;
     let rows = [
         (
@@ -316,6 +325,7 @@ fn music_rows(settings: &MusicSettings) -> Vec<(&'static str, String)> {
         (VOLUME, volume.map(|percent| percent.to_string())),
         (UNSHUFFLED, unshuffled.map(|on| on.to_string())),
         (RESUME_TRACK, resume.map(|on| on.to_string())),
+        (MUSIC_MODE, mode.and_then(|mode| name_in(&MODES, mode))),
     ];
     let set = rows.into_iter();
     set.filter_map(|(name, value)| Some((name, value?)))
@@ -331,6 +341,7 @@ fn set_music(settings: &mut MusicSettings, name: &str, value: &str) -> Option<()
         VOLUME => settings.volume = Some(value.parse().ok()?),
         UNSHUFFLED => settings.unshuffled = Some(on()?),
         RESUME_TRACK => settings.resume = Some(on()?),
+        MUSIC_MODE => settings.mode = Some(value_in(&MODES, value)?),
         _ => return None,
     }
     Some(())
@@ -720,6 +731,7 @@ mod tests {
             volume: Some(80),
             unshuffled: Some(true),
             resume: Some(true),
+            mode: Some(Mode::Decorated),
         };
         let kind = Scope::Kind(ContentKind::Music);
         store.set_music(std::slice::from_ref(&kind), None, &everything);

@@ -1,0 +1,334 @@
+// The player decorated (ADR-0090): a sleeve with its record, or the list in its place, and a card
+// with what is playing beside it.
+
+import { Button, Click, Icon, IconButton, Label, Lyrics, PartButtons, TrackBar, TrackRow, Unit } from "parts.slint";
+
+component Record inherits Rectangle {
+    in property <image> label;
+    in property <bool> has-label;
+    in property <bool> turns;
+
+    // How far it was turned when it last came to rest or began to turn, and when that was.
+    private property <float> turned;
+    private property <duration> since;
+    private property <float> angle: root.turns ? mod(root.turned + (animation-tick() - root.since) / 1s * 90, 360) : root.turned;
+
+    init => { root.since = animation-tick(); }
+    changed turns => {
+        if (root.turns) {
+            root.since = animation-tick();
+        } else {
+            root.turned = mod(root.turned + (animation-tick() - root.since) / 1s * 90, 360);
+        }
+    }
+
+    border-radius: self.width / 2;
+    background: #0c0c11;
+
+    for share in [0.92, 0.84, 0.76, 0.68, 0.60, 0.52, 0.44]: Rectangle {
+        width: parent.width * share;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 1.5 * Unit.u;
+        border-color: #ffffff24;
+    }
+    Rectangle {
+        width: parent.width * 0.34;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #4a4a56;
+
+        if root.has-label: Image {
+            width: 100%;
+            height: 100%;
+            source: root.label;
+            transform-rotation: root.angle * 1deg;
+        }
+    }
+    Rectangle {
+        width: parent.width * 0.03;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #0c0c11;
+    }
+}
+
+component ListLine inherits Rectangle {
+    in property <TrackRow> line;
+    in property <bool> focused;
+    // Which part of it has the focus: the track, or a button after it.
+    in property <int> part;
+    callback pick();
+    callback pick-part(int);
+    callback back();
+    callback wheel(length, length);
+
+    private property <bool> open: root.focused || area.has-hover || buttons.has-hover;
+    private property <color> ink: root.focused ? #1c1420 : #eef2ff;
+
+    height: 56 * Unit.u;
+    border-radius: 6 * Unit.u;
+    background: root.focused ? #eef2ff : area.has-hover ? #ffffff1a : transparent;
+
+    area := Click {
+        clicked => { root.pick(); }
+        back => { root.back(); }
+        wheel(x, y) => { root.wheel(x, y); }
+    }
+    HorizontalLayout {
+        x: 0;
+        width: root.width - (root.open ? buttons.width : 0px);
+        padding-left: 20 * Unit.u;
+        padding-right: 20 * Unit.u;
+        spacing: 16 * Unit.u;
+
+        Label {
+            width: 32 * Unit.u;
+            text: root.line.number;
+            color: root.ink;
+            font-size: 19 * Unit.u;
+            font-weight: root.line.playing ? 800 : 500;
+        }
+        Label {
+            horizontal-stretch: 1;
+            text: root.line.title;
+            color: root.ink;
+            font-size: 19 * Unit.u;
+            font-weight: root.line.playing ? 800 : 500;
+        }
+        if root.line.artist != "": Label {
+            max-width: 180 * Unit.u;
+            text: root.line.artist;
+            color: root.ink;
+            opacity: 0.7;
+        }
+        if !root.open: Label {
+            text: root.line.length;
+            color: root.ink;
+            font-size: 19 * Unit.u;
+        }
+    }
+    buttons := PartButtons {
+        visible: root.open;
+        x: root.width - self.width;
+        on-light: root.focused;
+        part: root.focused ? root.part : 0;
+        pick(part) => { root.pick-part(part); }
+        back => { root.back(); }
+        wheel(x, y) => { root.wheel(x, y); }
+    }
+}
+
+// All of it, on a sheet of 1280x720 in the middle of the window.
+export component Decorated inherits Rectangle {
+    in property <image> cover;
+    in property <bool> has-cover;
+    in property <image> label;
+    in property <bool> playing;
+    in property <string> track-title;
+    in property <string> artist;
+    in property <string> album;
+    in property <string> by;
+    in property <bool> has-favorites;
+    in property <bool> favorite;
+    in property <string> position;
+    in property <string> left;
+    in property <float> share;
+    in property <bool> seeking;
+    in property <[string]> lyrics;
+    in property <bool> sung;
+    in property <bool> timed;
+    in property <int> line;
+    in property <Button> chosen;
+    in property <bool> list-open;
+    in property <[TrackRow]> tracks;
+    in property <int> focused;
+    in property <int> part;
+
+    callback press(Button);
+    callback wheel(length, length);
+    callback pick(int);
+    callback pick-part(int, int);
+    callback go(float);
+
+    width: 1280 * Unit.u;
+    height: 720 * Unit.u;
+
+    // How far the list is open, from 0 to 1.
+    private property <float> open: root.list-open ? 1 : 0;
+    animate open {
+        duration: 260ms;
+        easing: ease-out;
+    }
+
+    Record {
+        x: sleeve.x + sleeve.width * (1.39 + 0.08 * root.open) - self.width;
+        y: sleeve.y + (sleeve.height - self.height) / 2;
+        width: sleeve.width * 0.95;
+        height: self.width;
+        label: root.label;
+        has-label: root.has-cover;
+        turns: root.playing;
+    }
+    sleeve := Rectangle {
+        x: 64 * Unit.u;
+        y: (150 - 90 * root.open) * Unit.u;
+        width: (420 - 288 * root.open) * Unit.u;
+        height: self.width;
+        background: root.has-cover ? transparent : #24242c;
+        clip: true;
+
+        if root.has-cover: Image {
+            width: 100%;
+            height: 100%;
+            source: root.cover;
+            image-fit: ImageFit.cover;
+        }
+        if !root.has-cover: Path {
+            width: parent.width / 3;
+            height: self.width;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: Icon.note;
+            fill: #4a4a56;
+        }
+    }
+
+    VerticalLayout {
+        x: 292 * Unit.u;
+        y: 60 * Unit.u;
+        width: 360 * Unit.u;
+        height: 132 * Unit.u;
+        alignment: center;
+        opacity: root.open;
+        visible: self.opacity > 0;
+
+        Label {
+            text: root.album;
+            font-size: 28 * Unit.u;
+            font-weight: 700;
+        }
+        Label {
+            text: root.by;
+            font-size: 20 * Unit.u;
+            opacity: 0.75;
+        }
+    }
+    VerticalLayout {
+        x: 64 * Unit.u;
+        y: 216 * Unit.u;
+        width: 588 * Unit.u;
+        height: self.preferred-height;
+        spacing: 6 * Unit.u;
+        opacity: root.open;
+        visible: root.list-open;
+
+        for row[index] in root.tracks: ListLine {
+            line: row;
+            focused: index == root.focused;
+            part: root.part;
+            pick => { root.pick(index); }
+            pick-part(part) => { root.pick-part(index, part); }
+            back => { root.press(Button.back); }
+            wheel(x, y) => { root.wheel(x, y); }
+        }
+    }
+
+    Rectangle {
+        x: 700 * Unit.u;
+        y: 60 * Unit.u;
+        width: 532 * Unit.u;
+        height: 600 * Unit.u;
+        border-radius: 8 * Unit.u;
+        background: #00000085;
+
+        VerticalLayout {
+            x: 40 * Unit.u;
+            y: 34 * Unit.u;
+            width: 452 * Unit.u;
+            // Without lyrics it has their room, too.
+            height: (root.sung ? 80 : 420) * Unit.u;
+            alignment: center;
+            spacing: 4 * Unit.u;
+
+            Label {
+                max-height: (root.sung ? 44 : 180) * Unit.u;
+                text: root.track-title;
+                font-size: (root.sung ? 32 : 40) * Unit.u;
+                font-weight: 700;
+                wrap: root.sung ? no-wrap : word-wrap;
+            }
+            Label {
+                text: root.artist;
+                font-size: 20 * Unit.u;
+                opacity: 0.75;
+            }
+        }
+        if root.sung: Lyrics {
+            x: 40 * Unit.u;
+            y: 130 * Unit.u;
+            width: 452 * Unit.u;
+            height: 320 * Unit.u;
+            size: 28 * Unit.u;
+            alignment: TextHorizontalAlignment.left;
+            lines: root.lyrics;
+            line: root.line;
+            timed: root.timed;
+            share: root.share;
+        }
+
+        TrackBar {
+            x: 40 * Unit.u;
+            y: 462 * Unit.u;
+            width: 452 * Unit.u;
+            beside: 56 * Unit.u;
+            at-edges: true;
+            position: root.position;
+            left: root.left;
+            share: root.share;
+            seeking: root.seeking;
+            focused: root.chosen == Button.none;
+            go(share) => { root.go(share); }
+            back => { root.press(Button.back); }
+            wheel(x, y) => { root.wheel(x, y); }
+        }
+
+        HorizontalLayout {
+            y: 506 * Unit.u;
+            width: self.preferred-width;
+            height: 64 * Unit.u;
+            spacing: 10 * Unit.u;
+
+            for button in [Button.previous, Button.toggle, Button.next]: VerticalLayout {
+                alignment: center;
+                IconButton {
+                    size: (button == Button.toggle ? 64 : 48) * Unit.u;
+                    ground: button == Button.toggle ? #ffffff1f : transparent;
+                    icon: button == Button.previous ? Icon.previous : button == Button.next ? Icon.next : root.playing ? Icon.pause : Icon.play;
+                    focused: root.chosen == button;
+                    clicked => { root.press(button); }
+                    back => { root.press(Button.back); }
+                    wheel(x, y) => { root.wheel(x, y); }
+                }
+            }
+        }
+        HorizontalLayout {
+            x: 502 * Unit.u - self.width;
+            y: 506 * Unit.u;
+            width: self.preferred-width;
+            height: 64 * Unit.u;
+
+            for button in [Button.favorite, Button.queue, Button.menu]: VerticalLayout {
+                alignment: center;
+                if button != Button.favorite || root.has-favorites: IconButton {
+                    size: 42 * Unit.u;
+                    icon: button == Button.queue ? Icon.queue : button == Button.menu ? Icon.menu : root.favorite ? Icon.favorite : Icon.no-favorite;
+                    focused: root.chosen == button;
+                    clicked => { root.press(button); }
+                    back => { root.press(Button.back); }
+                    wheel(x, y) => { root.wheel(x, y); }
+                }
+            }
+        }
+    }
+}

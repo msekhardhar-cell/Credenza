@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
-use hub_core::NowPlaying;
+use hub_core::{Mode, NowPlaying};
 use hub_pipe::music::{Asked as Ask, Track};
 use hub_traits::{Ended, Report, Running, Supervisor};
 
@@ -77,6 +77,7 @@ pub struct Music {
     process: RefCell<Option<Process>>,
     status: RefCell<Status>,
     screen: Cell<Screen>,
+    mode: Cell<Mode>,
     /// What each player is told at its start.
     favorites: RefCell<Vec<PathBuf>>,
     /// Is started anew if the player was just about to end.
@@ -115,6 +116,7 @@ impl Music {
             process: RefCell::default(),
             status: RefCell::default(),
             screen: Cell::default(),
+            mode: Cell::default(),
             favorites: RefCell::default(),
             pending: RefCell::default(),
             interrupted: Cell::default(),
@@ -148,6 +150,19 @@ impl Music {
         self.ask(&Ask::Aside { on });
     }
 
+    /// How much of the screen the cover has in the window of the player.
+    pub fn mode(&self) -> Mode {
+        self.mode.get()
+    }
+
+    /// Changes that.
+    pub fn set_mode(&self, mode: Mode) {
+        self.mode.set(mode);
+        self.ask(&Ask::Decorated {
+            on: mode == Mode::Decorated,
+        });
+    }
+
     /// Has the player show which `files` are favorites, also one that comes later.
     pub fn set_favorites(&self, files: Vec<PathBuf>) {
         let files = files.into_iter().filter(|path| can_be_said(path));
@@ -170,6 +185,10 @@ impl Music {
     /// Has the item called `title` played, by the player that is there or by a new one. Hub has
     /// to let go of the screen before.
     pub fn play(&self, title: String, listening: Listening) {
+        self.mode.set(match listening.opening.decorated {
+            true => Mode::Decorated,
+            false => Mode::Fullscreen,
+        });
         self.await_window();
         if self.process.borrow().is_none() {
             return self.start(title, listening);

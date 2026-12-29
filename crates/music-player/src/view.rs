@@ -6,7 +6,9 @@ use crate::press::Press;
 use crate::queue::Queue;
 
 /// How many tracks of the queue there is room for.
-pub const ROOM: usize = 10;
+pub fn room(mode: &Mode) -> usize {
+    if mode.decorated { 7 } else { 10 }
+}
 
 /// A button under the bar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -34,8 +36,13 @@ impl Control {
 
     /// The one that is so many buttons further to the right, or the last on the way.
     fn beside(self, by: isize, mode: &Mode) -> Self {
-        // Not everybody keeps favorites.
-        let there = |control: &Self| *control != Self::Favorite || mode.favorite.is_some();
+        let there = |control: &Self| match control {
+            // Not everybody keeps favorites.
+            Self::Favorite => mode.favorite.is_some(),
+            // There is a record in place of it.
+            Self::Visual => !mode.decorated,
+            _ => true,
+        };
         let there: Vec<_> = Self::ALL.into_iter().filter(there).collect();
         let at = there.iter().position(|control| *control == self);
         let to = at.unwrap_or(0).saturating_add_signed(by);
@@ -228,7 +235,7 @@ impl View {
     }
 
     fn press_menu(&mut self, press: Press, row: usize, mode: &Mode) -> Option<Action> {
-        let last = Row::all(mode).len() - 1;
+        let last = Row::all(mode).count() - 1;
         let (to, step) = match press {
             Press::Up | Press::Turn { up: true } => (row.saturating_sub(1), None),
             Press::Down | Press::Turn { up: false } => ((row + 1).min(last), None),
@@ -247,10 +254,11 @@ impl View {
     }
 }
 
-/// The first of `len` rows to show, so that the one with focus is in the middle.
-pub fn first_shown(focused: usize, len: usize) -> usize {
-    let last = len.saturating_sub(ROOM);
-    focused.saturating_sub(ROOM / 2).min(last)
+/// The first of `len` rows to show where there is `room` for so many, so that the one with focus
+/// is in the middle.
+pub fn first_shown(focused: usize, len: usize, room: usize) -> usize {
+    let last = len.saturating_sub(room);
+    focused.saturating_sub(room / 2).min(last)
 }
 
 #[cfg(test)]
@@ -324,6 +332,18 @@ mod tests {
         assert_eq!(only(view, &[Back, Back]), None);
         assert_eq!((view.overlay, view.focus), (None, Focus::Bar));
         assert_eq!(only(view, &[Back]), Some(Wish::Leave));
+    }
+
+    #[test]
+    fn what_has_no_room_beside_a_record_is_not_reached() {
+        let mode = Mode {
+            decorated: true,
+            ..Mode::default()
+        };
+        assert_eq!(Control::Next.beside(1, &mode), Control::Queue);
+        assert_eq!(Control::Queue.beside(-1, &mode), Control::Next);
+        assert_eq!(Row::all(&mode).next(), Some(Row::Lyrics));
+        assert_eq!(room(&mode), 7);
     }
 
     #[test]
@@ -416,10 +436,10 @@ mod tests {
 
     #[test]
     fn the_queue_shows_what_is_around_the_focus() {
-        assert_eq!(first_shown(0, 30), 0);
-        assert_eq!(first_shown(12, 30), 7);
-        assert_eq!(first_shown(29, 30), 20);
-        assert_eq!(first_shown(3, 5), 0);
+        assert_eq!(first_shown(0, 30, 10), 0);
+        assert_eq!(first_shown(12, 30, 10), 7);
+        assert_eq!(first_shown(29, 30, 10), 20);
+        assert_eq!(first_shown(3, 5, 10), 0);
     }
 
     #[test]

@@ -81,6 +81,7 @@ set, and the player decides.
 | `video.shape` | `file`, `4:3`, `16:9`, `2.35:1` |
 | `music.replay-gain` | `off`, `track`, `album` |
 | `music.gapless` | `on`, `off` |
+| `music.mode` | `fullscreen`, `decorated` |
 | `comics.direction` | `ltr`, `rtl`, `strip` |
 | `comics.fit` | `screen`, `width` |
 | `comics.background` | `black`, `gray`, `white` |

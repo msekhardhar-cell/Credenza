@@ -65,6 +65,8 @@ pub enum Action {
     Favorites(Option<HashSet<PathBuf>>),
     /// Makes the current track a favorite, or no longer.
     Favorite,
+    /// Whether there is something around what is playing (ADR-0090).
+    Decorate(bool),
 }
 
 /// Something that whoever keeps the library wants to know.
@@ -99,6 +101,8 @@ pub struct Mode {
     pub sleep: Sleep,
     /// In how many minutes, if it goes by those.
     pub sleeps_in: Option<u32>,
+    /// Whether there is something around it, which has no room for what moves.
+    pub decorated: bool,
 }
 
 /// A new queue, and how to play it.
@@ -114,6 +118,8 @@ pub struct Opening {
     pub device: Option<String>,
     /// Whether the music goes on when the window is left.
     pub background: bool,
+    /// Whether there is something around it (ADR-0090).
+    pub decorated: bool,
 }
 
 impl From<hub_pipe::music::Opening> for Opening {
@@ -124,6 +130,7 @@ impl From<hub_pipe::music::Opening> for Opening {
             replay_gain,
             gapless,
             device,
+            decorated,
         } = opening;
         Self {
             tracks: tracks.into_iter().map(Into::into).collect(),
@@ -137,6 +144,7 @@ impl From<hub_pipe::music::Opening> for Opening {
             device,
             // It does so as long as Hub is there.
             background: false,
+            decorated,
         }
     }
 }
@@ -147,6 +155,7 @@ pub struct Playback {
     store: Option<Store>,
     queue: Queue,
     layers: Layers,
+    decorated: bool,
     rotation: Rotation,
     volume: u32,
     sleep: SleepTimer,
@@ -192,6 +201,7 @@ impl Playback {
             store,
             queue,
             layers,
+            decorated: false,
             rotation: Rotation::default(),
             volume: playing.volume,
             sleep: SleepTimer::default(),
@@ -232,6 +242,7 @@ impl Playback {
             favorite: self.favorite(),
             sleep: self.sleep.choice(),
             sleeps_in: self.sleep.minutes_left(Instant::now()),
+            decorated: self.decorated,
         }
     }
 
@@ -402,6 +413,7 @@ impl Playback {
                 }
             }
             Action::Favorites(favorites) => self.favorites = favorites,
+            Action::Decorate(on) => self.decorated = on,
             Action::Favorite => {
                 let path = self.track().map(|track| track.path.clone());
                 if let (Some(path), Some(favorites)) = (path, &mut self.favorites) {
@@ -418,6 +430,7 @@ impl Playback {
     fn open(&mut self, opening: Opening) {
         self.keep_position();
         self.layers.give(opening.choices);
+        self.decorated = opening.decorated;
         self.set_equalizer();
         if self.device != opening.device {
             self.engine.set_device(opening.device.as_deref());

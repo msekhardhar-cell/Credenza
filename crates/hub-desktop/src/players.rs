@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 
 use hub_core::{
-    AppState, Capture, ContentKind, ItemDetails, LibraryItem, Output, Players as Chosen, Scope,
-    Status, Texts, VideoSettings,
+    AppState, Capture, ContentKind, ItemDetails, LibraryItem, Mode, Output, Players as Chosen,
+    Scope, Status, Texts, VideoSettings,
 };
 use hub_players::comic::{self, ComicReader};
 use hub_players::emulator::Emulators;
@@ -106,7 +106,10 @@ impl Players {
     ) -> Listening {
         let (tracks, start) = state.tracks_around(track.id);
         let tracks = Self::tracks(tracks, (state, chosen));
-        self.play(tracks, start, (chosen, output), gamepad_mappings)
+        let mut listening = self.play(tracks, start, (chosen, output), gamepad_mappings);
+        // That of the one it begins with goes for the others, too.
+        listening.opening.decorated = state.track_mode(track, chosen) == Mode::Decorated;
+        listening
     }
 
     /// The tracks that these `items` are for the music-player, as is `chosen` for each.

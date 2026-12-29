@@ -25,6 +25,10 @@ pub enum Asked {
     Next,
     /// To show the window.
     Show,
+    /// Whether the window is to have something around what is playing (ADR-0090).
+    Decorated {
+        on: bool,
+    },
     /// Something of Hub is over the window, or not any more. Gamepads are not for the player until
     /// then, which hears them all the same.
     Aside {
@@ -61,6 +65,9 @@ pub struct Opening {
     /// The name of what to play on; nothing for the usual device.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
+    /// Whether there is something around what is playing.
+    #[serde(skip_serializing_if = "is_false")]
+    pub decorated: bool,
 }
 
 /// A track in a queue, as it is shown and played. Where a text is empty, there is nothing to

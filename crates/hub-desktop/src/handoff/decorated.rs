@@ -104,10 +104,12 @@ impl Handoff {
     /// The mode that what is played can have instead of the one it has.
     pub(super) fn other_mode(&self) -> Option<Mode> {
         let playing = self.playing.borrow();
-        let playing = playing.as_ref()?;
-        let now = match &playing.framed {
-            Some(framed) => framed.game.as_ref().map(|_| framed.mode),
-            None => playing.own_mode,
+        let now = match playing.as_ref() {
+            None => Some(self.music.mode()),
+            Some(playing) => match &playing.framed {
+                Some(framed) => framed.game.as_ref().map(|_| framed.mode),
+                None => playing.own_mode,
+            },
         };
         Some(match now? {
             Mode::Fullscreen => Mode::Decorated,
@@ -117,9 +119,16 @@ impl Handoff {
 
     /// Has what is played go on in this `mode`, now and the next time.
     pub(super) fn change_mode(&self, mode: Mode) {
-        let mut current = self.playing.borrow_mut();
-        let Some(playing) = &mut *current else { return };
         tracing::info!(?mode, "changing the mode");
+        let mut current = self.playing.borrow_mut();
+        let Some(playing) = &mut *current else {
+            drop(current);
+            if let Some(item) = &self.listening.borrow().0 {
+                self.session.set_mode((item.kind, item.id), mode);
+            }
+            self.music.set_mode(mode);
+            return self.frontend.refresh();
+        };
         if let (Some(own), Some(comic)) = (&mut playing.own_mode, playing.shown) {
             *own = mode;
             self.session.set_mode((ContentKind::Comic, comic), mode);

@@ -46,7 +46,7 @@ use crate::matches::{Candidate, Matches, Question};
 use crate::music::{Adding, MusicAction, NowPlaying};
 use crate::names::Names;
 use crate::player::{
-    ComicSettings, MusicSettings, Players, ReadingDirection, VideoSettings, scopes_of,
+    ComicSettings, Mode, MusicSettings, Players, ReadingDirection, VideoSettings, scopes_of,
 };
 use crate::playing::Playing;
 use crate::progress::{Progress, Reached};
@@ -611,6 +611,11 @@ impl AppState {
     /// What is set for `track` in the settings of `players` by more than all music.
     pub fn track_settings(&self, track: &LibraryItem, players: &Players) -> MusicSettings {
         players.for_track(&scopes_of(track, &self.names))
+    }
+
+    /// The mode that the settings of `players` have for `track`.
+    pub fn track_mode(&self, track: &LibraryItem, players: &Players) -> Mode {
+        players.mode_of_track(&scopes_of(track, &self.names))
     }
 
     /// What is set for `video` in the settings of `players` by more than all videos.

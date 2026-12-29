@@ -3,10 +3,12 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use hub_colors::Colors;
-use image::ImageReader;
+use image::imageops::FilterType;
+use image::{ImageReader, RgbaImage};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 
 use crate::lyrics::Lyrics;
@@ -21,8 +23,17 @@ const AT_ONCE: usize = 64;
 
 pub type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
-/// A picture, and the colors that go with it.
-pub type Cover = (Pixels, Colors);
+/// How wide the round picture on a record is.
+const LABEL: u32 = 384;
+
+/// The picture of a track.
+pub struct Cover {
+    pub pixels: Pixels,
+    /// What goes with it.
+    pub colors: Colors,
+    /// The same in a circle, as on a record.
+    pub label: Pixels,
+}
 
 /// The picture of `track`, if there is one, given to `done` on another thread.
 pub fn read_cover(track: Track, done: impl FnOnce(Option<Cover>) + Send + 'static) {
@@ -55,11 +66,36 @@ fn decode(bytes: &[u8]) -> Result<Cover> {
     } else {
         picture
     };
+    let label = picture.resize_to_fill(LABEL, LABEL, FilterType::Triangle);
+    let mut label = label.into_rgba8();
+    let radius = LABEL as f32 / 2.0;
+    for (x, y, pixel) in label.enumerate_pixels_mut() {
+        let far = (x as f32 + 0.5 - radius).hypot(y as f32 + 0.5 - radius);
+        // The edge is smooth.
+        let covered = (radius - far).clamp(0.0, 1.0);
+        pixel.0[3] = (f32::from(pixel.0[3]) * covered) as u8;
+    }
     let picture = picture.into_rgba8();
-    let (width, height) = picture.dimensions();
-    let colors = hub_colors::of_picture(picture.as_raw());
-    let pixels = Pixels::clone_from_slice(picture.as_raw(), width, height);
-    Ok((pixels, colors))
+    Ok(Cover {
+        colors: hub_colors::of_picture(picture.as_raw()),
+        pixels: pixels(&picture),
+        label: pixels(&label),
+    })
+}
+
+fn pixels(picture: &RgbaImage) -> Pixels {
+    Pixels::clone_from_slice(picture.as_raw(), picture.width(), picture.height())
+}
+
+/// How long each of these `tracks` is, given to `done` on another thread.
+pub fn read_lengths(
+    tracks: Vec<(u64, Track)>,
+    done: impl FnOnce(Vec<(u64, Option<Duration>)>) + Send + 'static,
+) {
+    spawn("lengths", move || {
+        let lengths = tracks.into_iter().map(|(id, track)| (id, track.length()));
+        done(lengths.collect());
+    });
 }
 
 /// Reads the tags of a whole queue, one queue at a time.
@@ -118,10 +154,13 @@ mod tests {
         let picture = image::RgbImage::from_pixel(2160, 1080, image::Rgb([200, 10, 10]));
         let written = picture.write_to(&mut bytes, image::ImageFormat::Png);
         written.unwrap();
-        let (pixels, colors) = decode(bytes.get_ref()).unwrap();
+        let cover = decode(bytes.get_ref()).unwrap();
+        let (pixels, colors) = (cover.pixels, cover.colors);
         assert_eq!((pixels.width(), pixels.height()), (1080, 540));
         assert_eq!(pixels.as_slice()[0], Rgba8Pixel::new(200, 10, 10, 255));
         assert_ne!(colors, Colors::default());
+        let label = |x: u32, y: u32| cover.label.as_slice()[(y * LABEL + x) as usize].a;
+        assert_eq!((label(0, 0), label(LABEL / 2, LABEL / 2)), (0, 255));
         assert!(decode(b"no picture").is_err());
     }
 }

@@ -2,10 +2,11 @@
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use lofty::config::ParseOptions;
-use lofty::file::TaggedFileExt;
+use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::picture::PictureType;
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey};
@@ -139,6 +140,14 @@ impl Track {
     /// Whether nothing is known but where it is.
     pub fn is_unknown(&self) -> bool {
         self.title.is_empty()
+    }
+
+    /// How long it is, if the file says so.
+    pub fn length(&self) -> Option<Duration> {
+        let options = ParseOptions::new().read_cover_art(false).read_tags(false);
+        let file = Probe::open(&self.path).and_then(|probe| probe.options(options).read());
+        let length = file.ok()?.properties().duration();
+        (!length.is_zero()).then_some(length)
     }
 
     /// Fills in from the tags what is not known.

@@ -25,6 +25,7 @@ What comes with this queue, instead of what is set in the menu:
   --shuffle yes|no                     whether to play in random order
   --device <name>                      what to play on, instead of the usual device
   --background                         go on playing when the window is left
+  --decorated                          with the record and what is playing beside each other
   --windowed                           in a window rather than the whole screen
   --gamepad-mapping <mapping>          where the buttons of a gamepad are, as SDL writes it;
                                        can be given several times
@@ -46,6 +47,7 @@ pub struct Options {
     pub device: Option<String>,
     pub background: bool,
     pub windowed: bool,
+    pub decorated: bool,
     /// Whether Hub started the player, and says what to play.
     pub stdio: bool,
     pub gamepad_mappings: Vec<String>,
@@ -84,6 +86,7 @@ impl Options {
                 "--device" => options.device = Some(text(value()?)?),
                 "--background" => options.background = true,
                 "--windowed" => options.windowed = true,
+                "--decorated" => options.decorated = true,
                 "--stdio" => options.stdio = true,
                 "--gamepad-mapping" => options.gamepad_mappings.push(text(value()?)?),
                 _ => bail!("unknown option {name}\n\n{USAGE}"),
@@ -127,7 +130,7 @@ mod tests {
     #[test]
     fn options_and_paths_can_be_mixed() {
         let line = "a.mp3 --replay-gain track --gapless no --visual ring --start 3 --shuffle yes \
-                    --background --windowed --stdio --gamepad-mapping 03,Pad,a:b1 b";
+                    --background --windowed --decorated --stdio --gamepad-mapping 03,Pad,a:b1 b";
         let options = parse(&line.split_whitespace().collect::<Vec<_>>()).unwrap();
         let expected = Options {
             paths: vec!["a.mp3".into(), "b".into()],
@@ -144,6 +147,7 @@ mod tests {
             device: None,
             background: true,
             windowed: true,
+            decorated: true,
             stdio: true,
             gamepad_mappings: vec!["03,Pad,a:b1".into()],
         };

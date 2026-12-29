@@ -42,12 +42,13 @@ whether the last page was seen, and `time` is in seconds since the Unix epoch.
 
 | From | Method | Params | |
 |---|---|---|---|
-| Hub | `open` | `tracks`, `start`, `replay-gain`, `gapless`, `device` | To play these instead of what there is, and to show the window |
+| Hub | `open` | `tracks`, `start`, `replay-gain`, `gapless`, `device`, `decorated` | To play these instead of what there is, and to show the window |
 | Hub | `add` | `tracks`, `next` | To play these as well, right after the current one or else last |
 | Hub | `favorites` | `paths` | To show which files are favorites. All of them, each time |
 | Hub | `play`, `pause`, `toggle`, `previous`, `next` | | |
 | Hub | `show` | | To show the window |
 | Hub | `aside` | `on` | As for the comic-reader |
+| Hub | `decorated` | `on` | The window is to show the record with what is playing beside it, or the cover on the full screen (ADR-0090) |
 | Program | `status` | `shown`, `track` | Something is other than before, or the track went on from another place |
 | Program | `marked` | `path`, `on` | The user made a file a favorite in the player, or it is none any more |
 | Program | `heard` | `path` | A file was heard: half of it, or four minutes, without what was skipped |
