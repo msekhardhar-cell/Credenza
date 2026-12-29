@@ -58,7 +58,8 @@ start() {
         -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:"$port"-:22 \
         -vga none -device "$gpu" -display "${VM_DISPLAY:-none}" \
         -device virtio-keyboard-pci -device virtio-mouse-pci \
-        -audiodev none,id=nothing -device ich9-intel-hda -device hda-output,audiodev=nothing \
+        -device qemu-xhci,id=usb \
+        -audiodev none,id=nothing -device ich9-intel-hda -device hda-duplex,audiodev=nothing \
         -serial file:"$here/console" -qmp unix:"$here/qmp",server=on,wait=off -pidfile "$here/pid" -daemonize
     wait_for
 }
