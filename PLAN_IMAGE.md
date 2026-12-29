@@ -2,7 +2,7 @@
 
 > Viết bằng tiếng Việt theo yêu cầu. Mã, chú thích, commit và tài liệu khác vẫn bằng tiếng Anh.
 
-**Trạng thái (2026-12-30):** chờ duyệt. Chưa có mã nào. Nối tiếp [`PLAN.md`](./PLAN.md), nhánh `session-6-leave`.
+**Trạng thái (2026-12-30):** đã được duyệt, đang làm giai đoạn 0. Nối tiếp [`PLAN.md`](./PLAN.md), nhánh `session-6-leave`.
 
 ## 1. Mục tiêu
 
@@ -18,9 +18,9 @@ Người dùng ghi `.img` vào ổ cứng, bật máy, trả lời vài câu h�
 
 ## 2. Đã quyết định
 
-1. Driver đóng sẵn trong image, **trừ GPU AMD và NVIDIA**: hệ thống tự quét và tự cài.
+1. Driver đóng sẵn trong image, gồm cả firmware của AMD (31 MB). **Chỉ trừ GPU NVIDIA**: hệ thống tự quét và tự cài.
 2. **`.img` thuần, không có trình cài đặt.** Ghi thẳng vào ổ.
-3. Bản đầu cho máy **x86_64 dùng đồ hoạ Intel hoặc AMD**. NVIDIA dùng cùng cơ chế, làm sau bản đầu (giai đoạn 6).
+3. Bản đầu cho máy **x86_64 dùng đồ hoạ Intel hoặc AMD**. NVIDIA làm sau bản đầu (giai đoạn 5).
 4. Image **vừa đủ nhẹ**, không có thành phần thừa.
 5. Vẫn như trước: chỉ thử trong QEMU/KVM, không merge vào `main` khi chưa được yêu cầu.
 
@@ -37,7 +37,7 @@ Người dùng ghi `.img` vào ổ cứng, bật máy, trả lời vài câu h�
 Vậy image vào khoảng **1 GB khi nén**, chưa tính phân vùng khởi động. GitHub nhận mỗi file dưới 2 GiB.
 
 - **Phần nặng nhất:** `mesa-vulkan-drivers` 182 MB, `llvm-libs` 147 MB, kernel và module 248 MB, firmware 271 MB.
-- **GPU AMD chỉ thiếu firmware**, gói `amd-gpu-firmware`, 31 MB. Kernel và Mesa đã có phần còn lại.
+- **GPU AMD chỉ cần thêm firmware**, gói `amd-gpu-firmware`, 31 MB, chưa tính trong bảng. Kernel và Mesa đã có phần còn lại.
 - **Chưa có driver GPU vẫn dùng được.** Đã thử trong máy ảo UEFI không có driver đồ hoạ: Credenza và một game vẫn hiện, qua `simpledrm`, độ phân giải cố định và vẽ bằng CPU. Khởi động bằng BIOS thì không có hình.
 
 ## 4. Thiết kế
@@ -54,9 +54,9 @@ Không dùng bootc. Nó nặng hơn hẳn, và `/usr` chỉ đọc nên gói cà
 Firmware → kernel → tự đăng nhập người dùng `credenza` ở tty1 → `hub-desktop`. Thoát thì về dòng lệnh. Hub hỏng thì chạy lại, quá ba lần trong một phút thì dừng ở dòng lệnh kèm lý do.
 
 ### 4.3 Quyền
-Credenza **không** chạy bằng root. Việc cần quyền đi qua dịch vụ hệ thống sẵn có và luật polkit hẹp: NetworkManager, BlueZ, logind, `timedated`, `udisks2`, và đúng một service của ta để cài driver. Không có SSH, không dịch vụ nào nghe từ mạng, không mật khẩu mặc định.
+Credenza **không** chạy bằng root. Việc cần quyền đi qua dịch vụ hệ thống sẵn có và luật polkit hẹp: NetworkManager, BlueZ, logind, `timedated`, `udisks2`, và về sau đúng một service của ta để cài driver NVIDIA. Không có SSH, không dịch vụ nào nghe từ mạng, không mật khẩu mặc định.
 
-### 4.4 Driver GPU
+### 4.4 Driver NVIDIA (giai đoạn 5)
 `credenza-drivers.service` (root, chạy một lần rồi thoát):
 1. Đọc `/sys/bus/pci/devices`, tìm card đồ hoạ theo mã hãng.
 2. Tra một bảng cố định trong mã: mã hãng → tên gói. Không nhận tên gói từ bên ngoài.
@@ -97,28 +97,25 @@ Credenza thành một gói RPM trong kho riêng có chữ ký, nên `dnf` cập 
 
 **Xong khi** một người chỉ có tay cầm đi từ máy mới tới lúc chơi một game chép từ USB.
 
-### Giai đoạn 3: tự quét và cài driver GPU
-- [ ] 3.1 Quét card: hàm thuần trên một thư mục, test bằng thư mục giả của máy Intel, AMD, NVIDIA và máy có hai card
-- [ ] 3.2 `credenza-drivers.service` và luật polkit
-- [ ] 3.3 Cài cho AMD, dựng lại initramfs nếu cần
-- [ ] 3.4 Màn hình tiến độ; không có mạng, mất mạng giữa chừng, hết chỗ, tắt máy giữa chừng
-
-**Xong khi** trong máy ảo, với card AMD giả, gói được cài đúng và mọi trường hợp hỏng ở 3.4 vẫn để lại một máy dùng được. Hình ảnh thật trên AMD chỉ giai đoạn 5 mới biết.
-
-### Giai đoạn 4: cập nhật và phát hành
-- [ ] 4.1 Gói RPM và kho có chữ ký
-- [ ] 4.2 *Settings*: tìm bản mới, tải, cài khi khởi động lại; snapshot và quay về bản trước
-- [ ] 4.3 CI: tag phiên bản dựng ra Flatpak, RPM và `.img` nén, kèm checksum
-- [ ] 4.4 Nhận diện: thay logo và gói nhận diện của Fedora theo luật thương hiệu, tệp giấy phép của các gói đi kèm
-- [ ] 4.5 Hướng dẫn ghi `.img` từ Windows, macOS và Linux, cảnh báo rõ là **xoá sạch ổ**
+### Giai đoạn 3: cập nhật và phát hành
+- [ ] 3.1 Gói RPM và kho có chữ ký
+- [ ] 3.2 *Settings*: tìm bản mới, tải, cài khi khởi động lại; snapshot và quay về bản trước
+- [ ] 3.3 CI: tag phiên bản dựng ra Flatpak, RPM và `.img` nén, kèm checksum
+- [ ] 3.4 Nhận diện: thay logo và gói nhận diện của Fedora theo luật thương hiệu, tệp giấy phép của các gói đi kèm
+- [ ] 3.5 Hướng dẫn ghi `.img` từ Windows, macOS và Linux, cảnh báo rõ là **xoá sạch ổ**
 
 **Xong khi** một bản cập nhật cố tình làm hỏng vẫn quay về được bằng tay cầm.
 
-### Giai đoạn 5: máy thật
+### Giai đoạn 4: máy thật
 Người duy trì thử, vì mọi giai đoạn trên chỉ chạy trong máy ảo. Ít nhất một máy Intel và một máy AMD: hình, tiếng qua HDMI, Wi-Fi, Bluetooth, tay cầm, tắt và bật.
 
-### Giai đoạn 6: NVIDIA (sau bản đầu)
-Cùng cơ chế với giai đoạn 3, nhưng khó hơn nhiều: module phải khớp từng bản kernel, card mới và cũ cần nhánh driver khác nhau, Secure Boot đòi nạp khoá bằng tay, và phải có card thật để thử. Có kế hoạch riêng.
+### Giai đoạn 5: tự quét và cài driver NVIDIA (sau bản đầu)
+- [ ] 5.1 Quét card: hàm thuần trên một thư mục, test bằng thư mục giả của máy Intel, AMD, NVIDIA và máy có hai card
+- [ ] 5.2 `credenza-drivers.service` và luật polkit
+- [ ] 5.3 Màn hình tiến độ; không có mạng, mất mạng giữa chừng, hết chỗ, tắt máy giữa chừng: máy vẫn dùng được
+- [ ] 5.4 Module khớp từng bản kernel, card mới và cũ cần nhánh driver khác nhau, Secure Boot đòi nạp khoá bằng tay
+
+Phải có card thật để thử, nên cần người duy trì và một kế hoạch chi tiết riêng.
 
 ### Điều kiện chung
 - [ ] `cargo fmt`, `clippy -D warnings` và test sạch
@@ -140,17 +137,10 @@ Cùng cơ chế với giai đoạn 3, nhưng khó hơn nhiều: module phải kh
 
 | Rủi ro | Cách giảm |
 |---|---|
-| **Codec.** Fedora thiếu một số giải mã vì bằng sáng chế. Phát hành kèm bản của RPM Fusion có thể vướng pháp lý | Biết rõ thiếu gì ở 1.6, người duy trì quyết trước 4.3 |
-| **Ghi nhầm ổ, mất dữ liệu.** Không có trình cài đặt nên không có bước hỏi lại | Hướng dẫn 4.5; công cụ ghi phổ biến đều hỏi trước |
+| **Codec.** Fedora thiếu một số giải mã vì bằng sáng chế. Phát hành kèm bản của RPM Fusion có thể vướng pháp lý | Biết rõ thiếu gì ở 1.6, người duy trì quyết trước 3.3 |
+| **Ghi nhầm ổ, mất dữ liệu.** Không có trình cài đặt nên không có bước hỏi lại | Hướng dẫn 3.5; công cụ ghi phổ biến đều hỏi trước |
 | **Ổ gắn liền trong máy** không ghi được khi đang chạy từ chính nó | Hướng dẫn khởi động từ một USB Linux bất kỳ, hoặc chạy luôn Credenza từ USB |
-| **Máy AMD ở lần đầu:** độ phân giải cố định và chậm cho tới khi có mạng | Mục 8 |
+| **Máy NVIDIA ở bản đầu:** độ phân giải cố định, vẽ bằng CPU | Ghi rõ là chưa hỗ trợ, tới giai đoạn 5 |
 | **Máy chỉ có BIOS** không có hình khi thiếu driver | Chỉ hỗ trợ UEFI, ghi rõ |
 | **Phần mềm chỉ biết X11** không hiện | Xem ở 1.7; Xwayland là việc riêng |
 | **Trách nhiệm mới:** vá lỗi bảo mật, lên Fedora mới mỗi năm | Lấy thẳng từ kho Fedora, không tự giữ bản vá |
-
-## 8. Cần người duy trì quyết
-
-**Đóng sẵn `amd-gpu-firmware` (31 MB)?** Quyết định 1 loại nó ra để image nhẹ, nhưng nay đã đo được: nó chỉ thêm khoảng 3 %.
-
-- *Đóng sẵn (đề xuất):* máy AMD đúng độ phân giải và đủ nhanh ngay lần đầu, không cần mạng. Bản đầu không cần giai đoạn 3 nữa; phần tự quét và cài dời sang giai đoạn 6 cùng NVIDIA, nơi nó thật sự cần.
-- *Không đóng sẵn:* làm đúng như giai đoạn 3 ở trên.
