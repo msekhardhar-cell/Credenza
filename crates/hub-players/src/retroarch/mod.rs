@@ -21,5 +21,5 @@ mod platform;
 
 pub use config::CoreInfo;
 pub use install::{Install, Unplayable};
-pub use launch::RetroArch;
+pub use launch::{Gamepads, RetroArch};
 pub use platform::CorePlatform;

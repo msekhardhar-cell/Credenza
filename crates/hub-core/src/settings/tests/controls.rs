@@ -13,8 +13,10 @@ fn with_consoles() -> Preferences {
         gamepads: vec![Gamepad {
             id: 1,
             name: "Pad".into(),
+            model: "a".into(),
             usable: true,
             assigned: false,
+            battery: None,
         }],
         ..preferences()
     }

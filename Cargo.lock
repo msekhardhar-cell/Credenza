@@ -2181,6 +2181,7 @@ dependencies = [
  "hub-supervisor",
  "hub-traits",
  "image",
+ "quick-xml",
  "resvg",
  "serde",
  "serde_json",

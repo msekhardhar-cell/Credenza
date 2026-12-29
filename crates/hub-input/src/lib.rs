@@ -334,6 +334,8 @@ impl Input {
             name: name.into(),
             usable,
             assigned: self.assigned.contains_key(&guid),
+            battery: self.pads.as_ref().and_then(|pads| pads.battery(id)),
+            model: guid,
         });
         gamepads.collect()
     }

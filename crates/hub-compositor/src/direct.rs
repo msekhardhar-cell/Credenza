@@ -10,6 +10,7 @@ use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
 use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, GbmBufferedSurface};
 use smithay::backend::egl::{EGLContext, EGLDisplay};
+use smithay::backend::input::InputEvent;
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
 use smithay::backend::renderer::Bind;
 use smithay::backend::renderer::damage::{Error as DamageError, OutputDamageTracker};
@@ -21,11 +22,14 @@ use smithay::backend::udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu};
 use smithay::output::Mode as OutputMode;
 use smithay::reexports::drm::control::connector::{self, Interface};
 use smithay::reexports::drm::control::{Device, Mode, ModeTypeFlags, crtc};
-use smithay::reexports::input::Libinput;
+use smithay::reexports::input::event::{DeviceEvent, EventTrait};
+use smithay::reexports::input::{
+    AccelProfile, Device as InputDevice, Event as InputEventOf, Libinput,
+};
 use smithay::reexports::rustix::fs::OFlags;
 use smithay::utils::{DeviceFd, Physical, Size};
 
-use crate::backend::{Backend, Shown};
+use crate::backend::{Backend, MouseStyle, Shown};
 use crate::screen::Screen;
 
 /// How large the screen is taken to be while there is none.
@@ -53,6 +57,10 @@ pub struct Direct {
     refresh: Option<i32>,
     input: Libinput,
     session: LibSeatSession,
+    /// Every keyboard, mouse and so on.
+    devices: Vec<InputDevice>,
+    /// How each mouse is to be, once Hub said that.
+    mouse: Option<MouseStyle>,
     /// Whether this console is the one that is on.
     is_on: bool,
     /// Whether the last frame could not be shown.
@@ -88,9 +96,26 @@ impl Direct {
         let seated = input.udev_assign_seat(&seat);
         seated.map_err(|()| anyhow!("there is no keyboard and no mouse"))?;
 
+        // Those that are there already are told only with the first event otherwise.
+        input.dispatch().context("the devices are not known")?;
+        let there = input.by_ref().filter_map(|event| match event {
+            InputEventOf::Device(DeviceEvent::Added(event)) => Some(event.device()),
+            _ => None,
+        });
+        let devices = there.collect();
+
         let failed = |error: String| anyhow!("cannot follow what happens: {error}");
         let heard = LibinputInputBackend::new(input.clone());
-        let heard = events.insert_source(heard, |event, (), screen| screen.input(event));
+        let heard = events.insert_source(heard, |mut event, (), screen| {
+            match (&mut event, screen.direct()) {
+                (InputEvent::DeviceAdded { device }, Some(direct)) => direct.meet(device),
+                (InputEvent::DeviceRemoved { device }, Some(direct)) => {
+                    direct.devices.retain(|other| other != device);
+                }
+                _ => {}
+            }
+            screen.input(event);
+        });
         heard.map_err(|error| failed(error.to_string()))?;
         let flipped = events.insert_source(flips, |event, _, screen| match event {
             DrmEvent::VBlank(_) => screen.flipped(),
@@ -116,6 +141,8 @@ impl Direct {
             refresh: None,
             input,
             session,
+            devices,
+            mouse: None,
             is_on: true,
             has_failed: false,
             drm,
@@ -134,6 +161,22 @@ impl Direct {
 
     pub fn refresh(&self) -> Option<i32> {
         self.refresh
+    }
+
+    /// Has each mouse be so, also those that come later.
+    pub fn set_mouse(&mut self, style: MouseStyle) {
+        self.mouse = Some(style);
+        for device in &mut self.devices {
+            set_up(device, style);
+        }
+    }
+
+    /// Takes in a `device` that was plugged in.
+    fn meet(&mut self, device: &mut InputDevice) {
+        if let Some(style) = self.mouse {
+            set_up(device, style);
+        }
+        self.devices.push(device.clone());
     }
 
     /// Goes to the console with this number.
@@ -290,6 +333,33 @@ impl Direct {
         // What was on its way is gone, and another display may be there now.
         self.lit = None;
         self.look();
+    }
+}
+
+/// Has a `device` be so, as far as it can. One that is no mouse can do nothing of it.
+fn set_up(device: &mut InputDevice, style: MouseStyle) {
+    let profile = match style.accelerates {
+        true => AccelProfile::Adaptive,
+        false => AccelProfile::Flat,
+    };
+    let mut done = Vec::new();
+    if device.config_accel_is_available() {
+        done.push(device.config_accel_set_profile(profile));
+        done.push(device.config_accel_set_speed(style.speed));
+    }
+    if device.config_scroll_has_natural_scroll() {
+        done.push(device.config_scroll_set_natural_scroll_enabled(style.natural));
+    }
+    if device.config_left_handed_is_available() {
+        done.push(device.config_left_handed_set(style.left_handed));
+    }
+    if done.is_empty() {
+        return;
+    }
+    let name = device.name();
+    match done.into_iter().find_map(Result::err) {
+        None => tracing::info!(%name, ?style, "a mouse"),
+        Some(error) => tracing::warn!(%name, ?error, "a mouse stays as it is"),
     }
 }
 

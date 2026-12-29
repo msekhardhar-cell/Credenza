@@ -175,20 +175,29 @@ Mỗi lúc một bố cục, đổi trong Settings. Không có phím chuyển b�
 
 **Cách làm**
 
-- [ ] 2.1 `hub-core`: `KeyboardSettings`, `MouseSettings`, `GamepadSettings`; các trang ở `settings/input.rs`, `settings/keyboard.rs`, `settings/mouse.rs`; thêm vào
+- [x] 2.1 `hub-core`: `KeyboardSettings`, `MouseSettings`, `GamepadSettings`; các trang ở `settings/input.rs`, `settings/keyboard.rs`, `settings/mouse.rs`; thêm vào
   `Preferences` và `SettingsRequest`; chữ ở `language/en.rs`
-- [ ] 2.2 `hub-store` lưu; `config.rs` có tên cho từng cái (`keyboard.layout`, `mouse.speed`, ...) để dùng từ dòng lệnh (ADR-0069)
-- [ ] 2.3 Danh sách bố cục đọc từ `evdev.xml` của `xkeyboard-config`. "Theo hệ thống" đọc `X11Layout` của `org.freedesktop.locale1`; đọc không cần quyền
-- [ ] 2.4 `hub-pipe`: `Asked::Keyboard { layout, variant, delay, rate }` và `Asked::Mouse { speed, accelerates, scroll, natural, left_handed }`, gửi khi mở và mỗi lần đổi
-- [ ] 2.5 `hub-compositor`: `set_xkb_config` và `change_repeat_info` của smithay cho bàn phím; cấu hình thiết bị của libinput cho chuột, cả chuột cắm sau
-- [ ] 2.6 `hub-input`: vùng chết khi Hub đọc cần, mức pin qua SDL
-- [ ] 2.7 Báo cho trình phát lúc khởi động: RetroArch trước, rồi các emulator mà Hub cài nếu chúng có thiết lập tương ứng. Phải xem tên tuỳ chọn trong đúng phiên bản RetroArch của Hub
+- [x] 2.2 `hub-store` lưu; `config.rs` có tên cho từng cái (`keyboard.layout`, `mouse.speed`, ...) để dùng từ dòng lệnh (ADR-0069)
+- [x] 2.3 Danh sách bố cục đọc từ `evdev.xml` của `xkeyboard-config`. "Theo hệ thống" đọc `X11Layout` của `org.freedesktop.locale1`; đọc không cần quyền
+- [x] 2.4 `hub-pipe`: `Asked::Keyboard { layout, variant, delay, rate }` và `Asked::Mouse { speed, accelerates, scroll, natural, left_handed }`, gửi khi mở và mỗi lần đổi
+- [x] 2.5 `hub-compositor`: `set_xkb_config` và `change_repeat_info` của smithay cho bàn phím; cấu hình thiết bị của libinput cho chuột, cả chuột cắm sau
+- [x] 2.6 `hub-input`: vùng chết khi Hub đọc cần, mức pin qua SDL
+- [x] 2.7 Báo cho trình phát lúc khởi động: RetroArch trước, rồi các emulator mà Hub cài nếu chúng có thiết lập tương ứng. Phải xem tên tuỳ chọn trong đúng phiên bản RetroArch của Hub
 
 **Giới hạn:** game PC tự đọc tay cầm, nên không theo vùng chết và mức rung này. Ghi trong tài liệu, không ghi trên màn hình.
 
 **Thử:** gõ bằng bố cục Mỹ, Pháp và Đức vào ô tìm kiếm, một game và trình duyệt trong overlay; hai chuột, một cắm sau; tay cầm ảo có cần bị lệch 15 %; mọi thứ còn nguyên sau khi mở lại.
 
 **Xong khi** đổi thiết lập có tác dụng ngay ở Hub, trình phát và overlay. Vùng chết và mức rung có tác dụng từ lần mở game sau.
+
+**Kết quả** (2026-12-29, chỉ trong máy ảo; ADR-0093): xong 2.1 đến 2.7.
+
+- `azy` gõ bằng bố cục Mỹ, Pháp, Đức ra `azy`, `qwy`, `ayz` ở ô tìm kiếm, trong một chương trình đang chơi, và trong trình duyệt mở từ overlay. Đổi có tác dụng ngay, cả toàn màn hình và decorated, trực tiếp và lồng.
+- Chuột cắm sau nhận đúng thiết lập. Tốc độ từ 0,17 đến 1,83 lần. Mức chậm nhất của libinput làm con trỏ đứng im, nên không dùng tới.
+- Cần lệch 15 %: game nhận 14 % khi không có vùng chết và 0 % khi có; đẩy hết cỡ vẫn là 100 %.
+- Rung: RetroArch gửi cho SDL gấp đôi mức mà SDL hiểu, nên vừa và mạnh từng như nhau. Hub ghi một nửa, và bốn mức giờ là 0, 34, 64 và 100 %.
+- Khác kế hoạch: vùng chết không cần khi Hub đọc cần, vì Hub chỉ nghe cần bị đẩy quá 60 %. Các emulator khác không được báo vùng chết và mức rung, vì Hub chỉ viết cấu hình đầu tiên của chúng.
+- Chưa thử: chuột, touchpad và tay cầm thật, và vì thế mức pin.
 
 ### Giai đoạn 3: audio
 

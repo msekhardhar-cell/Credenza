@@ -145,7 +145,7 @@ These are project laws. Do not violate them without explicit human approval.
 | Theming        | `.zip` theme packages; Hub's shell and the theme's surfaces compiled together at runtime by `slint_interpreter` one theme per content type; fields users can change are to be built (ADR-0016, ADR-0019, ADR-0022, ADR-0045; made with `hub-desktop theme`, ADR-0027; `docs/THEMES.md`) |
 | Screen         | Full screen by default; laid out for 1280x720 and scaled to the screen with Slint's scale factor (ADR-0028) |
 | Startup        | A boot screen, `boot.slint`, while themes compile and the library is scanned (ADR-0023) |
-| Input          | `hub-input`: gamepads through SDL3 (`sdl3`, built from source, static) with the community mapping database; keyboard and mouse as Slint reports them. One combo at a time, a gamepad first (ADR-0033) |
+| Input          | `hub-input`: gamepads through SDL3 (`sdl3`, built from source, static) with the community mapping database; keyboard and mouse as Slint reports them. One combo at a time, a gamepad first (ADR-0033). The `hub-compositor` reads keys by a layout of XKB and sets up mice through libinput, as Hub tells it (ADR-0093) |
 | Screen capture | `hub-recorder`: `ext-image-copy-capture` from the `hub-compositor` (`wayland-client`), GStreamer (`gstreamer`, `appsrc`), H.264 by the graphics card (NVENC, VA-API), in threads of Hub (ADR-0064, ADR-0091) |
 | Async I/O      | `tokio` (I/O only)                                    |
 | Errors         | `thiserror` in libraries, `anyhow` in the binary      |

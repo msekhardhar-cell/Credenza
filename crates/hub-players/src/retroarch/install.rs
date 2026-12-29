@@ -6,7 +6,7 @@ use hub_core::{Core, GameSettings, Installed, LibraryItem, Shader, System};
 use hub_traits::LaunchPlan;
 
 use super::launch::graphics;
-use super::{CoreInfo, CorePlatform, RetroArch};
+use super::{CoreInfo, CorePlatform, Gamepads, RetroArch};
 
 /// Why a game cannot be started.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -107,14 +107,13 @@ impl Install {
         std::fs::write(mark, version)
     }
 
-    /// How `game`, which is for `system`, is started as `settings` say. `gamepad_mappings` say
-    /// where the buttons of gamepads are, as SDL writes it.
+    /// How `game`, which is for `system`, is started as `settings` say.
     pub fn launch_plan(
         &self,
         system: System,
         game: &LibraryItem,
         settings: (&GameSettings, bool),
-        gamepad_mappings: &[String],
+        gamepads: &Gamepads,
     ) -> Result<LaunchPlan, Unplayable> {
         let core = settings.0.core.as_deref().or(system.default_core());
         let core = core.ok_or(Unplayable::NoEmulator)?;
@@ -132,7 +131,7 @@ impl Install {
         }
         let plan = self
             .retroarch
-            .launch_plan(system, &game.source, settings, gamepad_mappings);
+            .launch_plan(system, &game.source, settings, gamepads);
         plan.ok_or(Unplayable::NoEmulator)
     }
 }
@@ -174,8 +173,14 @@ mod tests {
             };
             LibraryItem::new("A", "/a.sfc", None, details)
         };
-        let start =
-            |system, settings| install.launch_plan(system, &game(system), (&settings, false), &[]);
+        let start = |system, settings| {
+            install.launch_plan(
+                system,
+                &game(system),
+                (&settings, false),
+                &Gamepads::default(),
+            )
+        };
         let plain = GameSettings::default;
         assert_eq!(
             start(System::Snes, plain()),

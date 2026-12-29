@@ -64,6 +64,13 @@ set, and the player decides.
 | `time.zone` | `system`, or a name such as `Europe/Paris` |
 | `volume.sounds`, `volume.music` | 0 to 100: sounds of the interface, and background music |
 | `output` | `system`, or the name of a device for sound |
+| `keyboard.layout` | `system`, or a layout such as `us`, `fr` and `de+nodeadkeys` |
+| `keyboard.delay` | `200` to `1000`: after how many milliseconds a key repeats |
+| `keyboard.rate` | `10` to `60`: how often it does so in a second |
+| `mouse.speed` | `-5` to `5`. All about the mouse counts only without a desktop |
+| `mouse.scroll` | `50`, `75`, `100`, `150`, `200` |
+| `mouse.acceleration`, `.natural`, `.left-handed` | `on`, `off` |
+| `gamepads.vibration` | `off`, `light`, `medium`, `strong` |
 | `background-music.everywhere`, `.games`, `.video`, `.comics` | `default`, `off`, or a file |
 | `folders.games`, `.video`, `.music`, `.comics`, `.playlists`, `.thumbnails` | One or more folders, or `none` |
 | `theme.games`, `.video`, `.music`, `.comics` | The folder name of a theme |
@@ -96,7 +103,7 @@ which is `retroarch` or an emulator that is installed, and `widescreen`. Credenz
 **Keys are never shown or exported**, only whether there is one. They cannot be given on the command line,
 where others could see them.
 
-Not here, and set in Credenza: what counts for a single game or collection, the buttons of gamepads, cores and
+Not here, and set in Credenza: what counts for a single game or collection, the buttons and dead zones of gamepads, cores and
 shaders, the shelves of Home, the colors and layouts of themes, and leave to record the screen.
 
 ## Asking over D-Bus

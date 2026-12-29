@@ -26,7 +26,7 @@ use hub_players::mpv::{Begin, Watched};
 use hub_players::music::Listening;
 use hub_players::output::play_on;
 use hub_players::pc;
-use hub_players::retroarch::Unplayable;
+use hub_players::retroarch::{self, Unplayable};
 use hub_traits::{LaunchPlan, Pressed};
 
 use crate::covers::{self, Wanted};
@@ -862,7 +862,13 @@ impl Session {
             return Ok(pc::launch_plan(&game.source, arguments, gamepad_mappings));
         }
         self.report_gone(&gone);
-        let plan = retroarch.launch_plan(system, game, (&settings, anew), gamepad_mappings);
+        let style = self.storage.settings.borrow().gamepads();
+        let gamepads = retroarch::Gamepads {
+            mappings: gamepad_mappings.into(),
+            dead_zone: self.players.dead_zone(&style),
+            vibration: style.vibration,
+        };
+        let plan = retroarch.launch_plan(system, game, (&settings, anew), &gamepads);
         let texts = &self.storage.texts().messages;
         plan.inspect_err(|unplayable| {
             self.fail(&match unplayable {

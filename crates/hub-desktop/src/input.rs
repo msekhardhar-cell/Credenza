@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use anyhow::{Result, anyhow};
-use hub_core::ContentKind;
+use hub_core::{ContentKind, GamepadStyle};
 use hub_display::window::render::set;
 use hub_display::window::screen::Screen;
 use hub_input::{Assigned, Capture, Combo, Input, Key};
@@ -88,6 +88,13 @@ impl SharedInput {
         };
         // The last one about a gamepad counts. Those of the connected ones go by that variable.
         assigned.chain(outside).chain(connected).collect()
+    }
+
+    /// The largest dead zone that `style` has for a gamepad that is connected.
+    pub fn dead_zone(&self, style: &GamepadStyle) -> u32 {
+        let gamepads = self.0.borrow().gamepads().into_iter();
+        let zones = gamepads.map(|gamepad| style.dead_zone(&gamepad.model));
+        zones.max().unwrap_or(0)
     }
 
     /// The names of the gamepads that are connected and can be used, in order.

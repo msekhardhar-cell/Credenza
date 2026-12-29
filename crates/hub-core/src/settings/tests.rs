@@ -3,6 +3,7 @@ mod controls;
 mod emulators;
 mod files;
 mod gamepads;
+mod input;
 mod interface;
 mod library;
 mod pc;
@@ -65,7 +66,7 @@ fn the_sections_stay_beside_the_page() {
     let mut pages = pages(preferences());
     let sections = pages.view().sections.into_iter();
     let sections: Vec<_> = sections.map(|row| row.label).collect();
-    let shared = ["Interface", "Sound", "Gamepads", "Library", "Utilities"];
+    let shared = ["Interface", "Sound", "Input", "Library", "Utilities"];
     let kinds = ["Games", "Video", "Music", "Comics"];
     assert_eq!(sections, [&shared[..], &kinds].concat());
     press(&mut pages, &[Down; 5]);

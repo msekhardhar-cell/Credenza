@@ -45,6 +45,8 @@ mod gallery;
 mod handoff;
 mod http;
 mod input;
+mod key_and_mouse;
+mod key_layouts;
 mod lookups;
 mod outputs;
 mod overlay_key;

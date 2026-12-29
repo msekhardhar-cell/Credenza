@@ -1,6 +1,8 @@
-//! The gamepads that are connected, and assigning their buttons.
+//! The gamepads that are connected, how they are set up, and assigning their buttons.
 
 use hub_traits::{Control, Gamepad};
+
+use crate::input::{DEAD_ZONES, GamepadStyle, Vibration};
 
 use super::{Action, Page, Row, SettingsPages, SettingsRequest};
 
@@ -15,7 +17,22 @@ impl SettingsPages {
             };
             Row::new(&*gamepad.name, Action::Open(Page::Gamepad(gamepad.id))).value(value)
         };
-        self.preferences.gamepads.iter().map(row).collect()
+        let style = &self.preferences.input.gamepads;
+        let vibration = self.choice(
+            texts.vibration,
+            &Vibration::ALL,
+            style.vibration,
+            |vibration| (texts.vibrates)(vibration).into(),
+            |vibration| {
+                let dead_zones = style.dead_zones.clone();
+                SettingsRequest::Gamepads(GamepadStyle {
+                    vibration,
+                    dead_zones,
+                })
+            },
+        );
+        let gamepads = self.preferences.gamepads.iter().map(row);
+        gamepads.chain([vibration]).collect()
     }
 
     /// What can be done about the gamepad with this id.
@@ -29,7 +46,25 @@ impl SettingsPages {
         let reset = request(texts.reset_buttons, SettingsRequest::ResetButtons(id));
         let assign = request(texts.assign_buttons, SettingsRequest::AssignButtons(id));
         let reset = gamepad.assigned.then_some(reset);
-        std::iter::once(assign).chain(reset).collect()
+        let style = &self.preferences.input.gamepads;
+        let dead_zone = self.choice(
+            texts.dead_zone,
+            &DEAD_ZONES,
+            style.dead_zone(&gamepad.model),
+            |percent| format!("{percent}%"),
+            |percent| {
+                let mut style = style.clone();
+                style.dead_zones.insert(gamepad.model.clone(), percent);
+                // Which is what it has without being there.
+                style.dead_zones.retain(|_, percent| *percent > 0);
+                SettingsRequest::Gamepads(style)
+            },
+        );
+        let battery = gamepad.battery;
+        let battery = battery
+            .map(|percent| Row::new(texts.battery, Action::Nothing).value(format!("{percent}%")));
+        let rows = [Some(assign), reset, Some(dead_zone), battery];
+        rows.into_iter().flatten().collect()
     }
 
     /// The buttons that are asked for, with focus on the one whose turn it is.

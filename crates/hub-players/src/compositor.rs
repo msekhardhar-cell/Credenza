@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use hub_core::decor::Area;
+use hub_core::{KeyLayout, MouseStyle};
 use hub_traits::LaunchPlan;
 
 use hub_pipe::compositor::Asked;
@@ -105,6 +106,36 @@ pub fn region(part: Option<Part>) -> Option<String> {
     hub_pipe::line(&Asked::Region {
         part: part.map(|part| part.area.fractions()),
         glow: part.is_some_and(|part| part.glow),
+    })
+}
+
+/// The line that has keys read by this `layout`, and repeat after `delay` milliseconds, `rate` times a
+/// second.
+pub fn keyboard(layout: &KeyLayout, delay: u32, rate: u32) -> Option<String> {
+    let KeyLayout { layout, variant } = layout.clone();
+    hub_pipe::line(&Asked::Keyboard {
+        layout,
+        variant,
+        delay,
+        rate,
+    })
+}
+
+/// The line that says how the mouse is set up.
+pub fn mouse(style: &MouseStyle) -> Option<String> {
+    let MouseStyle {
+        speed,
+        accelerates,
+        scroll,
+        natural,
+        left_handed,
+    } = *style;
+    hub_pipe::line(&Asked::Mouse {
+        speed,
+        accelerates,
+        scroll,
+        natural,
+        left_handed,
     })
 }
 

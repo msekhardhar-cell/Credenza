@@ -14,8 +14,8 @@ use hub_browser::Browser;
 use hub_core::language::MessageTexts;
 use hub_core::{
     BiosQuestion, BiosStage, ContentKind, Core, Edit, Emulator, Field, Files, GameSettings, Group,
-    KeptItem, Lack, Layout, Match, Output, Preferences, RETROARCH, Scope, Secret, Service,
-    SettingsRequest, Target, Upkeep,
+    InputStyle, KeptItem, Lack, Layout, Match, Output, Preferences, RETROARCH, Scope, Secret,
+    Service, SettingsRequest, Target, Upkeep,
 };
 use hub_display::images::own::OwnImages;
 use hub_display::theme::look::default_theme;
@@ -37,10 +37,11 @@ use crate::folders;
 use crate::handoff::now;
 use crate::http::DesktopHttp;
 use crate::input::SharedInput;
+use crate::key_and_mouse::KeysAndMouse;
 use crate::lookups::Lookups;
 use crate::outputs::Outputs;
 use crate::overlay_key::OverlayKey;
-use crate::own_screen::OwnScreen;
+use crate::own_screen::{self, OwnScreen};
 use crate::scans::Scans;
 use crate::session::{Scan, Session};
 use crate::setup::Setup;
@@ -67,6 +68,7 @@ pub struct Frontend {
     scans: Rc<Scans>,
     lookups: Rc<Lookups>,
     outputs: Rc<Outputs>,
+    keys_and_mouse: Rc<KeysAndMouse>,
     installer: Installer,
     /// Looks what the installer did, while it does something.
     installs_timer: slint::Timer,
@@ -122,6 +124,7 @@ impl Frontend {
             fullscreen: Cell::new(false),
             cores: RefCell::default(),
             appearance,
+            keys_and_mouse: KeysAndMouse::new(screen.clone()),
             screen,
             scans,
             lookups,
@@ -157,6 +160,7 @@ impl Frontend {
         });
         frontend.appearance.on_reloaded(frontend.refresher());
         frontend.refresh();
+        frontend.keys_and_mouse.look(frontend.refresher());
         let output = frontend.storage.settings.borrow().output();
         if output.is_some_and(|output| output.node.is_none()) {
             // It was chosen when only its name was kept, which is not enough for games.
@@ -433,6 +437,18 @@ impl Frontend {
             }
             SettingsRequest::Output(output) => {
                 settings().set_output(output);
+                String::new()
+            }
+            SettingsRequest::Keyboard(style) => {
+                settings().set_keyboard(style);
+                String::new()
+            }
+            SettingsRequest::Mouse(style) => {
+                settings().set_mouse(style);
+                String::new()
+            }
+            SettingsRequest::Gamepads(style) => {
+                settings().set_gamepads(style);
                 String::new()
             }
             SettingsRequest::Edit(target, field, edit) => self.edit(&target, field, edit),
@@ -1054,6 +1070,8 @@ impl Frontend {
         self.appearance.set_accent(setup.accent);
         self.captures.follow_style();
         show_time(&self.appearance.window(), &self.storage);
+        self.keys_and_mouse
+            .follow(setup.keyboard.clone(), &setup.mouse);
         let sounds = self.session.sounds();
         sounds.set_volumes(setup.volumes);
         sounds.set_output(setup.output.clone());
@@ -1086,6 +1104,12 @@ impl Frontend {
             time: setup.time,
             volumes: setup.volumes,
             music: setup.music,
+            input: InputStyle {
+                keyboard: self.screen.is_some().then_some(setup.keyboard),
+                layouts: self.keys_and_mouse.layouts(),
+                mouse: own_screen::is_all_there_is().then_some(setup.mouse),
+                gamepads: setup.gamepads,
+            },
             gamepads: self.input.borrow_mut().gamepads(),
             gone: {
                 let mut chosen = self.storage.players.borrow().chosen();

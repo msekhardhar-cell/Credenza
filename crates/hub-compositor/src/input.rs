@@ -11,7 +11,9 @@ use smithay::backend::input::{
 };
 use smithay::desktop::utils::under_from_surface_tree;
 use smithay::desktop::{PopupManager, WindowSurfaceType};
-use smithay::input::keyboard::{FilterResult, Keycode, Keysym, KeysymHandle, ModifiersState};
+use smithay::input::keyboard::{
+    FilterResult, Keycode, Keysym, KeysymHandle, ModifiersState, XkbConfig,
+};
 use smithay::input::pointer::{
     AxisFrame, ButtonEvent, CursorImageAttributes, CursorImageStatus, MotionEvent,
     RelativeMotionEvent,
@@ -143,10 +145,11 @@ impl Screen {
                     let clicks = event.amount_v120(axis);
                     let by_clicks = || clicks.map(|clicks| clicks * CLICK / 120.0);
                     let amount = event.amount(axis).or_else(by_clicks).unwrap_or(0.0);
+                    let amount = amount * self.scroll;
                     if amount != 0.0 {
                         frame = frame.value(axis, amount);
                         if let Some(clicks) = clicks {
-                            frame = frame.v120(axis, clicks as i32);
+                            frame = frame.v120(axis, (clicks * self.scroll) as i32);
                         }
                     }
                 }
@@ -169,6 +172,26 @@ impl Screen {
         if is_beside {
             over.iter().for_each(ToplevelSurface::send_close);
         }
+    }
+
+    /// Has keys read by this layout and variant of it, and repeat after `delay` milliseconds, `rate`
+    /// times a second.
+    pub(crate) fn set_keyboard(&mut self, (layout, variant): (&str, &str), delay: u32, rate: u32) {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return;
+        };
+        let config = XkbConfig {
+            layout,
+            variant,
+            ..XkbConfig::default()
+        };
+        match keyboard.set_xkb_config(self, config) {
+            Ok(()) => tracing::info!(layout, variant, delay, rate, "the keyboard"),
+            // It stays as it is.
+            Err(error) => tracing::warn!(%error, layout, variant, "there is no such layout"),
+        }
+        let of = |number| i32::try_from(number).unwrap_or(i32::MAX);
+        keyboard.change_repeat_info(of(rate), of(delay));
     }
 
     /// Passes on a key, but for Shift+Tab, which is for Hub.

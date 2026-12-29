@@ -180,10 +180,14 @@ pub struct Gamepad {
     pub id: u32,
     /// What it calls itself.
     pub name: String,
+    /// The same for all of its kind: what SDL calls its GUID.
+    pub model: String,
     /// Whether it is known what its buttons are.
     pub usable: bool,
     /// Whether the user said so.
     pub assigned: bool,
+    /// How full its battery is, in percent, if it says that.
+    pub battery: Option<u8>,
 }
 
 /// The way something is scrolled.

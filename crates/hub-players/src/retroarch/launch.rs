@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 
-use hub_core::{Aspect, GameSettings, Graphics, Picture, Shader, System};
+use hub_core::{Aspect, GameSettings, Graphics, Picture, Shader, System, Vibration};
 use hub_traits::LaunchPlan;
 
 use super::controls;
@@ -256,14 +256,13 @@ impl RetroArch {
     }
 
     /// Builds the launch plan that runs `content` for `system` as `settings` say. There is none
-    /// for a console without a core, unless `settings` name one. `gamepad_mappings` say where
-    /// the buttons of gamepads are, as SDL writes it.
+    /// for a console without a core, unless `settings` name one.
     pub fn launch_plan(
         &self,
         system: System,
         content: &Path,
         (settings, anew): (&GameSettings, bool),
-        gamepad_mappings: &[String],
+        gamepads: &Gamepads,
     ) -> Option<LaunchPlan> {
         let core = settings.core.as_deref().or(system.default_core())?;
         let own = self.kept.join("retroarch");
@@ -295,6 +294,7 @@ impl RetroArch {
         let configuration = always
             .chain(paths)
             .chain(lines((settings, anew), system, picture))
+            .chain(gamepads.lines())
             .map(|(key, value)| (key.to_string(), value))
             .chain(controls::lines(settings, system))
             .map(|(key, value)| format!("{key} = \"{value}\"\n"))
@@ -308,8 +308,8 @@ impl RetroArch {
             .arg(file.clone())
             .arg("-L")
             .arg(self.core_path(core));
-        if !gamepad_mappings.is_empty() {
-            plan = plan.env(GAMEPADS_VARIABLE, gamepad_mappings.join("\n"));
+        if !gamepads.mappings.is_empty() {
+            plan = plan.env(GAMEPADS_VARIABLE, gamepads.mappings.join("\n"));
         }
         for (_, folder) in folders {
             plan = plan.folder(folder);
@@ -324,6 +324,29 @@ impl RetroArch {
             plan = plan.arg("--set-shader").arg(self.shaders().join(path));
         }
         Some(plan.arg(content))
+    }
+}
+
+/// What it is told about gamepads, which it reads by itself.
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
+pub struct Gamepads {
+    /// Where the buttons of these and others are, as SDL writes it.
+    pub mappings: Vec<String>,
+    /// For how many percent of the way their sticks do nothing. It has one for all.
+    pub dead_zone: u32,
+    pub vibration: Vibration,
+}
+
+impl Gamepads {
+    fn lines(&self) -> [(&'static str, String); 2] {
+        let dead_zone = f64::from(self.dead_zone.min(100)) / 100.0;
+        // It gives SDL numbers up to 65535, but the strongest that SDL knows is half of that: with
+        // 100 here, all that is stronger than half would be the same.
+        let vibration = self.vibration.percent() / 2;
+        [
+            ("input_analog_deadzone", format!("{dead_zone:.2}")),
+            ("input_rumble_gain", vibration.to_string()),
+        ]
     }
 }
 
@@ -377,20 +400,20 @@ mod tests {
     const SNES: &str = "Nintendo - Super Nintendo Entertainment System";
 
     fn plan(system: System, content: &str, settings: &GameSettings) -> Option<LaunchPlan> {
-        plan_with(system, content, settings, &[])
+        plan_with(system, content, settings, &Gamepads::default())
     }
 
     fn plan_with(
         system: System,
         content: &str,
         settings: &GameSettings,
-        gamepad_mappings: &[String],
+        gamepads: &Gamepads,
     ) -> Option<LaunchPlan> {
         RetroArch::new("/hub/retroarch", "/data/games", "/pictures").launch_plan(
             system,
             Path::new(content),
             (settings, false),
-            gamepad_mappings,
+            gamepads,
         )
     }
 
@@ -476,11 +499,30 @@ mod tests {
     }
 
     #[test]
+    fn gamepads_are_as_the_user_has_them() {
+        let options = GameSettings::default();
+        let gamepads = Gamepads {
+            dead_zone: 15,
+            vibration: Vibration::Light,
+            ..Gamepads::default()
+        };
+        let plan = plan_with(System::Snes, "/a.sfc", &options, &gamepads).unwrap();
+        let value = |key| config::value(settings(&plan), key);
+        assert_eq!(value("input_analog_deadzone"), Some("0.15"));
+        assert_eq!(value("input_rumble_gain"), Some("17"));
+    }
+
+    #[test]
     fn a_game_that_begins_anew_is_still_saved() {
         let retroarch = RetroArch::new("/hub/retroarch", "/data/games", "/pictures");
         let options = GameSettings::default();
         let content = Path::new("/a.sfc");
-        let plan = retroarch.launch_plan(System::Snes, content, (&options, true), &[]);
+        let plan = retroarch.launch_plan(
+            System::Snes,
+            content,
+            (&options, true),
+            &Gamepads::default(),
+        );
         let plan = plan.unwrap();
         let value = |key| config::value(settings(&plan), key);
         assert_eq!(value("savestate_auto_load"), Some("false"));
@@ -499,8 +541,11 @@ mod tests {
             run_ahead: Some(2),
             ..GameSettings::default()
         };
-        let mappings = ["03,A,a:b0".into(), "04,B,a:b1".into()];
-        let plan = plan_with(System::Snes, "/a.sfc", &options, &mappings).unwrap();
+        let gamepads = Gamepads {
+            mappings: vec!["03,A,a:b0".into(), "04,B,a:b1".into()],
+            ..Gamepads::default()
+        };
+        let plan = plan_with(System::Snes, "/a.sfc", &options, &gamepads).unwrap();
         let args = plan.args_slice();
         assert_eq!(args[3], core("bsnes"));
         assert_eq!(args[4..6], ["--set-shader", "/shaders/crt.slangp"]);

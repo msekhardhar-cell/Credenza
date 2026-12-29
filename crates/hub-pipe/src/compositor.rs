@@ -54,6 +54,25 @@ pub enum Asked {
     },
     /// The window is to fill the screen of the desktop, or not.
     Fullscreen { on: bool },
+    /// How keys are read, for all windows: by this layout of XKB, and held ones repeat after `delay`
+    /// milliseconds, `rate` times a second.
+    Keyboard {
+        layout: String,
+        variant: String,
+        delay: u32,
+        rate: u32,
+    },
+    /// How the mouse moves the pointer and scrolls. What is not said of it stays with the desktop, if
+    /// there is one.
+    Mouse {
+        /// From -5 to 5.
+        speed: i32,
+        accelerates: bool,
+        /// In percent of what is usual.
+        scroll: u32,
+        natural: bool,
+        left_handed: bool,
+    },
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]

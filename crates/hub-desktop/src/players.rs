@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 
 use hub_core::{
-    AppState, Capture, ContentKind, ItemDetails, LibraryItem, Mode, Output, Players as Chosen,
-    Scope, Status, Texts, VideoSettings,
+    AppState, Capture, ContentKind, GamepadStyle, ItemDetails, LibraryItem, Mode, Output,
+    Players as Chosen, Scope, Status, Texts, VideoSettings,
 };
 use hub_players::comic::{self, ComicReader};
 use hub_players::emulator::Emulators;
@@ -67,6 +67,11 @@ impl Players {
                 assigned.into_iter().map(|(_, mapping)| mapping).collect()
             }
         }
+    }
+
+    /// The largest dead zone that `style` has for a gamepad that is connected.
+    pub fn dead_zone(&self, style: &GamepadStyle) -> u32 {
+        self.input.dead_zone(style)
     }
 
     /// The names of the gamepads that are connected and can be used, in order.

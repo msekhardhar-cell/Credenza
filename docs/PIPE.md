@@ -79,6 +79,8 @@ It has no messages of its own. Told to end, it stops copying and deletes what is
 | Hub | `ends` | | The player was asked to end. What it opens from now on is not shown |
 | Hub | `region` | `part`, `glow` | To have the player in this part of the sheet, or on the whole screen if that is `null`: an array with how far from the left and from the top, how wide and how high, in fractions. The sheet is the largest 16:9 in the middle of the screen. With `glow`, the colors of the player are all around it, under the window that Hub has there |
 | Hub | `fullscreen` | `on` | To fill the screen of the desktop, or not. Without a desktop it always does |
+| Hub | `keyboard` | `layout`, `variant`, `delay`, `rate` | How keys are read, by names of XKB, and after how many milliseconds they repeat, how often in a second |
+| Hub | `mouse` | `speed`, `accelerates`, `scroll`, `natural`, `left_handed` | How each mouse is. Only without a desktop. `speed` is from -5 to 5, and `scroll` in percent |
 | Program | `listens` | `by_processor` | Windows can come. `by_processor` if there is no graphics card that draws |
 | Program | `fails` | `why` | There is no screen to be had. It ends |
 | Program | `shown` | | The player shows something, for the first time since `plays` |

@@ -34,6 +34,7 @@ pub mod favorites;
 mod genres;
 pub mod hidden;
 pub mod hub;
+mod input;
 pub mod language;
 pub mod layout;
 pub mod library;
@@ -66,6 +67,10 @@ pub use favorites::Favorites;
 pub use genres::Genre;
 pub use hidden::Hidden;
 pub use hub::{Flow, Hub, TickOutcome};
+pub use input::{
+    DEAD_ZONES, DELAYS, GamepadStyle, InputStyle, KeyLayout, KeyboardStyle, LayoutChoice,
+    MouseStyle, RATES, SCROLLS, SPEEDS, Vibration,
+};
 pub use language::{Language, Texts};
 pub use layout::{Layout, Places, Section, Selector, Shelf, ThemeViews, ViewType, Views, Which};
 pub use library::{

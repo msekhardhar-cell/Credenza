@@ -41,7 +41,26 @@ pub enum Keep {
     Inside,
 }
 
+/// How a mouse or a touchpad is, where there is no desktop to see to that.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct MouseStyle {
+    /// From -1 to 1.
+    pub speed: f64,
+    /// Whether the pointer goes further when it is moved faster.
+    pub accelerates: bool,
+    /// Whether the content moves the way that the wheel is turned.
+    pub natural: bool,
+    pub left_handed: bool,
+}
+
 impl Backend {
+    /// Has each mouse be so, if they are not up to the desktop.
+    pub fn set_mouse(&mut self, style: MouseStyle) {
+        if let Self::Direct(direct) = self {
+            direct.set_mouse(style);
+        }
+    }
+
     pub fn renderer(&mut self) -> &mut GlesRenderer {
         match self {
             Self::Window(window) => window.renderer(),

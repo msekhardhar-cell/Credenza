@@ -18,6 +18,7 @@ mod details;
 mod emulators;
 mod files;
 mod gamepads;
+mod input;
 mod interface;
 mod library;
 mod matching;
@@ -42,6 +43,7 @@ use crate::controls::Drawing;
 use crate::edits::{Edit, Field, Target};
 use crate::emulator::{Emulator, Offer, Upkeep};
 use crate::hidden::Hidden;
+use crate::input::{GamepadStyle, InputStyle, KeyboardStyle, MouseStyle};
 use crate::language::{Language, Texts};
 use crate::layout::{Layout, Which};
 use crate::library::{ContentKind, ItemId};
@@ -129,6 +131,8 @@ pub struct Preferences {
     pub volumes: Volumes,
     /// What music is chosen.
     pub music: Soundtrack,
+    /// How the keyboard, the mouse and gamepads are set up.
+    pub input: InputStyle,
     /// The gamepads that are connected.
     pub gamepads: Vec<Gamepad>,
     /// How players are set up.
@@ -341,6 +345,12 @@ pub enum SettingsRequest {
     Volumes(Volumes),
     /// Play this in the background.
     Music(MusicPlace, Music),
+    /// Set the keyboard up like this.
+    Keyboard(KeyboardStyle),
+    /// The same for the mouse.
+    Mouse(MouseStyle),
+    /// Tell players this about gamepads.
+    Gamepads(GamepadStyle),
     /// Ask for the buttons of the gamepad with this id; see [`Gamepad::id`].
     AssignButtons(u32),
     /// Forget what the user said they are.
@@ -435,6 +445,14 @@ enum Page {
     Sound,
     /// The places that background music can be chosen for.
     Soundtrack,
+    /// What the user has in their hands.
+    Input,
+    Keyboard,
+    /// The layouts of the keyboard.
+    KeyLayouts,
+    /// Those for the same language as this one.
+    Variants(String),
+    Mouse,
     /// Those that are connected.
     Gamepads,
     /// One of them, by its id.
@@ -728,7 +746,11 @@ impl SettingsPages {
         let hides_collections = self.hidden_collections() > 0;
         let has_browser = self.has_browser();
         let has_controls = !self.consoles_with_games().is_empty();
+        let has_keyboard = self.preferences.input.keyboard.is_some();
+        let has_mouse = self.preferences.input.mouse.is_some();
         self.pages.retain(|(page, _)| match page {
+            Page::Keyboard | Page::KeyLayouts | Page::Variants(_) => has_keyboard,
+            Page::Mouse => has_mouse,
             Page::Gamepads => !gamepads.is_empty(),
             Page::Hidden => hides,
             Page::HiddenCollections => hides_collections,
@@ -908,7 +930,7 @@ impl SettingsPages {
             match choices.as_ref().or(page.as_ref()) {
                 Some(Page::Browse(_)) => self.listing.path.display().to_string(),
                 Some(Page::Match(_)) => self.match_note(),
-                Some(Page::Gamepads) if self.preferences.gamepads.is_empty() => {
+                Some(Page::Input) if self.input().is_empty() => {
                     self.texts().settings.no_gamepad.into()
                 }
                 Some(Page::Outputs) if self.preferences.outputs.is_none() => {
@@ -1068,6 +1090,8 @@ impl SettingsPages {
                 // Among so many, the one that is chosen is where to begin.
                 let at = match page {
                     Page::Zones(region) => self.zone_in(region),
+                    Page::KeyLayouts => self.layout_in_use(),
+                    Page::Variants(ref layout) => self.variant_in(layout),
                     _ if page.is_choice() => chosen_of(&self.rows_of(&page)),
                     _ => 0,
                 };
@@ -1210,6 +1234,11 @@ impl SettingsPages {
             Page::Zones(region) => self.zones(region),
             Page::Sound => self.sound(),
             Page::Soundtrack => self.soundtrack(),
+            Page::Input => self.input(),
+            Page::Keyboard => self.keyboard_rows(),
+            Page::KeyLayouts => self.layout_rows(),
+            Page::Variants(layout) => self.variant_rows(layout),
+            Page::Mouse => self.mouse_rows(),
             Page::Gamepads => self.gamepads(),
             Page::Gamepad(id) => self.gamepad(*id),
             Page::Assign => self.controls(),
@@ -1290,7 +1319,7 @@ impl SettingsPages {
                 ViewIcon::Interface,
             ),
             (texts.settings.sound, Page::Sound, ViewIcon::Sound),
-            (texts.settings.gamepads, Page::Gamepads, ViewIcon::Gamepads),
+            (texts.settings.input, Page::Input, ViewIcon::Gamepads),
             (texts.settings.library, Page::Library, ViewIcon::Library),
             (
                 texts.settings.utilities,

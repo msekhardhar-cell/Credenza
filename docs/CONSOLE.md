@@ -21,6 +21,11 @@ back to the console, and ends what is still played.
 It shows on one display: one that is plugged in from outside, or else the one that is built in, with the resolution that the display
 prefers. Displays can be plugged in and out while something is played. If there is none, everything goes on, and shows once there is.
 
+## Keyboard, mouse and gamepads
+
+*Settings › Input* has the layout of the keyboard, which is that of the system at first, how keys repeat, and how the mouse is. The dead zone and
+the vibration of a gamepad count from the next game that RetroArch plays; other emulators have settings of their own, and so do games for the PC.
+
 ## Keys
 
 | | |

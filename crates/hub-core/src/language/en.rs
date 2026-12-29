@@ -18,6 +18,7 @@ fn all(names: &[&str]) -> String {
 }
 use crate::conditions::Status;
 use crate::edits::Field;
+use crate::input::Vibration;
 use crate::layout::ViewType;
 use crate::library::ContentKind;
 use crate::player::{
@@ -264,8 +265,31 @@ pub(super) const TEXTS: Texts = Texts {
         choose_music: "File or folder",
         use_this_folder: "Use this folder",
 
+        input: "Input",
+        keyboard: "Keyboard",
+        key_layout: "Layout",
+        system_layout: "Same as the system",
+        key_delay: "Repeat delay",
+        key_rate: "Repeat rate",
+        per_second: |rate| format!("{rate} per second"),
+        mouse: "Mouse",
+        mouse_speed: "Speed",
+        mouse_acceleration: "Acceleration",
+        scroll_speed: "Scroll speed",
+        natural_scrolling: "Natural scrolling",
+        left_handed: "Left-handed",
+
         gamepads: "Gamepads",
         no_gamepad: "No gamepad is connected.",
+        vibration: "Vibration",
+        vibrates: |vibration| match vibration {
+            Vibration::Off => "Off",
+            Vibration::Light => "Light",
+            Vibration::Medium => "Medium",
+            Vibration::Strong => "Strong",
+        },
+        dead_zone: "Dead zone",
+        battery: "Battery",
         assigned: "Assigned",
         not_recognized: "Not recognized",
         assign_buttons: "Assign buttons",

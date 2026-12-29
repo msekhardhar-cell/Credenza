@@ -369,6 +369,14 @@ impl Pads {
         })
     }
 
+    /// How full the battery of the gamepad with this `id` is, in percent, if it says so.
+    pub(crate) fn battery(&self, id: JoystickId) -> Option<u8> {
+        let pad = self.pads.iter().find(|pad| pad.id == id)?;
+        // One with a cable says so, or nothing at all.
+        let percent = pad.gamepad.power_info().percentage;
+        u8::try_from(percent).ok().filter(|percent| *percent <= 100)
+    }
+
     /// Whether what is connected changed since the last time.
     pub(crate) fn take_changed(&mut self) -> bool {
         std::mem::take(&mut self.changed)

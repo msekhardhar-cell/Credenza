@@ -405,8 +405,8 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *If the compositor cannot start*, Hub starts itself anew without it, and then nothing can be recorded. If a player ends within five seconds and was never seen, the desktop gets to show it, once.
   - *When Hub is gone*, it goes on until what is played is over. A new Hub has a new one.
   - *Cost:* if the compositor crashes, Hub and what is played are gone too. Videos have no HDR any more, on the full screen either. Programs that only know X11 are still shown by the desktop: without
-    the overlay, and not in a recording. `credenza` cannot bring a Hub that runs to the front. Keyboard layouts and input methods of the desktop, and its clipboard, do not reach what is
-    inside, which counts for searching and the browser.
+    the overlay, and not in a recording. `credenza` cannot bring a Hub that runs to the front. Input methods of the desktop, and its clipboard, do not reach what is
+    inside, which counts for searching and the browser. The layout of the keyboard is set in Hub (ADR-0093).
 - **0092 — Without a desktop, the `hub-compositor` has the screen itself** ([`docs/CONSOLE.md`](./docs/CONSOLE.md)). Hub looks for a display, and if there is none, neither
   Wayland nor X11, it starts the compositor with `--direct`. *Why:* a machine for the living room needs no desktop below Credenza, and the compositor had all of its screen already.
   - *One seam:* `Backend` in the `hub-compositor` is a window or the screen itself (`direct.rs`). Layers, regions, the overlay, recording and the pace know nothing of which it is. libseat gives it the card and
@@ -423,6 +423,17 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Not tried:* any real graphics card, display, gamepad or notebook.
   - *Cost:* a program that draws by the processor and starts its next frame only when it is told to, as our windows do, shows every second or third frame if one takes longer than the display does: the visuals of the
     `music-player` had 25 to 38 frames a second here, and 53 in a window. Telling it earlier made up for that, and had a decorated game wait twice as long, so it is not done.
+- **0093 — Keyboard, mouse and gamepads are set up in Hub**, in *Settings › Input*. *Why:* the `hub-compositor` gives everything inside its keyboard, on a desktop too, so what the
+  desktop has set up does not reach it; and without a desktop there is nobody else for the mouse.
+  - *The keyboard:* a layout from the list of the system (`evdev.xml`), or `system`, which asks `org.freedesktop.locale1`; how soon and how often a key repeats. One layout at a time, and no key to change it. No input methods.
+  - *The mouse* is only there without a desktop: speed, acceleration, scrolling and which hand, for each mouse and touchpad alike, also those plugged in later. libinput does all but how far it scrolls,
+    which is the compositor's. Its slowest is not used, as the pointer stands still with that.
+  - *They count at once* for Hub, players, the overlay and the browser: Hub says them to the compositor (`keyboard`, `mouse` in [`docs/PIPE.md`](./docs/PIPE.md)) at the start and whenever they change.
+  - *Gamepads:* a dead zone for each model, and how strong they vibrate. RetroArch reads gamepads by itself and is told with each launch. It has one dead zone for all, so it gets the largest of those that are
+    connected. `input_rumble_gain` gets half of what is chosen: RetroArch hands SDL twice the strength it knows, and all from half on was the same. Hub itself only hears a stick that is pushed more than 60 %, and needs no dead zone.
+  - *Not told:* other emulators, of which Hub writes only the first configuration and the keys, and games for the PC. A console without sticks gets the left stick as directions, where the dead zone does nothing.
+  - *Tried* in a virtual machine: American, French and German layouts in the search, a program that is played and the browser, over a game too; two mice, one plugged in later; a gamepad whose stick
+    drifts by 15 %, which a core got as 14 % without a dead zone and as nothing with one; vibration as that gamepad got it. *Not tried:* any real mouse, touchpad or gamepad, and so the charge of a battery.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

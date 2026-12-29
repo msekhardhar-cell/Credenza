@@ -1,8 +1,8 @@
 //! What the user's settings come down to.
 
 use hub_core::{
-    ACCENTS, DEFAULT_SIZE, FolderUse, Folders, Language, MusicPlace, Output, PcGame, SIZES,
-    Service, Soundtrack, TimeStyle, Volumes,
+    ACCENTS, DEFAULT_SIZE, FolderUse, Folders, GamepadStyle, KeyboardStyle, Language, MouseStyle,
+    MusicPlace, Output, PcGame, SIZES, Service, Soundtrack, TimeStyle, Volumes,
 };
 use hub_display::window::zoom::Display;
 use hub_library::Roots;
@@ -31,6 +31,12 @@ pub struct Setup {
     pub volumes: Volumes,
     /// What everything is played on, unless that is up to the system.
     pub output: Option<Output>,
+    /// How the keyboard is set up.
+    pub keyboard: KeyboardStyle,
+    /// How the mouse is set up, where that is up to Hub.
+    pub mouse: MouseStyle,
+    /// How gamepads are set up, apart from their buttons.
+    pub gamepads: GamepadStyle,
     /// The background music that is chosen.
     pub music: Soundtrack,
 }
@@ -81,6 +87,9 @@ impl Setup {
             },
             music,
             output: settings.output(),
+            keyboard: settings.keyboard(),
+            mouse: settings.mouse(),
+            gamepads: settings.gamepads(),
             volumes: Volumes {
                 sounds: settings.sound_volume().unwrap_or(usual.sounds).min(100),
                 music: settings.music_volume().unwrap_or(usual.music).min(100),

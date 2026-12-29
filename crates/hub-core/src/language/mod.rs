@@ -16,6 +16,7 @@ use hub_traits::{Control, Key};
 
 use crate::conditions::Status;
 use crate::edits::Field;
+use crate::input::Vibration;
 use crate::layout::ViewType;
 use crate::library::ContentKind;
 use crate::player::{
@@ -318,8 +319,33 @@ pub struct SettingsTexts {
     pub choose_music: &'static str,
     pub use_this_folder: &'static str,
 
+    /// The keyboard, the mouse and gamepads.
+    pub input: &'static str,
+    pub keyboard: &'static str,
+    /// Where the letters are on it.
+    pub key_layout: &'static str,
+    /// That one is up to the system.
+    pub system_layout: &'static str,
+    /// How long a key is held before it repeats.
+    pub key_delay: &'static str,
+    /// How often it does from then on.
+    pub key_rate: &'static str,
+    pub per_second: fn(u32) -> String,
+    pub mouse: &'static str,
+    pub mouse_speed: &'static str,
+    pub mouse_acceleration: &'static str,
+    pub scroll_speed: &'static str,
+    pub natural_scrolling: &'static str,
+    pub left_handed: &'static str,
+
     pub gamepads: &'static str,
     pub no_gamepad: &'static str,
+    /// How strongly they shake.
+    pub vibration: &'static str,
+    pub vibrates: fn(Vibration) -> &'static str,
+    /// How far a stick is moved without anything coming of it.
+    pub dead_zone: &'static str,
+    pub battery: &'static str,
     /// The user said what its buttons are.
     pub assigned: &'static str,
     /// Nobody knows what its buttons are.

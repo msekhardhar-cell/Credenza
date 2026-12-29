@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use hub_core::{
-    ACCENTS, ClockStyle, ContentKind, DateStyle, FolderUse, Language, Music, MusicPlace, Output,
-    RETROARCH, SIZES, Scope, Service, System, TimeStyle, TimeZone, Volumes,
+    ACCENTS, ClockStyle, ContentKind, DELAYS, DateStyle, FolderUse, GamepadStyle, KeyLayout,
+    KeyboardStyle, Language, MouseStyle, Music, MusicPlace, Output, RATES, RETROARCH, SCROLLS,
+    SIZES, SPEEDS, Scope, Service, System, TimeStyle, TimeZone, Vibration, Volumes,
 };
 use hub_display::theme::look::default_theme;
 use hub_display::theme::package::Themes;
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::dirs::Dirs;
+use crate::key_layouts;
 use crate::programs;
 use crate::setup::Setup;
 use crate::storage::Storage;
@@ -53,6 +55,15 @@ pub enum Setting {
     Sounds,
     MusicVolume,
     Output,
+    KeyLayout,
+    KeyDelay,
+    KeyRate,
+    MouseSpeed,
+    MouseAcceleration,
+    MouseScroll,
+    MouseNatural,
+    MouseLeftHanded,
+    Vibration,
     Background(MusicPlace),
     Online,
     Key(Service),
@@ -81,6 +92,12 @@ const DATES: [(DateStyle, &str); 3] = [
     (DateStyle::DayFirst, "day-first"),
     (DateStyle::MonthFirst, "month-first"),
 ];
+const VIBRATIONS: [(Vibration, &str); 4] = [
+    (Vibration::Off, OFF),
+    (Vibration::Light, "light"),
+    (Vibration::Medium, "medium"),
+    (Vibration::Strong, "strong"),
+];
 
 impl Setting {
     /// Everything there is, except what is only for the games of one console.
@@ -97,6 +114,15 @@ impl Setting {
             Self::Sounds,
             Self::MusicVolume,
             Self::Output,
+            Self::KeyLayout,
+            Self::KeyDelay,
+            Self::KeyRate,
+            Self::MouseSpeed,
+            Self::MouseAcceleration,
+            Self::MouseScroll,
+            Self::MouseNatural,
+            Self::MouseLeftHanded,
+            Self::Vibration,
         ];
         all.extend(MusicPlace::ALL.map(Self::Background));
         all.push(Self::Online);
@@ -135,6 +161,15 @@ impl Setting {
             Self::Sounds => "volume.sounds".into(),
             Self::MusicVolume => "volume.music".into(),
             Self::Output => "output".into(),
+            Self::KeyLayout => "keyboard.layout".into(),
+            Self::KeyDelay => "keyboard.delay".into(),
+            Self::KeyRate => "keyboard.rate".into(),
+            Self::MouseSpeed => "mouse.speed".into(),
+            Self::MouseAcceleration => "mouse.acceleration".into(),
+            Self::MouseScroll => "mouse.scroll".into(),
+            Self::MouseNatural => "mouse.natural".into(),
+            Self::MouseLeftHanded => "mouse.left-handed".into(),
+            Self::Vibration => "gamepads.vibration".into(),
             Self::Background(place) => {
                 let place = match place {
                     MusicPlace::Everywhere => "everywhere",
@@ -306,6 +341,18 @@ impl Config<'_> {
                 let output = setup.output.map(|output| output.name);
                 output.unwrap_or_else(|| SYSTEM.into()).into()
             }
+            Setting::KeyLayout => {
+                let layout = setup.keyboard.layout.as_ref().map(key_layouts::text);
+                layout.unwrap_or_else(|| SYSTEM.into()).into()
+            }
+            Setting::KeyDelay => number(setup.keyboard.delay),
+            Setting::KeyRate => number(setup.keyboard.rate),
+            Setting::MouseSpeed => setup.mouse.speed.to_string().into(),
+            Setting::MouseAcceleration => switch(setup.mouse.accelerates),
+            Setting::MouseScroll => number(setup.mouse.scroll),
+            Setting::MouseNatural => switch(setup.mouse.natural),
+            Setting::MouseLeftHanded => switch(setup.mouse.left_handed),
+            Setting::Vibration => name_of(&VIBRATIONS, setup.gamepads.vibration).into(),
             Setting::Background(place) => match settings.music(*place).unwrap_or_default() {
                 Music::Default => DEFAULT.into(),
                 Music::Off => OFF.into(),
@@ -436,6 +483,61 @@ impl Config<'_> {
                 });
                 change(move |storage| storage.settings.borrow_mut().set_output(output))
             }
+            Setting::KeyLayout => {
+                let layout = value.filter(|value| *value != SYSTEM);
+                let layout = layout.map(known_layout).transpose()?;
+                keyboard(move |keyboard| KeyboardStyle { layout, ..keyboard })
+            }
+            Setting::KeyDelay => {
+                let delay = value.map(|value| number_of(value, DELAYS)).transpose()?;
+                let delay = delay.unwrap_or(KeyboardStyle::default().delay);
+                keyboard(move |keyboard| KeyboardStyle { delay, ..keyboard })
+            }
+            Setting::KeyRate => {
+                let rate = value.map(|value| number_of(value, RATES)).transpose()?;
+                let rate = rate.unwrap_or(KeyboardStyle::default().rate);
+                keyboard(move |keyboard| KeyboardStyle { rate, ..keyboard })
+            }
+            Setting::MouseSpeed => {
+                let speed = value.map(|value| number_of(value, SPEEDS)).transpose()?;
+                let speed = speed.unwrap_or_default();
+                mouse(move |mouse| MouseStyle { speed, ..mouse })
+            }
+            Setting::MouseAcceleration => {
+                let accelerates = switch(value.unwrap_or(ON))?;
+                mouse(move |mouse| MouseStyle {
+                    accelerates,
+                    ..mouse
+                })
+            }
+            Setting::MouseScroll => {
+                let scroll = value.map(|value| number_of(value, SCROLLS)).transpose()?;
+                let scroll = scroll.unwrap_or(MouseStyle::default().scroll);
+                mouse(move |mouse| MouseStyle { scroll, ..mouse })
+            }
+            Setting::MouseNatural => {
+                let natural = switch(value.unwrap_or(OFF))?;
+                mouse(move |mouse| MouseStyle { natural, ..mouse })
+            }
+            Setting::MouseLeftHanded => {
+                let left_handed = switch(value.unwrap_or(OFF))?;
+                mouse(move |mouse| MouseStyle {
+                    left_handed,
+                    ..mouse
+                })
+            }
+            Setting::Vibration => {
+                let vibration = value.map(|value| one_of(value, VIBRATIONS)).transpose()?;
+                let vibration = vibration.unwrap_or_default();
+                change(move |storage| {
+                    let mut settings = storage.settings.borrow_mut();
+                    let dead_zones = settings.gamepads().dead_zones;
+                    settings.set_gamepads(GamepadStyle {
+                        vibration,
+                        dead_zones,
+                    });
+                })
+            }
             Setting::Background(place) => {
                 let music = match value {
                     None | Some(DEFAULT) => Music::Default,
@@ -537,6 +639,36 @@ fn volumes(then: impl FnOnce(Volumes) -> Volumes + 'static) -> Change {
     })
 }
 
+/// The same for the keyboard.
+fn keyboard(then: impl FnOnce(KeyboardStyle) -> KeyboardStyle + 'static) -> Change {
+    change(move |storage| {
+        let mut settings = storage.settings.borrow_mut();
+        let keyboard = then(settings.keyboard());
+        settings.set_keyboard(keyboard);
+    })
+}
+
+/// The same for the mouse.
+fn mouse(then: impl FnOnce(MouseStyle) -> MouseStyle + 'static) -> Change {
+    change(move |storage| {
+        let mut settings = storage.settings.borrow_mut();
+        let mouse = then(settings.mouse());
+        settings.set_mouse(mouse);
+    })
+}
+
+/// The layout that is written so, if there is one.
+fn known_layout(value: &str) -> Result<KeyLayout> {
+    let layout = key_layouts::from_text(value);
+    let all = key_layouts::all();
+    ensure!(
+        // Without the list nobody knows better.
+        all.is_empty() || all.iter().any(|one| one.layout == layout),
+        "there is no layout {value:?}; there are {SYSTEM}, and names such as us, de and de+nodeadkeys"
+    );
+    Ok(layout)
+}
+
 /// What to say when something cannot be `value`, but only one of `right`.
 fn wrong(value: &str, right: impl IntoIterator<Item = impl AsRef<str>>) -> anyhow::Error {
     let right: Vec<_> = right.into_iter().collect();
@@ -554,6 +686,11 @@ fn one_of<T, N: AsRef<str>>(value: &str, all: impl IntoIterator<Item = (T, N)>) 
         names.push(name);
     }
     Err(wrong(value, names))
+}
+
+/// The one of `all` that is `value`.
+fn number_of<T: Copy + ToString, const N: usize>(value: &str, all: [T; N]) -> Result<T> {
+    one_of(value, all.map(|one| (one, one.to_string())))
 }
 
 fn switch(value: &str) -> Result<bool> {

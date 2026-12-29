@@ -9,7 +9,7 @@ use smithay::backend::renderer::element::RenderElement;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Physical, Size};
 
-use crate::backend::Shown;
+use crate::backend::{MouseStyle, Shown};
 use crate::screen::Screen;
 
 /// Which there cannot be.
@@ -18,6 +18,10 @@ pub enum Direct {}
 impl Direct {
     pub fn open(_: &LoopHandle<'static, Screen>) -> Result<Self> {
         bail!("this build of Credenza needs a desktop");
+    }
+
+    pub fn set_mouse(&mut self, _: MouseStyle) {
+        match *self {}
     }
 
     pub fn renderer(&mut self) -> &mut GlesRenderer {

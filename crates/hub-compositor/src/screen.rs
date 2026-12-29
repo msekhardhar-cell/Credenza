@@ -64,7 +64,7 @@ use smithay::wayland::tablet_manager::TabletSeatHandler;
 use smithay::wayland::viewporter::ViewporterState;
 
 use crate::arrow::Arrow;
-use crate::backend::Backend;
+use crate::backend::{Backend, MouseStyle};
 use crate::capture::Captures;
 use crate::glow::Glow;
 use crate::input::Pointer;
@@ -109,6 +109,8 @@ pub struct Screen {
     pub(crate) seat: Seat<Self>,
     pub(crate) pointer: Pointer,
     pub(crate) arrow: Arrow,
+    /// How far the mouse scrolls, for each that is usual.
+    pub(crate) scroll: f64,
     /// What keeps the pointer where it is, if something does.
     pub(crate) lock: Option<Lock>,
     /// The key that was kept from the player, while it is held.
@@ -228,6 +230,7 @@ impl Screen {
             seat,
             pointer: Pointer::default(),
             arrow: Arrow::default(),
+            scroll: 1.0,
             lock: None,
             taken_key: None,
             clock,
@@ -310,6 +313,28 @@ impl Screen {
                 },
             },
             Asked::Fullscreen { on } => self.backend.set_fullscreen(on),
+            Asked::Keyboard {
+                layout,
+                variant,
+                delay,
+                rate,
+            } => self.set_keyboard((&layout, &variant), delay, rate),
+            Asked::Mouse {
+                speed,
+                accelerates,
+                scroll,
+                natural,
+                left_handed,
+            } => {
+                self.scroll = f64::from(scroll) / 100.0;
+                self.backend.set_mouse(MouseStyle {
+                    // At -1 the pointer hardly moves any more where it does not accelerate.
+                    speed: f64::from(speed.clamp(-5, 5)) / 6.0,
+                    accelerates,
+                    natural,
+                    left_handed,
+                });
+            }
         }
     }
 

@@ -1,12 +1,13 @@
 //! Settings: single values, by name.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use hub_core::{
-    ClockStyle, ContentKind, DateStyle, FolderUse, Language, Layout, Music, MusicPlace, Output,
-    PcGame, Query, Service, TimeStyle, TimeZone, Volumes,
+    ClockStyle, ContentKind, DateStyle, FolderUse, GamepadStyle, KeyLayout, KeyboardStyle,
+    Language, Layout, MouseStyle, Music, MusicPlace, Output, PcGame, Query, Service, TimeStyle,
+    TimeZone, Vibration, Volumes,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -31,6 +32,9 @@ const ZONE: &str = "time.zone";
 const SOUND_VOLUME: &str = "volume.sounds";
 const MUSIC_VOLUME: &str = "volume.music";
 const OUTPUT: &str = "output";
+const KEYBOARD: &str = "keyboard";
+const MOUSE: &str = "mouse";
+const GAMEPADS: &str = "gamepads";
 const LAYOUT: &str = "layout";
 const VIEWS: &str = "views";
 
@@ -44,6 +48,13 @@ const DATES: [(DateStyle, &str); 3] = [
     (DateStyle::Iso, "iso"),
     (DateStyle::DayFirst, "day-first"),
     (DateStyle::MonthFirst, "month-first"),
+];
+
+const VIBRATIONS: [(Vibration, &str); 4] = [
+    (Vibration::Off, "off"),
+    (Vibration::Light, "light"),
+    (Vibration::Medium, "medium"),
+    (Vibration::Strong, "strong"),
 ];
 
 /// The settings, as they are now. A change is made here at once and sent to the store.
@@ -77,6 +88,74 @@ enum StoredMusic {
 struct StoredOutput {
     name: String,
     node: Option<String>,
+}
+
+/// How the keyboard is written. What is not there is as usual, here and below.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct StoredKeyboard {
+    layout: Option<String>,
+    variant: String,
+    delay: u32,
+    rate: u32,
+}
+
+impl Default for StoredKeyboard {
+    fn default() -> Self {
+        KeyboardStyle::default().into()
+    }
+}
+
+impl From<KeyboardStyle> for StoredKeyboard {
+    fn from(style: KeyboardStyle) -> Self {
+        let (layout, variant) = match style.layout {
+            Some(KeyLayout { layout, variant }) => (Some(layout), variant),
+            None => (None, String::new()),
+        };
+        Self {
+            layout,
+            variant,
+            delay: style.delay,
+            rate: style.rate,
+        }
+    }
+}
+
+/// How the mouse is written.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct StoredMouse {
+    speed: i32,
+    accelerates: bool,
+    scroll: u32,
+    natural: bool,
+    left_handed: bool,
+}
+
+impl Default for StoredMouse {
+    fn default() -> Self {
+        MouseStyle::default().into()
+    }
+}
+
+impl From<MouseStyle> for StoredMouse {
+    fn from(style: MouseStyle) -> Self {
+        Self {
+            speed: style.speed,
+            accelerates: style.accelerates,
+            scroll: style.scroll,
+            natural: style.natural,
+            left_handed: style.left_handed,
+        }
+    }
+}
+
+/// How gamepads are written, apart from their buttons.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct StoredGamepads {
+    vibration: Option<String>,
+    dead_zones: BTreeMap<String, u32>,
 }
 
 /// The name of a file or folder is not text, as some systems allow.
@@ -299,6 +378,69 @@ impl Settings {
         Ok(())
     }
 
+    /// How the keyboard is set up.
+    pub fn keyboard(&self) -> KeyboardStyle {
+        let stored: StoredKeyboard = self.json(KEYBOARD).unwrap_or_default();
+        let StoredKeyboard {
+            layout,
+            variant,
+            delay,
+            rate,
+        } = stored;
+        KeyboardStyle {
+            layout: layout.map(|layout| KeyLayout { layout, variant }),
+            delay,
+            rate,
+        }
+    }
+
+    /// Stores how the keyboard is set up.
+    pub fn set_keyboard(&mut self, style: KeyboardStyle) {
+        let own = (style != KeyboardStyle::default()).then(|| StoredKeyboard::from(style));
+        self.put_json(KEYBOARD, own);
+    }
+
+    /// How the mouse is set up.
+    pub fn mouse(&self) -> MouseStyle {
+        let stored: StoredMouse = self.json(MOUSE).unwrap_or_default();
+        MouseStyle {
+            speed: stored.speed,
+            accelerates: stored.accelerates,
+            scroll: stored.scroll,
+            natural: stored.natural,
+            left_handed: stored.left_handed,
+        }
+    }
+
+    /// Stores how the mouse is set up.
+    pub fn set_mouse(&mut self, style: MouseStyle) {
+        let own = (style != MouseStyle::default()).then(|| StoredMouse::from(style));
+        self.put_json(MOUSE, own);
+    }
+
+    /// How gamepads are set up, apart from their buttons.
+    pub fn gamepads(&self) -> GamepadStyle {
+        let stored: StoredGamepads = self.json(GAMEPADS).unwrap_or_default();
+        let vibration = stored.vibration.as_deref();
+        GamepadStyle {
+            vibration: vibration
+                .and_then(|vibration| value_in(&VIBRATIONS, vibration))
+                .unwrap_or_default(),
+            dead_zones: stored.dead_zones,
+        }
+    }
+
+    /// Stores how gamepads are set up.
+    pub fn set_gamepads(&mut self, style: GamepadStyle) {
+        let vibration = name_in(&VIBRATIONS, style.vibration);
+        let vibration = vibration.filter(|_| style.vibration != Vibration::default());
+        let own = (style != GamepadStyle::default()).then_some(StoredGamepads {
+            vibration,
+            dead_zones: style.dead_zones,
+        });
+        self.put_json(GAMEPADS, own);
+    }
+
     /// How the screens are arranged.
     pub fn layout(&self) -> Option<Layout> {
         self.json::<StoredLayout>(LAYOUT).map(Layout::from)
@@ -400,6 +542,47 @@ pub(crate) mod tests {
         assert_eq!(again(&settings).pc_games(), games);
         settings.set_pc_games(&[]).unwrap();
         assert!(again(&settings).pc_games().is_empty());
+    }
+
+    #[test]
+    fn what_is_in_the_hands_of_the_user_is_kept() {
+        let mut settings = empty();
+        assert_eq!(settings.keyboard(), KeyboardStyle::default());
+        assert_eq!(settings.mouse(), MouseStyle::default());
+        assert_eq!(settings.gamepads(), GamepadStyle::default());
+        let keyboard = KeyboardStyle {
+            layout: Some(KeyLayout {
+                layout: "de".into(),
+                variant: "nodeadkeys".into(),
+            }),
+            delay: 300,
+            ..KeyboardStyle::default()
+        };
+        let mouse = MouseStyle {
+            speed: -3,
+            natural: true,
+            ..MouseStyle::default()
+        };
+        let gamepads = GamepadStyle {
+            vibration: Vibration::Light,
+            dead_zones: [("0300".to_string(), 15)].into(),
+        };
+        settings.set_keyboard(keyboard.clone());
+        settings.set_mouse(mouse);
+        settings.set_gamepads(gamepads.clone());
+        let read = again(&settings);
+        assert_eq!((read.keyboard(), read.mouse()), (keyboard, mouse));
+        assert_eq!(read.gamepads(), gamepads);
+        // What another version of Hub knows nothing of, it leaves out.
+        settings.put(MOUSE, Some("{\"speed\":2}".into()));
+        let faster = MouseStyle {
+            speed: 2,
+            ..MouseStyle::default()
+        };
+        assert_eq!(settings.mouse(), faster);
+        // What is as usual is not written.
+        settings.set_mouse(MouseStyle::default());
+        assert!(!settings.values.contains_key(MOUSE));
     }
 
     #[test]
