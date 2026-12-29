@@ -11,6 +11,7 @@
 
 mod app;
 pub mod comic;
+pub mod compositor;
 pub mod files;
 mod message;
 pub mod music;

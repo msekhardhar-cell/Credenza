@@ -1,0 +1,31 @@
+# hub-compositor — shows a player in a part of the screen (ADR-0088).
+#
+# A small Wayland compositor in a window of the desktop, as gamescope is. It starts the player, which
+# then takes a region of that window for the whole screen, and draws what Hub has around and over
+# it. It knows nothing of Hub but the messages of hub-pipe.
+[package]
+name = "hub-compositor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-pipe = { path = "../hub-pipe" }
+
+# Without what a compositor needs to have the screen for itself, and without Xwayland.
+smithay = { version = "0.7.1", default-features = false, features = [
+    # Only to know which graphics card draws.
+    "backend_drm",
+    "backend_winit",
+    "wayland_frontend",
+    "desktop",
+] }
+# The same as in smithay, with what hears signals.
+calloop = { version = "0.14", features = ["signals"] }
+# As in calloop.
+nix = { version = "0.31", default-features = false, features = ["process", "signal"] }
+
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
