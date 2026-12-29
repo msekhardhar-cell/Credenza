@@ -1,233 +1,369 @@
 # Kế hoạch: từ một cửa sổ trong desktop thành phiên làm việc của máy
 
-Đích đến là [issue #2](https://github.com/zen8labs/Credenza/issues/2): bật một máy Linux không có desktop, và thấy Home của Credenza.
-Khi đó không còn GNOME lo bàn phím, mạng, màn hình và âm thanh. Kế hoạch này đưa bốn phần đó vào Credenza trước, rồi mới bỏ desktop đi.
+Đích đến là [issue #2](https://github.com/zen8labs/Credenza/issues/2): một máy Linux không có desktop, đăng nhập ở dòng lệnh, chạy `credenza`, và thấy Home.
+Khi đó không còn GNOME lo bàn phím, mạng, màn hình và âm thanh, nên Credenza phải tự có những phần đó.
 
-Viết ngày 2026-12-29, trên nhánh `own-capture`. Được duyệt cùng ngày, với phạm vi ở mục 6. Mỗi giai đoạn có ADR riêng trong
-[`DEVELOPMENT.md`](./DEVELOPMENT.md) khi bắt đầu; xong thì xoá phần đó ở đây.
+**Trạng thái (2026-12-29):** phạm vi đã được duyệt (mục 1). Bản chi tiết này **chờ duyệt; chưa có code nào được đưa vào**.
 
-**Xong nghĩa là:** trong một máy ảo Fedora không cài desktop, người dùng đăng nhập ở dòng lệnh, chạy `credenza`, vào mạng Wi-Fi, chọn màn hình và loa, ghép
-một thiết bị Bluetooth, chơi một game ở chế độ toàn màn hình và decorated, rồi tắt máy, hoặc thoát Credenza và về lại dòng lệnh.
+| Mục | |
+|---|---|
+| [1](#1-phạm-vi) | Phạm vi và những gì đã quyết định |
+| [2](#2-mô-hình) | Mô hình và quy tắc chung |
+| [3](#3-môi-trường-thử) | Máy ảo để thử |
+| [4](#4-các-giai-đoạn) | Sáu giai đoạn: người dùng thấy gì, làm gì, thử gì, khi nào xong |
+| [5](#5-luật-và-tài-liệu-phải-đổi) | Luật và tài liệu phải đổi |
+| [6](#6-rủi-ro) | Rủi ro |
+| [7](#7-câu-hỏi-còn-lại) | Câu hỏi còn lại |
 
-**Mọi lần chạy thử đều ở trong máy ảo QEMU/KVM, không bao giờ trên máy thật.** Máy phát triển chỉ biên dịch, trong một container, và không bị cài thêm gì.
+## 1. Phạm vi
 
-## 1. Mô hình
+**Xong nghĩa là:** trong một máy ảo Fedora không cài desktop, người dùng đăng nhập ở dòng lệnh, chạy `credenza`, vào mạng Wi-Fi, chọn màn hình và loa, ghép một thiết bị
+Bluetooth, chơi một game ở chế độ toàn màn hình và decorated, rồi tắt máy, hoặc thoát Credenza và về lại dòng lệnh.
+
+| Đã quyết định | |
+|---|---|
+| Luật của dự án | Được đổi (mục 5) |
+| Input | Bàn phím, chuột, tay cầm. **Không** có bộ gõ tiếng Việt |
+| Audio | Âm lượng, thiết bị phát, micro |
+| Mạng | Crate mới `hub-netmgr`, có cả Bluetooth |
+| Display | Chọn màn hình, độ phân giải, tần số quét. **Không** có nội dung riêng cho màn hình thứ hai |
+| Phiên làm việc | **Chỉ** tắt máy, khởi động lại, và thoát phần giao diện để về dòng lệnh |
+| Nền tảng | Fedora. Đồ hoạ bằng CPU hoặc card tích hợp, chưa cần card rời |
+| HDR | Sau giai đoạn 5 |
+| Chạy thử | **Chỉ trong máy ảo QEMU/KVM, không bao giờ trên máy thật** |
+
+**Không làm trong kế hoạch này:** màn hình đăng nhập, tự đăng nhập, ngủ, tự tắt màn hình, khoá màn hình, phím âm lượng và độ sáng, polkit agent, máy hai card đồ hoạ, xoay hình,
+tỉ lệ, overscan, VRR, lặp lại hình sang màn hình khác, VPN, Wi-Fi doanh nghiệp, gói RPM và image. **Xwayland cũng chưa có:** game chỉ biết X11 không hiện ở đâu cả khi không có desktop.
+
+## 2. Mô hình
 
 `hub-compositor` vẫn là **một chương trình và compositor duy nhất** (ADR-0091), nhưng có hai cách ra màn hình:
 
-| | **Lồng** (hiện nay) | **Trực tiếp** (đích đến) |
+| | **Lồng** (hiện nay) | **Trực tiếp** (mới) |
 |---|---|---|
+| Khi nào | Có `WAYLAND_DISPLAY` hoặc `DISPLAY` | Không có cả hai |
 | Hình ra đâu | Một cửa sổ của desktop (winit) | Thẳng ra màn hình (DRM/KMS) |
 | Bàn phím, chuột đến từ | Desktop | libinput |
-| Ai quản lý màn hình, tốc độ chuột | Desktop | Credenza |
-| Ai quản lý mạng, Bluetooth, âm thanh | Dịch vụ của hệ thống | Vẫn các dịch vụ đó |
+| Quyền dùng thiết bị | Không cần | logind, qua libseat |
+| Ai chọn màn hình, tốc độ chuột | Desktop | Credenza |
+| Mạng, Bluetooth, âm thanh | Dịch vụ của hệ thống | Vẫn các dịch vụ đó |
 
-Từ đó có bốn quy tắc cho mọi phần bên dưới:
+Quy tắc cho mọi giai đoạn:
 
 1. **Credenza điều khiển, không làm lại.** Mạng là của NetworkManager, Bluetooth của BlueZ, âm thanh của PipeWire và WirePlumber.
-2. **Mỗi thiết lập có một chỗ lưu.** Mật khẩu Wi-Fi ở NetworkManager, thiết bị đã ghép ở BlueZ, âm lượng ở WirePlumber. Cơ sở dữ liệu của Hub
-   chỉ giữ những gì không ai khác giữ: bàn phím, chuột, tay cầm, cách xếp màn hình.
-3. **Chỉ hiện những gì đổi được.** Dịch vụ không có thì trang đó không có. Chạy lồng thì không có trang chỉnh chuột hay độ phân giải.
-4. **Không xen vào giữa tay cầm và game.** Hub không giữ tay cầm rồi phát lại qua một tay cầm ảo; cách đó đã bị loại.
+2. **Mỗi thiết lập có một chỗ lưu.** Mật khẩu Wi-Fi ở NetworkManager, thiết bị đã ghép ở BlueZ, âm lượng ở WirePlumber. `hub.db` chỉ giữ những gì không ai khác
+   giữ: bàn phím, chuột, tay cầm, màn hình.
+3. **Chỉ hiện những gì đổi được.** Dịch vụ không có thì trang đó không có. Chạy lồng thì không có trang chuột hay độ phân giải.
+4. **Không xen vào giữa tay cầm và game.** Không giữ tay cầm rồi phát lại qua một tay cầm ảo.
+5. **Không thêm phím tắt, không thêm chữ giải thích trên màn hình.** Chọn giá trị từ danh sách (ADR-0085).
 
-## 2. Thứ tự
+## 3. Môi trường thử
 
-| | Giai đoạn | Cần có trước | Dùng được ngay khi chạy lồng |
+**Giai đoạn 0. Phải có trước mọi thứ khác**, vì không gì được chạy trên máy thật.
+
+| Phần | Cách làm |
+|---|---|
+| `scripts/vm/vm.sh` | Tạo, bật, tắt máy ảo, chạy lệnh trong đó, chép file, chụp màn hình, bấm phím, và trả về trạng thái ban đầu |
+| Hệ điều hành | Image Fedora Cloud 44 chính thức, kiểm bằng checksum. Không desktop, tự đăng nhập ở TTY1 (chỉ trong máy ảo) |
+| `scripts/vm/build.sh` | Chạy `cargo` trong container có đủ header. Máy thật chỉ biên dịch và không bị cài thêm gì |
+| `cargo test` | Biên dịch trong container, **chạy trong máy ảo**, vì có test khởi động tiến trình |
+| Chạy lồng | Một compositor nhỏ (`labwc`) trong cùng máy ảo làm "desktop" |
+
+Máy ảo nằm ở `target/vm`, không vào git. Mạng của nó là mạng riêng của QEMU, không chia sẻ thư mục nào với máy thật; nội dung để thử được chép vào.
+
+Phần cứng giả:
+
+| Cần | Dùng | |
+|---|---|---|
+| Màn hình | virtio-gpu, hai đầu ra | Không có 3D, nên vẽ bằng CPU |
+| Cắm rút màn hình | `vkms` qua configfs | Kernel có `vkms`; **chưa kiểm chứng** việc cắm rút bằng cách này |
+| Bàn phím, chuột | virtio, bấm qua QMP | |
+| Tay cầm | `uinput`, bằng `python3-evdev` | |
+| Hai card âm thanh | Intel HDA, và một card USB cắm rút được | |
+| Wi-Fi | `mac80211_hwsim` và `hostapd` | Cần gói `kernel-modules-internal` |
+| Bluetooth | `hci_vhci` và `btvirt` | Fedora không đóng gói `btvirt`, phải dựng từ mã nguồn BlueZ |
+
+- [ ] 0.1 Hai script, và container để biên dịch
+- [ ] 0.2 Bản hiện tại của `own-capture` chạy lồng trong máy ảo: Hub, một game toàn màn hình và decorated, một video, quay màn hình
+- [ ] 0.3 Ghi lại số đo gốc của bản đó: số khung bị rớt, thời gian chờ của một nửa số khung. Các giai đoạn sau so với số này
+- [ ] 0.4 Mọi test chạy qua trong máy ảo
+
+**Xong khi** một lệnh tạo được máy ảo từ đầu, và lệnh khác đưa nó về trạng thái ban đầu.
+
+## 4. Các giai đoạn
+
+| | Giai đoạn | Cần có trước | ADR |
 |---|---|---|---|
-| 0 | Dựng máy ảo để thử, và thử `own-capture` trong đó | | Có |
-| 1 | Bản thử DRM nhỏ, để bỏ đi | 0 | Không |
-| 2 | Input: bàn phím, chuột, tay cầm | 0 | Phần lớn |
-| 3 | Audio | 0 | Có |
-| 4 | `hub-netmgr`: mạng và Bluetooth | 0 | Có |
-| 5 | Display và đường ra trực tiếp | 1 | Chỉ phần chọn màn hình |
-| 6 | Tắt máy, khởi động lại, về dòng lệnh | 5 | Không |
+| 0 | Máy ảo để thử (mục 3) | | |
+| 1 | Ra màn hình trực tiếp | 0 | 0092 |
+| 2 | Input | 1 | 0093 |
+| 3 | Audio | 0 | 0094 |
+| 4 | `hub-netmgr`: mạng và Bluetooth | 0 | 0095 |
+| 5 | Display | 1 | 0096 |
+| 6 | Tắt máy, khởi động lại, về dòng lệnh | 1 | 0097 |
 
-Bản thử DRM đứng sớm vì đó là chỗ rủi ro nhất và quyết định cách mô tả màn hình ở giai đoạn 5. Giai đoạn 2, 3 và 4 không phụ thuộc nhau,
-và có ích cho người dùng desktop kể cả khi bước cuối bị hoãn.
+Mỗi giai đoạn là một nhánh và một pull request, người duy trì xem và merge. Làm lần lượt, dừng lại báo kết quả sau mỗi giai đoạn.
 
-## 3. Các giai đoạn
+### Giai đoạn 1: ra màn hình trực tiếp
 
-### Giai đoạn 1: bản thử DRM
+**Người dùng thấy:** ở TTY, gõ `credenza` và thấy Home. Ctrl+Alt+F2 sang TTY khác, Ctrl+Alt+F1 quay lại, game vẫn còn.
 
-Một nhánh riêng, không merge. Mục đích là trả lời câu hỏi, không phải viết code để giữ.
+**Khác với bản trước của kế hoạch:** trước đây giai đoạn này là bản thử để bỏ đi. Nay code được giữ, vì giai đoạn 2, 5 và 6 đều cần nó để thử. Bước 1.1 không đổi hành vi, nên
+nếu 1.2 cho kết quả xấu thì vẫn dừng được mà không mất gì.
 
-- `hub-compositor --direct` mở màn hình bằng `DrmOutputManager` của smithay, quyền thiết bị qua libseat, bàn phím và chuột qua libinput.
-- Hub và một game RetroArch, toàn màn hình và decorated, trong máy ảo (virtio-gpu, vẽ bằng CPU), ở một TTY.
+**Cách làm**
 
-Cần biết sau bước này:
+- [ ] 1.1 `hub-compositor/src/backend.rs`: gom khoảng 25 chỗ gọi thẳng cửa sổ winit (trong `capture`, `draw`, `input`, `lock`, `main`, `screen`) sau một
+  `enum Backend { Window, Direct }`. Hành vi không đổi, là một commit riêng
+- [ ] 1.2 `hub-compositor/src/direct.rs`, bật bằng `--direct`:
 
-- **Compositor có giữ được phiên không khi chạy trong một unit của systemd?** `hub-supervisor` chạy chương trình trong unit của người dùng, nằm
-  ngoài phiên đăng nhập. Nếu libseat từ chối, compositor phải là tiến trình con bình thường khi chạy trực tiếp.
-- **Vẽ bằng CPU có đủ dùng không?** Chỉ nhắm đồ hoạ tích hợp và vẽ bằng CPU; card rời và máy hai card chưa làm.
-- **Độ trễ và khung bị rớt** so với chạy lồng trong cùng máy ảo, bằng cùng một game. Số đo này chỉ để so hai cách chạy, không nói lên tốc độ trên máy thật.
+  | Việc | Bằng gì của smithay 0.7.1 |
+  |---|---|
+  | Quyền dùng card và phím chuột | `LibSeatSession` |
+  | Vẽ | `GlesRenderer` trên GBM |
+  | Đưa ra màn hình | `GbmBufferedSurface`: xin một khung, vẽ, xếp hàng, chờ vblank. Giống cách vẽ ra cửa sổ hiện nay. `DrmOutputManager` nhiều hơn mức cần, vì chỉ một màn hình có hình |
+  | Bàn phím, chuột | `LibinputInputBackend` |
+  | Cắm rút màn hình | `UdevBackend` |
+
+- [ ] 1.3 Con trỏ chuột: không còn desktop vẽ hộ, nên compositor tự vẽ một mũi tên. Chuột chỉ báo đi bao xa, nên compositor tự giữ vị trí
+- [ ] 1.4 Ctrl+Alt+F1 đến F12, và dừng vẽ, dừng nghe khi TTY khác đang hiện
+- [ ] 1.5 Hub: `own_screen.rs` nhận ra không có desktop và báo compositor chạy trực tiếp. Khi compositor không mở được, in lỗi ra dòng lệnh thay vì thử mở qua desktop. Bỏ bước
+  "để desktop hiển thị" khi trình phát không hiện được
+- [ ] 1.6 Không có màn hình nào thì chương trình vẫn chạy tiếp, theo nhịp 60 Hz
+
+**Phải trả lời được trong giai đoạn này**
+
+| Câu hỏi | Nếu không được |
+|---|---|
+| Có vẽ được vào bộ nhớ của màn hình bằng CPU không? | Vẽ vào một ảnh, rồi chép sang bộ đệm thường của DRM |
+| libseat có cho phép khi compositor chạy trong unit của systemd, ngoài phiên đăng nhập không? | Khi chạy trực tiếp, compositor là tiến trình con bình thường của Hub |
+| Vẽ bằng CPU có đủ nhanh cho Hub không? | Dùng hình nền tĩnh thay cho shader khi không có 3D |
+
+**Thử:** Hub, bốn loại nội dung và overlay, mỗi loại ở **toàn màn hình và decorated**; quay màn hình; chuyển TTY 20 lần khi đang chơi; game giữ chuột; chạy lồng vẫn như số đo gốc.
+
+**Xong khi** các mục trên đúng, và khung bị rớt không nhiều hơn khi chạy lồng trong cùng máy ảo.
 
 ### Giai đoạn 2: input
 
-**Hiện có:** `hub-input` đọc tay cầm qua SDL3, gán lại nút, phím theo từng máy console (ADR-0033, ADR-0051). Bàn phím trong compositor luôn theo
-mặc định của XKB, không có bộ gõ. Tốc độ chuột do desktop quyết định.
+**Hiện có:** `hub-input` đọc tay cầm qua SDL3, gán lại nút, phím theo từng máy console (ADR-0033, ADR-0051). Bàn phím trong compositor luôn theo mặc định của XKB.
 
-**Người dùng thấy:** mục *Gamepads* trong Settings thành *Input*, có ba trang:
+**Người dùng thấy:** mục *Gamepads* trong Settings thành *Input*:
 
-| Trang | Thiết lập | Khi nào có |
-|---|---|---|
-| Keyboard | Bố cục (một hoặc nhiều), tốc độ lặp phím, độ trễ lặp | Luôn |
-| Mouse | Tốc độ, gia tốc, đảo chiều cuộn, tốc độ cuộn, thuận tay trái | Chỉ khi chạy trực tiếp |
-| Gamepads | Đang có, cộng: vùng chết của cần, rung, thứ tự người chơi, mức pin | Luôn |
+| Trang | Thiết lập | Giá trị | Khi nào có |
+|---|---|---|---|
+| Keyboard | Layout | Theo hệ thống, hoặc một trong 99 bố cục và các biến thể | Luôn |
+| | Repeat delay | 200 đến 1000 ms | Luôn |
+| | Repeat rate | 10 đến 60 lần một giây | Luôn |
+| Mouse | Speed | 11 nấc | Trực tiếp |
+| | Acceleration | Bật, tắt | Trực tiếp |
+| | Scroll speed | 5 nấc | Trực tiếp |
+| | Natural scrolling | Bật, tắt | Trực tiếp |
+| | Left-handed | Bật, tắt | Trực tiếp |
+| Gamepads | Các tay cầm, gán nút | Như hiện nay | Có tay cầm |
+| | Dead zone | 0 đến 40 %, cho từng kiểu tay cầm | Có tay cầm |
+| | Vibration | Tắt, nhẹ, vừa, mạnh | Có tay cầm |
+| | Battery | Chỉ xem | Tay cầm có báo |
+
+Mỗi lúc một bố cục, đổi trong Settings. Không có phím chuyển bố cục, vì đó là thêm một phím tắt.
 
 **Cách làm**
 
-- `hub-core`: các kiểu dữ liệu và trang (`settings/keyboard.rs`, `settings/mouse.rs`, mở rộng `settings/gamepads.rs`). `hub-store` lưu lại.
-- `hub-pipe`: `Asked::Keyboard` và `Asked::Mouse`. Compositor dùng `set_xkb_config` và `change_repeat_info`, đều có sẵn trong smithay, nên đổi
-  bố cục không cần khởi động lại.
-- `hub-input` đọc pin và rung qua SDL, áp vùng chết cho Hub. Trình phát được báo qua cấu hình lúc khởi động: RetroArch và các emulator
-  mà Hub cài. **Game PC tự đọc tay cầm nên không theo thiết lập này.**
-- Danh sách bố cục đọc từ `evdev.xml` của `xkeyboard-config`.
+- [ ] 2.1 `hub-core`: `KeyboardSettings`, `MouseSettings`, `GamepadSettings`; các trang ở `settings/input.rs`, `settings/keyboard.rs`, `settings/mouse.rs`; thêm vào
+  `Preferences` và `SettingsRequest`; chữ ở `language/en.rs`
+- [ ] 2.2 `hub-store` lưu; `config.rs` có tên cho từng cái (`keyboard.layout`, `mouse.speed`, ...) để dùng từ dòng lệnh (ADR-0069)
+- [ ] 2.3 Danh sách bố cục đọc từ `evdev.xml` của `xkeyboard-config`. "Theo hệ thống" đọc `X11Layout` của `org.freedesktop.locale1`; đọc không cần quyền
+- [ ] 2.4 `hub-pipe`: `Asked::Keyboard { layout, variant, delay, rate }` và `Asked::Mouse { speed, accelerates, scroll, natural, left_handed }`, gửi khi mở và mỗi lần đổi
+- [ ] 2.5 `hub-compositor`: `set_xkb_config` và `change_repeat_info` của smithay cho bàn phím; cấu hình thiết bị của libinput cho chuột, cả chuột cắm sau
+- [ ] 2.6 `hub-input`: vùng chết khi Hub đọc cần, mức pin qua SDL
+- [ ] 2.7 Báo cho trình phát lúc khởi động: RetroArch trước, rồi các emulator mà Hub cài nếu chúng có thiết lập tương ứng. Phải xem tên tuỳ chọn trong đúng phiên bản RetroArch của Hub
 
-**Kiểm tra:** gõ bằng từng bố cục vào ô tìm kiếm, một game và trình duyệt trong overlay; hai tay cầm ảo (uinput)
-đổi thứ tự trong một game hai người, ở toàn màn hình và decorated.
+**Giới hạn:** game PC tự đọc tay cầm, nên không theo vùng chết và mức rung này. Ghi trong tài liệu, không ghi trên màn hình.
 
-**Xong khi** đổi bố cục có tác dụng ngay ở cả Hub, trình phát và overlay, và còn nguyên sau khi mở lại.
+**Thử:** gõ bằng bố cục Mỹ, Pháp và Đức vào ô tìm kiếm, một game và trình duyệt trong overlay; hai chuột, một cắm sau; tay cầm ảo có cần bị lệch 15 %; mọi thứ còn nguyên sau khi mở lại.
+
+**Xong khi** đổi thiết lập có tác dụng ngay ở Hub, trình phát và overlay. Vùng chết và mức rung có tác dụng từ lần mở game sau.
 
 ### Giai đoạn 3: audio
 
-**Hiện có:** *Settings › Sound* có âm lượng của giao diện, nhạc nền, và một thiết bị cho mọi âm thanh (ADR-0046). Danh sách thiết bị lấy bằng cách
-chạy `music-player devices`. Thiếu âm lượng của máy, micro, và cổng HDMI không ở trạng thái đang dùng.
+**Hiện có:** *Settings › Sound* có âm lượng của giao diện, nhạc nền, và một thiết bị cho mọi âm thanh (ADR-0046). Danh sách thiết bị lấy bằng cách chạy `music-player devices`.
 
-**Vấn đề chính là HDMI.** PipeWire chỉ có thiết bị ra cho cấu hình (profile) đang bật của card. Trên máy phát triển, loa HDMI nằm trong một
-profile khác, nên danh sách hiện nay không có nó. Người cắm TV sẽ không thấy TV để chọn.
+**Vấn đề chính:** PipeWire chỉ có thiết bị phát cho cấu hình (profile) đang bật của mỗi card. Trên máy phát triển, HDMI nằm ở một profile khác, nên người cắm TV không thấy TV để chọn.
 
-**Người dùng thấy:** trong *Sound* có thêm âm lượng của máy, tắt tiếng, và micro. Danh sách thiết bị gồm **mọi nơi phát được tiếng**, kể cả TV vừa cắm;
-chọn một nơi thì Hub tự đổi profile. Tai nghe Bluetooth cũng ở đây sau giai đoạn 4.
+**Người dùng thấy** trong *Sound*, trên những gì đang có:
+
+| Thiết lập | Giá trị |
+|---|---|
+| Volume | 0 đến 100 %, của thiết bị đang phát |
+| Mute | Bật, tắt |
+| Output | **Mọi nơi phát được tiếng**, kể cả HDMI vừa cắm và tai nghe Bluetooth. Chọn một nơi thì Hub tự đổi profile |
+| Microphone | Thiết bị, và âm lượng |
 
 **Cách làm**
 
-- Module mới `system` trong `hub-audio`, nói chuyện bằng giao thức PulseAudio (`libpulse`) với `pipewire-pulse`: thiết bị, card, profile, cổng,
-  âm lượng và báo khi có thay đổi, tất cả ở một chỗ. *Vì sao không dùng thẳng PipeWire:* Flatpak hiện chỉ có quyền `pulseaudio`.
-- Hub thôi hỏi `music-player` về thiết bị; `hub-desktop/src/outputs.rs` bỏ đi. Lệnh `music-player devices` vẫn còn cho người dùng riêng nó.
-- **Chạy lồng:** giữ ADR-0046, chỉ báo cho trình phát và không đổi thiết bị mặc định của desktop. **Chạy trực tiếp:** đặt thiết bị mặc định của hệ thống,
-  để chương trình nào cũng theo.
-- Mất thiết bị giữa chừng (tắt TV, tai nghe hết pin) thì chuyển sang thiết bị khác, và về lại khi nó có trở lại.
+- [ ] 3.1 Kiểm tra trước: từ một Flatpak chỉ có quyền `pulseaudio`, đổi được âm lượng, thiết bị mặc định và profile không? Nếu không, các mục đó không hiện trong Flatpak
+- [ ] 3.2 `hub-audio/src/system.rs`: nói chuyện với `pipewire-pulse` bằng `libpulse`, trên một luồng riêng. Có thiết bị, card, profile, cổng, âm lượng, và báo khi có thay đổi.
+  *Vì sao không dùng thẳng PipeWire:* Flatpak hiện chỉ có quyền `pulseaudio`
+- [ ] 3.3 Hàm thuần: từ card, profile và cổng ra danh sách "nơi phát được tiếng", và từ một nơi ra profile cần bật. Test bằng dữ liệu ghi lại từ máy có HDMI
+- [ ] 3.4 Trang và yêu cầu ở `hub-core`; `config.rs` có `sound.volume`, `sound.mute`, `sound.microphone`
+- [ ] 3.5 Bỏ `hub-desktop/src/outputs.rs`. Lệnh `music-player devices` vẫn còn cho người dùng riêng chương trình đó
+- [ ] 3.6 **Lồng:** như ADR-0046, chỉ báo cho trình phát và không đổi thiết bị mặc định của desktop. **Trực tiếp:** đặt thiết bị mặc định của hệ thống, để chương trình nào cũng theo
+- [ ] 3.7 Mất thiết bị khi đang phát thì chuyển sang thiết bị khác, và về lại khi nó có trở lại
 
-**Chưa chắc:** PipeWire hạn chế quyền của chương trình Flatpak. Thử đổi âm lượng và profile từ trong Flatpak trước khi viết phần còn lại.
+**Thử:** hai card trong máy ảo; rút card USB khi đang chơi game, nghe nhạc và xem video; đổi thiết bị khi đang chơi; video quay màn hình có tiếng của thiết bị mới.
 
-**Kiểm tra:** hai card âm thanh ảo của QEMU, cắm và rút một cái khi đang phát. HDMI thật không thử được trong máy ảo. Video quay màn hình vẫn phải có tiếng đúng
-thiết bị sau khi đổi.
-
-**Xong khi** chọn thiết bị khác, và game đang chơi phát tiếng ra đó mà không phải mở lại.
+**Xong khi** chọn thiết bị khác, và game đang chơi phát tiếng ra đó mà không phải mở lại. HDMI thật không thử được trong máy ảo, chỉ có test ở 3.3.
 
 ### Giai đoạn 4: `hub-netmgr`
 
-Crate mới, giữ mọi thứ nói qua D-Bus hệ thống (`zbus`, đã có trong bản build) với NetworkManager và BlueZ. Hai dịch vụ ở chung một crate vì cách
-dùng giống nhau: quét, danh sách, kết nối, quên. Tay cầm và tai nghe đều cần Bluetooth, nên không đặt nó trong `hub-input` hay `hub-audio`.
+Crate mới, giữ mọi thứ nói qua D-Bus hệ thống (`zbus`, đã có trong bản dựng) với NetworkManager và BlueZ. Hai dịch vụ ở chung một crate vì dùng giống nhau: tìm, liệt kê, kết nối, quên.
 
-**Người dùng thấy**
+**Người dùng thấy** hai mục mới trong Settings:
 
 | Trang | Có gì |
 |---|---|
-| Network | Bật tắt Wi-Fi, mạng dây, danh sách mạng với độ mạnh, nhập mật khẩu, mạng ẩn, quên mạng |
-| Chi tiết một mạng | Tự kết nối, địa chỉ tự động hoặc tự đặt, DNS |
-| Bluetooth | Bật tắt, thiết bị đã ghép, tìm và ghép, quên, mức pin |
+| Network | Bật tắt Wi-Fi; mạng dây đang nối hay không; các mạng Wi-Fi theo độ mạnh, mạng đang dùng ở đầu; mạng ẩn |
+| Một mạng | Kết nối, ngắt, quên; tự kết nối; địa chỉ tự động hoặc tự đặt (địa chỉ, gateway, DNS) |
+| Nhập mật khẩu | Trang gõ chữ sẵn có, chữ được che |
+| Bluetooth | Bật tắt; thiết bị đã ghép; thiết bị tìm thấy khi trang đang mở |
+| Một thiết bị | Ghép hoặc kết nối, ngắt, quên; mức pin |
+| Khi ghép | Câu hỏi có mã số để so, hoặc mã phải gõ trên bàn phím Bluetooth |
+
+**Cấu trúc**
+
+| File | Việc |
+|---|---|
+| `lib.rs` | `Connections::open(tell)`: một luồng riêng. Hub gửi yêu cầu, nhận lại toàn bộ trạng thái mỗi khi có thay đổi, như `hub-installer` |
+| `network.rs` | NetworkManager: thiết bị, điểm truy cập, mạng đã lưu, kết nối |
+| `bluetooth.rs` | BlueZ: bộ điều khiển, thiết bị, tìm |
+| `agent.rs` | Trả lời BlueZ khi ghép |
+
+Kiểu dữ liệu và trang ở `hub-core` (`network.rs`, `bluetooth.rs`, `settings/network.rs`, `settings/bluetooth.rs`). Chưa làm trait, vì chỉ có một cài đặt.
 
 **Cách làm**
 
-- Một luồng riêng, như `hub-installer`: Hub gửi yêu cầu, nhận lại trạng thái đầy đủ mỗi khi có thay đổi. Kiểu dữ liệu ở `hub-core`. Chưa làm trait
-  khi chỉ có một cài đặt.
-- Chỉ quét khi trang đang mở, vì quét làm chậm mạng đang dùng để tải hoặc chơi.
-- **Quyền:** đã xem chính sách trên Fedora 44. Người dùng ở phiên đang hoạt động được quét, bật tắt Wi-Fi, kết nối, và sửa mạng **của riêng mình**. Lưu mạng cho
-  mọi người dùng thì cần mật khẩu admin. Vì vậy mạng do Hub tạo có `connection.permissions` là người dùng hiện tại.
-- **Địa chỉ đặt sai làm mất mạng:** Hub giữ cấu hình cũ và tự đặt lại nếu không kết nối được. Không dùng checkpoint của NetworkManager, vì cần quyền admin.
-- **Mạng cần đăng nhập** (khách sạn, quán cà phê): NetworkManager báo trạng thái `portal`, Hub mở trình duyệt của mình (ADR-0083).
-- Mật khẩu dùng kiểu `Secret` đã có, không vào log và không vào cơ sở dữ liệu của Hub.
-- Flatpak cần thêm quyền `--system-talk-name` cho hai dịch vụ. Không có quyền thì trang không hiện.
+- [ ] 4.1 Đọc trạng thái mạng, và trang chỉ để xem
+- [ ] 4.2 Kết nối, ngắt, quên, mạng mở và WPA2/WPA3 có mật khẩu, mạng ẩn. Mạng 802.1X có trong danh sách nhưng không chọn được
+- [ ] 4.3 **Quyền:** trên Fedora 44, người dùng ở phiên đang hoạt động được quét, bật tắt Wi-Fi, kết nối, và sửa mạng *của riêng mình*. Lưu mạng cho mọi người dùng cần mật khẩu
+  admin. Vì vậy mạng do Hub tạo có `connection.permissions` là người dùng hiện tại. Mới đọc trong chính sách, phải thử
+- [ ] 4.4 Địa chỉ tự đặt. Nếu kết nối không được, Hub tự đặt lại như cũ. Không dùng checkpoint của NetworkManager, vì cần quyền admin
+- [ ] 4.5 Mạng cần đăng nhập trên web: NetworkManager báo `portal`, Hub hỏi và mở trình duyệt của mình (ADR-0083)
+- [ ] 4.6 Bluetooth: bật tắt, tìm, ghép, kết nối, quên
+- [ ] 4.7 Chỉ tìm mạng và thiết bị khi trang đang mở, vì việc đó làm chậm mạng đang dùng
+- [ ] 4.8 Flatpak: thêm `--system-talk-name` cho hai dịch vụ. Không có quyền thì hai mục không hiện
 
-**Chưa làm:** VPN, Wi-Fi doanh nghiệp (802.1X), phát Wi-Fi, mạng di động, hệ thống không dùng NetworkManager.
+Mật khẩu dùng kiểu `Secret` đã có: không vào log, không vào `hub.db`, không có trong `config`.
 
-**Kiểm tra:** D-Bus giả cho test tự động; Wi-Fi ảo (`mac80211_hwsim`) và bộ điều khiển Bluetooth ảo
-(`btvirt`), trong máy ảo.
+**Thử:** D-Bus giả (`python3-dbusmock`) cho test tự động; trong máy ảo có mạng mở, WPA2, WPA3, mạng ẩn, sai mật khẩu, mất sóng giữa chừng, địa chỉ đặt sai; ghép, ngắt và quên một thiết bị
+Bluetooth ảo. **Không bao giờ thử trên mạng của máy phát triển.**
 
-**Xong khi** máy chưa có mạng vào được Wi-Fi có mật khẩu chỉ bằng tay cầm, và ghép được một thiết bị Bluetooth ảo.
+**Xong khi** máy ảo chưa có mạng vào được Wi-Fi có mật khẩu chỉ bằng tay cầm ảo, và ghép được một thiết bị Bluetooth ảo.
 
 ### Giai đoạn 5: display
 
-Chỉ compositor chạm được vào màn hình, nên phần thực thi nằm ở `hub-compositor`. `hub-display` hiện là cửa sổ Slint và theme, không phải chỗ cho
-phần này. Cách chọn và xếp màn hình là hàm thuần trong `hub-core`, để test mọi trường hợp mà không cần màn hình.
+Chỉ compositor chạm được vào màn hình, nên phần thực thi nằm ở `hub-compositor`. `hub-display` là cửa sổ Slint và theme, không phải chỗ cho phần này.
 
-**5a. Tách đường ra.** Hiện có khoảng 25 chỗ trong sáu file của compositor gọi thẳng cửa sổ winit. Gom chúng sau một `Backend` có hai loại, `Window` và
-`Direct`. Bước này không đổi hành vi, merge riêng, và đo lại độ trễ cùng khung bị rớt như ở ADR-0091.
+**Người dùng thấy** mục *Display* trong Settings:
 
-**5b. Ba thiết lập:** màn hình nào, độ phân giải, tần số quét. Chỉ một màn hình có hình, các màn hình khác tắt.
+| Thiết lập | Giá trị | Trực tiếp | Lồng |
+|---|---|---|---|
+| Display | Các màn hình đang cắm, bằng tên của chúng | Có | Có: Hub toàn màn hình ở đâu |
+| Resolution | Những gì màn hình đó có | Có | Không |
+| Refresh rate | Những gì có ở độ phân giải đó | Có | Không |
 
-- **Mặc định:** màn hình ngoài nếu có, với chế độ mà nó ưu tiên. Hub nhớ lựa chọn theo từng màn hình.
-- Màn hình được nhận ra bằng hãng, mẫu và số sê-ri trong EDID; thiếu thì dùng tên cổng.
-- Đổi chế độ thì hỏi giữ lại không, và **tự về như cũ sau 15 giây**, vì người dùng có thể không còn thấy gì.
+- Một màn hình có hình, các màn hình khác tắt.
+- **Mặc định:** màn hình ngoài nếu có, với chế độ mà nó ưu tiên.
+- Hub nhớ màn hình đã chọn, và chế độ của từng màn hình. Màn hình được nhận ra bằng hãng, mẫu và số sê-ri trong EDID; thiếu thì dùng tên cổng.
+- Đổi xong, Hub hỏi có giữ không. **Không trả lời trong 15 giây thì về như cũ.** Compositor tự đếm, để vẫn đúng khi Hub không trả lời được.
 
-Những trường hợp phải đúng:
+**Cách làm**
+
+- [ ] 5.1 `hub-core/src/display.rs`: hàm thuần chọn màn hình và chế độ từ những gì đang cắm và những gì đã nhớ. Test mọi dòng của bảng bên dưới
+- [ ] 5.2 `hub-pipe`: `Said::Displays` (màn hình, tên, các chế độ, cái đang dùng), `Asked::Display { display, mode, trial }`, `Asked::KeepDisplay`
+- [ ] 5.3 `hub-compositor`: đọc EDID và chế độ; đổi chế độ, đổi màn hình; đếm 15 giây
+- [ ] 5.4 Hub gửi lựa chọn trước khi compositor bật màn hình lần đầu, để hình không nháy hai lần. Không có gì được gửi trong nửa giây thì dùng mặc định
+- [ ] 5.5 Trang ở `hub-core`, lưu ở `hub-store`, tên trong `config.rs`
+- [ ] 5.6 Chạy lồng: chọn màn hình cho cửa sổ toàn màn hình
 
 | Chuyện xảy ra | Kết quả mong muốn |
 |---|---|
-| Rút màn hình đang dùng khi đang chơi | Game sang màn hình còn lại |
+| Rút màn hình đang dùng khi đang chơi | Game sang màn hình còn lại, đúng kích thước mới |
 | Rút màn hình cuối cùng | Mọi thứ vẫn sống, hiện lại khi cắm vào |
-| Bật máy khi chưa cắm màn hình | Vẫn khởi động, có hình khi cắm |
+| Mở Credenza khi chưa cắm màn hình | Vẫn mở, có hình khi cắm |
 | Cắm lại màn hình đã chọn | Hình về lại đó, đúng chế độ đã nhớ |
+| Màn hình không nhận chế độ đã nhớ | Dùng chế độ nó ưu tiên |
+| Đang quay màn hình mà đổi độ phân giải | Video đang quay được đóng đúng cách và xem được; không quay tiếp |
 
-**Chưa làm:** lặp lại hình, nội dung riêng cho màn hình thứ hai, xoay, tỉ lệ, overscan, VRR.
+**Thử:** mọi dòng trên, với Hub, game toàn màn hình, game decorated và video.
 
-**Khi chạy lồng** chỉ có một thiết lập: Hub toàn màn hình ở màn hình nào.
+**Xong khi** mọi dòng đúng, và cắm rút 20 lần liền không mất game.
 
-**Giao tiếp:** `Said::Screens` báo màn hình và chế độ có thể dùng, `Asked::Arrange` nói cách xếp. Hub gửi cách xếp trước khi compositor bật màn hình lần đầu, để
-hình không nháy hai lần.
+**Sau đó: HDR.** smithay 0.7.1 không có gì cho HDR, nên phải tự làm từ màu của khung hình đến thuộc tính DRM. Có kế hoạch riêng khi đến lượt; máy ảo không thử được phần này.
 
-**HDR** làm sau giai đoạn này. smithay 0.7.1 có VRR nhưng chưa có gì cho HDR, nên phải tự làm từ màu của khung hình đến thuộc tính DRM.
+### Giai đoạn 6: tắt máy, khởi động lại, về dòng lệnh
 
-**Kiểm tra:** virtio-gpu với hai màn hình trong máy ảo, cắm và rút bằng lệnh. Mỗi trường hợp ở trên chạy với Hub, game toàn màn hình, game
-decorated và video.
+**Người dùng thấy:** câu hỏi khi thoát Hub đã có sẵn. Khi chạy trực tiếp, nó có thêm lựa chọn:
 
-**Xong khi** mọi dòng trong bảng trên đúng, và cắm rút 20 lần liền không mất game.
+| Lựa chọn | Chuyện xảy ra |
+|---|---|
+| Quit | Đóng giao diện, về dòng lệnh |
+| Restart computer | Khởi động lại máy |
+| Turn off computer | Tắt máy |
 
-### Giai đoạn 6: tắt máy và về dòng lệnh
+Chạy lồng thì câu hỏi như hiện nay, vì tắt máy là việc của desktop. Không có trang mới và không có phím tắt mới.
 
-Người dùng đăng nhập ở dòng lệnh và chạy `credenza`. Khi chạy trực tiếp, Credenza có ba việc:
+**Cách làm**
 
-- **Tắt máy** và **khởi động lại**, qua logind. Người dùng ở phiên đang hoạt động có sẵn quyền. Trình phát được đóng trước, như khi thoát Hub.
-- **Về dòng lệnh:** đóng Hub và compositor, trả màn hình và bàn phím lại cho TTY. Cũng phải đúng khi compositor bị `kill -9`.
+- [ ] 6.1 `hub-core`: hai lựa chọn thêm ở câu hỏi khi thoát, chỉ khi hệ thống cho phép (`CanPowerOff`, `CanReboot`)
+- [ ] 6.2 `hub-desktop/src/power.rs`: `PowerOff` và `Reboot` của logind qua D-Bus. Trước đó đóng những gì đang chạy và ghi xong `hub.db`, như khi thoát
+- [ ] 6.3 Logind từ chối, chẳng hạn vì có người khác đang đăng nhập: báo lỗi và ở lại Hub
+- [ ] 6.4 Về dòng lệnh: compositor trả lại chế độ màn hình, bàn phím và TTY. Log không in đè lên dòng lệnh
+- [ ] 6.5 Compositor hoặc Hub bị `kill -9`: TTY phải dùng lại được mà không cần khởi động lại máy
 
-**Không làm trong kế hoạch này:** màn hình đăng nhập và tự đăng nhập, ngủ, tắt màn hình khi không dùng, phím âm lượng và độ sáng, polkit agent, khoá màn hình, chế độ an toàn,
-gói RPM và image. Cũng chưa có **Xwayland**: game chỉ biết X11 không hiện ở đâu cả khi không có desktop.
+**Thử:** tắt và khởi động lại từ Home và khi nhạc đang phát nền; tiến độ và save còn nguyên ở lần bật sau; thoát rồi chạy lại 20 lần; `kill -9` từng chương trình khi đang chơi, rồi gõ
+được ở dòng lệnh.
 
-**Xong khi** kịch bản ở đầu tài liệu chạy được trong máy ảo.
+**Xong khi** cả kịch bản ở mục 1 chạy liền một mạch trong máy ảo.
 
-## 4. Kiểm tra chung
+### Điều kiện chung của mọi giai đoạn
 
-Mỗi giai đoạn chỉ xong khi:
+- [ ] `cargo fmt`, `clippy -D warnings` và `cargo test` sạch
+- [ ] Đã thử trong máy ảo, **cả toàn màn hình và decorated**, trực tiếp và lồng
+- [ ] Quay màn hình vẫn lấy từ compositor, không qua ScreenCast, đủ khung và tiếng
+- [ ] Khung bị rớt và thời gian chờ không xấu hơn số đo gốc
+- [ ] Có ADR, tài liệu đã sửa, và ghi rõ phần nào chưa thử
 
-- `cargo fmt`, `clippy -D warnings` và `cargo test` sạch, và đã thử trên ứng dụng đang chạy **trong máy ảo**.
-- Đã thử **cả toàn màn hình và decorated**, với game, video, truyện và nhạc, có overlay.
-- Quay màn hình vẫn đủ khung và tiếng, không qua ScreenCast.
-- Game không trễ hơn trước, đo trong cùng máy ảo với bản trước đó.
-- Chạy lồng trong một desktop vẫn như cũ.
+## 5. Luật và tài liệu phải đổi
 
-## 5. Rủi ro
+Người duy trì đã chấp nhận đổi luật. Câu chữ cụ thể, đưa vào cùng giai đoạn 1:
+
+| Chỗ | Đổi thành |
+|---|---|
+| `AGENT.md`, luật 1 | Vẫn là launcher: không phát nội dung. Thêm: *Without a desktop, Hub is the session of the machine. It sets up keyboard, mouse, gamepads, sound, network, Bluetooth and the display through the services of the system, and can turn the machine off. It is no desktop: everything beyond that needs explicit human approval.* |
+| `AGENT.md`, luật 5 | Compositor hiện hình trong một cửa sổ của desktop, **hoặc thẳng ra màn hình** |
+| `AGENT.md`, *Verify before reporting* | Chạy thử chỉ trong máy ảo của `scripts/vm` |
+| `AGENT.md`, bảng công nghệ | Thêm libseat, libinput, GBM; `libpulse`; `hub-netmgr` |
+| ADR-0012 | Ghi chú: phiên làm việc không có desktop, xem ADR-0092 |
+| ADR-0043 | Flatpak vẫn là bản cho desktop. Phiên không desktop chạy từ bản dựng trên Fedora, chưa có gói |
+| ADR-0046 | Chạy trực tiếp thì đặt thiết bị mặc định của hệ thống |
+| `DEVELOPMENT.md`, mục 1 và 2 | Header cần thêm, cách dùng `scripts/vm` |
+| `docs/PIPE.md` | Các message mới |
+| `docs/COMMAND_LINE.md` | Các thiết lập mới |
+| Mới: `docs/CONSOLE.md` | Chạy Credenza không có desktop: cần gì, bắt đầu thế nào, giới hạn |
+
+## 6. Rủi ro
 
 | Rủi ro | Cách giảm |
 |---|---|
-| Máy ảo không cho thấy lỗi của phần cứng thật: driver Intel và AMD, HDMI, Bluetooth, tốc độ | Không báo là chạy được trên máy thật; ghi rõ trong ADR phần nào chưa thử |
-| Máy ảo vẽ bằng CPU nên chậm | Chỉ so sánh hai cách chạy với nhau |
-| Màn hình đen và không có đường ra | Tự về như cũ sau 15 giây, Ctrl+Alt+F3 ra terminal khác |
-| Compositor hỏng thì mất cả Hub và game | Về dòng lệnh, chạy lại được ngay; RetroArch chỉ đi tiếp từ lần lưu gần nhất |
-| Hai cách chạy dần khác nhau | Chỉ `Backend` khác nhau; mọi thứ trên nó dùng chung và được thử cả hai |
-| Credenza thành một desktop | Những gì ở mục "không làm" cần được duyệt riêng từng cái |
+| Máy ảo không cho thấy lỗi của phần cứng thật: driver Intel và AMD, HDMI, Bluetooth, tốc độ | Không báo là chạy được trên máy thật. Mỗi ADR ghi phần chưa thử |
+| Vẽ bằng CPU chậm, số đo không nói lên máy thật | Chỉ so hai cách chạy trong cùng máy ảo |
+| Màn hình đen và không có đường ra | Tự về như cũ sau 15 giây, Ctrl+Alt+F2 sang TTY khác, `kill -9` vẫn trả lại TTY |
+| Compositor hỏng thì mất cả Hub và game | Về dòng lệnh, chạy lại được ngay. RetroArch đi tiếp từ lần lưu gần nhất |
+| Hai cách chạy dần khác nhau | Chỉ `Backend` khác nhau, và mỗi giai đoạn thử cả hai |
+| Phụ thuộc mới làm khó việc dựng Flatpak | Kiểm tra dựng Flatpak ở giai đoạn 1, 3 và 4 |
+| Credenza dần thành một desktop | Luật 1 mới: thêm gì ngoài kế hoạch đều phải duyệt |
 
-Kế hoạch này thay đổi luật của dự án: điều 1 trong [`AGENT.md`](./AGENT.md) ("launcher, not a platform"), ADR-0012 và ADR-0043. Người duy trì đã chấp nhận.
+## 7. Câu hỏi còn lại
 
-## 6. Đã quyết định (2026-12-29)
-
-| | |
-|---|---|
-| Luật của dự án | Được đổi như trên |
-| Bộ gõ tiếng Việt | Không cần |
-| Bluetooth | Có, trong `hub-netmgr` |
-| Màn hình | Chọn màn hình, độ phân giải, tần số quét. Không có nội dung riêng cho màn hình thứ hai |
-| Phiên làm việc | Chỉ tắt máy, khởi động lại, và về dòng lệnh |
-| Nền tảng | Fedora; đồ hoạ tích hợp hoặc CPU, chưa cần card rời |
-| HDR | Sau giai đoạn 5 |
-| Chạy thử | Chỉ trong máy ảo QEMU/KVM |
+1. **Giữ code của giai đoạn 1 thay vì bỏ đi?** Đề xuất: giữ, lý do ở đầu giai đoạn đó.
+2. **Mỗi lúc một bố cục bàn phím, không có phím chuyển?** Đề xuất: đúng vậy, theo quy tắc không thêm phím tắt.
+3. **Các giai đoạn dựa trên `own-capture`, hay chờ nhánh đó merge vào `main` trước?** Đề xuất: thử `own-capture` trong máy ảo (bước 0.2), bạn merge, rồi mới bắt đầu giai đoạn 1.
