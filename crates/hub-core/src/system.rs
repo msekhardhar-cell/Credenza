@@ -637,6 +637,23 @@ impl System {
         )
     }
 
+    /// The usual shape of its picture as it was seen: how wide for how high.
+    pub(crate) const fn shape(self) -> (u16, u16) {
+        match self {
+            System::Vectrex => (4, 5),
+            System::VirtualBoy => (12, 7),
+            System::GameBoy | System::NeoGeoPocket => (10, 9),
+            System::GameBoyAdvance => (3, 2),
+            System::GameGear => (4, 3),
+            System::Lynx => (80, 51),
+            System::WonderSwan => (14, 9),
+            // One screen below the other.
+            System::NintendoDs => (2, 3),
+            _ if self.is_wide() => (16, 9),
+            _ => (4, 3),
+        }
+    }
+
     /// Whether Hub can say what is pressed for its buttons. Each game for a PC has that for itself.
     pub const fn has_buttons(self) -> bool {
         !matches!(self, System::Pc)

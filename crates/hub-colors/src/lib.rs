@@ -1,10 +1,7 @@
-//! The colors of a cover that what moves with the music gets.
+//! The colors of a cover, for what is around it and for what moves with the music.
 
 /// Red, green and blue, each from 0 to 1.
 pub type Color = [f32; 3];
-
-/// What is drawn on, everywhere in the player. The same as in `player.slint`.
-pub const BACKGROUND: Color = [0.063, 0.063, 0.078];
 
 /// Two colors that go together.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -22,6 +19,17 @@ impl Default for Colors {
             low: [0.30, 0.38, 0.92],
             high: [0.82, 0.46, 0.94],
         }
+    }
+}
+
+/// How colorful and how light [`Colors::ground`] is.
+const GROUND: (f32, f32) = (0.62, 0.21);
+
+impl Colors {
+    /// One to have light text on, and around what they are of: the first of them, but dark.
+    pub fn ground(&self) -> Color {
+        let (hue, ..) = hsv(self.low);
+        rgb(hue, GROUND.0, GROUND.1)
     }
 }
 
@@ -120,6 +128,26 @@ mod tests {
             Colors::default()
         );
         assert_eq!(of_picture(&[]), Colors::default());
+    }
+
+    #[test]
+    fn light_text_can_be_read_on_every_ground() {
+        let light = |color: Color| {
+            let parts = color.map(|part| match part {
+                part if part <= 0.04045 => part / 12.92,
+                part => ((part + 0.055) / 1.055).powf(2.4),
+            });
+            0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+        };
+        // The quiet color of the shell.
+        let quiet = light([0.64, 0.68, 0.79]);
+        for hue in 0..HUES {
+            let low = rgb(hue as f32 / HUES as f32, 0.78, 0.86);
+            let ground = Colors { low, high: low }.ground();
+            let contrast = (quiet + 0.05) / (light(ground) + 0.05);
+            assert!(contrast > 4.5, "{hue}: {contrast}");
+            assert!((hsv(ground).0 - hsv(low).0).abs() < 0.01, "{hue}");
+        }
     }
 
     #[test]

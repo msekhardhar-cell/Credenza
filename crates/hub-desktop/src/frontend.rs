@@ -1036,7 +1036,7 @@ impl Frontend {
 
     /// Puts into effect what needs no more than that, and supplies the settings tab with
     /// what is.
-    fn refresh(&self) {
+    pub fn refresh(&self) {
         let setup = self.setup();
         self.fullscreen.set(self.is_fullscreen());
         self.appearance.set_size(setup.display.size);
@@ -1090,7 +1090,7 @@ impl Frontend {
                 hub_browser::State::Installing(percent) => hub_core::Browser::Installing(percent),
                 hub_browser::State::Ready => hub_core::Browser::Ready,
             }),
-            places_games: compositor_is_on(),
+            decorates: compositor_is_on(),
             pc_games: setup.pc_games,
             offers: {
                 let emulators = &self.session.players().emulators;

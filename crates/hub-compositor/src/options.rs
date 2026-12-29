@@ -13,7 +13,8 @@ Usage: hub-compositor [--region <x,y,width,height>] [--windowed] [--stdio] [--ov
 
 Shows the windows of a program in a part of the screen.
 
-  --region <x,y,width,height>  which part, in fractions of the screen; all of it if not given
+  --region <x,y,width,height>  which part, in fractions of the largest 16:9 in the
+                               middle of the screen; all of the screen if not given
   --windowed                   in a window rather than on the whole screen
   --stdio                      speak with Credenza over the standard input and output
   --overlay-key                have Shift+Tab be for Credenza rather than for the program
@@ -41,7 +42,7 @@ pub enum Whom {
 impl Options {
     pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Self> {
         let mut arguments = arguments.into_iter();
-        let mut region = Region::WHOLE;
+        let mut region = Region::Whole;
         let (mut windowed, mut stdio, mut overlay_key) = (false, false, false);
         let player = loop {
             let option = arguments.next().context("no program is named")?;
@@ -99,7 +100,7 @@ mod tests {
             options.player,
             Whom::Program("game".into(), arguments.into())
         );
-        assert_eq!(typed("-- game").unwrap().region, Region::WHOLE);
+        assert_eq!(typed("-- game").unwrap().region, Region::Whole);
     }
 
     #[test]

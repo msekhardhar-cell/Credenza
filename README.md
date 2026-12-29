@@ -55,8 +55,9 @@ Credenza has two parts:
   a gamepad. See [`docs/FILE_EXPLORER.md`](./docs/FILE_EXPLORER.md).
 - **A browser of its own**, for the web and its videos, in *Settings › Utilities*. It is Chromium in the build of
   ungoogled-chromium, is downloaded at the first start (210 MB, 800 MB on the disk) and stays up to date. It takes a mouse and a keyboard.
-- **A place on the screen for games.** The whole screen, the center or the left, with a picture of the game around it:
-  *Settings › Games › Place on screen*, or in the menu of a console or a game.
+- **Full screen or decorated.** Decorated, a game leaves room for its cover, the time and the gamepad of its console,
+  on which the buttons light up that you press. Change it while you play, in the overlay, or for all games, a console or
+  a game: *Display* in *Settings › Games* and in the menus.
 - **An overlay over whatever plays**, with the browser and your music: the Guide button, or Shift+Tab once
   it is on in *Settings › Interface*. A game or video waits meanwhile.
 - **Pictures and videos of the screen** from the gamepad, of anything that plays. See

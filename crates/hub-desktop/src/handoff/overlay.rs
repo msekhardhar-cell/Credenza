@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use hub_core::ContentKind;
+use hub_core::{ContentKind, Mode};
 use hub_display::window::front;
 use hub_display::window::overlay::{Choice, Overlay, Shown, Track};
 use hub_players::music::Ask;
@@ -170,13 +170,21 @@ impl Handoff {
         let texts = self.storage.texts();
         let time = self.storage.settings.borrow().time();
         let has_browser = self.frontend.small_browser_plan().is_some();
+        let mode = self.other_mode().map(|mode| {
+            let choice = match mode {
+                Mode::Fullscreen => Choice::Fullscreen,
+                Mode::Decorated => Choice::Decorated,
+            };
+            (choice, (texts.player.mode_name)(mode))
+        });
+        let browser = has_browser.then_some((Choice::Browser, texts.overlay.browser));
         let choices = [
-            (Choice::Continue, texts.overlay.go_on),
-            (Choice::Browser, texts.overlay.browser),
-            (Choice::Leave, texts.overlay.leave),
+            Some((Choice::Continue, texts.overlay.go_on)),
+            mode,
+            browser,
+            Some((Choice::Leave, texts.overlay.leave)),
         ];
-        let choices = choices.into_iter();
-        let choices = choices.filter(|(choice, _)| *choice != Choice::Browser || has_browser);
+        let choices = choices.into_iter().flatten();
         let shown = Shown {
             title: title.into(),
             clock: time.bar_time(&when::now(time.zone), texts),
@@ -228,6 +236,14 @@ impl Handoff {
                     let browser = OpenBrowser { running, reports };
                     self.over.browser.replace(Some(browser));
                 }
+            }
+            Choice::Fullscreen | Choice::Decorated => {
+                self.change_mode(match choice {
+                    Choice::Decorated => Mode::Decorated,
+                    _ => Mode::Fullscreen,
+                });
+                // It draws nothing of another size while it is held.
+                self.close_overlay();
             }
             Choice::Leave => {
                 if let Some(playing) = &*self.playing.borrow() {

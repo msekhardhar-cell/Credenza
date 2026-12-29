@@ -5,33 +5,35 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
-use hub_core::Placement;
+use hub_core::decor::Area;
 use hub_traits::LaunchPlan;
 
+use hub_pipe::compositor::Asked;
 pub use hub_pipe::compositor::Said;
 
 /// The file name of the compositor, without what the platform adds to it.
 pub const PROGRAM: &str = "hub-compositor";
 
-/// Has what `plan` starts shown at `place` by the `compositor`. If `overlay_key`, Shift+Tab is
+/// Has what `plan` starts shown by the `compositor`, in this `part` of the sheet or else all over
+/// the screen. If `overlay_key`, Shift+Tab is
 /// heard by that and not by the player.
 pub fn show(
     plan: LaunchPlan,
     compositor: &Path,
-    place: Placement,
+    part: Option<Area>,
     overlay_key: bool,
 ) -> LaunchPlan {
-    let args = arguments(place, overlay_key).into_iter();
+    let args = arguments(part, overlay_key).into_iter();
     let args = args.chain(["--".into()]);
     plan.started_by(compositor, args).piped(hub_pipe::quit())
 }
 
-/// Has the `compositor` show at `place` what comes to the `socket`, which is there once it
+/// Has the `compositor` show in the same way what comes to the `socket`, which is there once it
 /// [listens](Said::Listens). For programs that it cannot start, as they are outside of the sandbox
 /// that it is in.
-pub fn wait(compositor: &Path, place: Placement, overlay_key: bool, socket: &Path) -> LaunchPlan {
+pub fn wait(compositor: &Path, part: Option<Area>, overlay_key: bool, socket: &Path) -> LaunchPlan {
     LaunchPlan::new(compositor)
-        .args(arguments(place, overlay_key))
+        .args(arguments(part, overlay_key))
         .arg("--socket")
         .arg(socket)
         .piped(hub_pipe::quit())
@@ -55,16 +57,25 @@ const RATHER_WAYLAND: &[(&str, &str)] = &[
     ("SDL_VIDEO_DRIVER", "wayland,x11"),
 ];
 
-fn arguments(place: Placement, overlay_key: bool) -> Vec<String> {
-    let region = place.region().map(|part| part.to_string()).join(",");
-    let key = overlay_key.then(|| "--overlay-key".into());
-    let args = ["--stdio".into(), "--region".into(), region].into_iter();
-    args.chain(key).collect()
+fn arguments(part: Option<Area>, overlay_key: bool) -> Vec<String> {
+    let mut args = vec!["--stdio".into()];
+    if let Some(part) = part {
+        let part = part.fractions().map(|fraction| fraction.to_string());
+        args.extend(["--region".into(), part.join(",")]);
+    }
+    args.extend(overlay_key.then(|| "--overlay-key".into()));
+    args
 }
 
 /// The line that has it hold the player where it is, or let that go on.
 pub fn hold(on: bool) -> Option<String> {
-    hub_pipe::line(&hub_pipe::compositor::Asked::Hold { on })
+    hub_pipe::line(&Asked::Hold { on })
+}
+
+/// The line that gives the player this `part`, or all of the screen.
+pub fn region(part: Option<Area>) -> Option<String> {
+    let part = part.map(Area::fractions);
+    hub_pipe::line(&Asked::Region { part })
 }
 
 /// What it said with this `line`.
@@ -82,13 +93,19 @@ mod tests {
             .args(["-full", "a b.iso"])
             .env("A", "1")
             .file("/a", "x");
-        let shown = |place, key| show(plan.clone(), "/opt/hub-compositor".as_ref(), place, key);
-        let left = shown(Placement::Left, true);
+        let area = Area {
+            x: 64,
+            y: 90,
+            width: 960,
+            height: 540,
+        };
+        let shown = |part, key| show(plan.clone(), "/opt/hub-compositor".as_ref(), part, key);
+        let left = shown(Some(area), true);
         assert_eq!(left.program(), Path::new("/opt/hub-compositor"));
         let expected = [
             "--stdio",
             "--region",
-            "0.03,0.125,0.75,0.75",
+            "0.05,0.125,0.75,0.75",
             "--overlay-key",
             "--",
             "/opt/emulator",
@@ -99,18 +116,16 @@ mod tests {
         assert_eq!(left.env_slice(), plan.env_slice());
         assert_eq!(left.files(), plan.files());
         assert!(left.pipe().is_some());
-        let whole = shown(Placement::Whole, false);
-        assert_eq!(whole.args_slice()[2..5], ["0,0,1,1", "--", "/opt/emulator"]);
+        let whole = shown(None, false);
+        assert_eq!(whole.args_slice()[..3], ["--stdio", "--", "/opt/emulator"]);
     }
 
     #[test]
     fn a_program_that_it_does_not_start_is_told_where_to_come() {
         let socket = Path::new("/run/user/1/credenza");
-        let wait = wait("hub-compositor".as_ref(), Placement::Whole, true, socket);
+        let wait = wait("hub-compositor".as_ref(), None, true, socket);
         let expected = [
             "--stdio",
-            "--region",
-            "0,0,1,1",
             "--overlay-key",
             "--socket",
             "/run/user/1/credenza",

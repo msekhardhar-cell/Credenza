@@ -856,7 +856,7 @@ fn a_game_for_the_pc_has_nothing_of_retroarch() {
             program,
             arguments: String::new(),
         }],
-        places_games: true,
+        decorates: true,
         ..Preferences::default()
     };
     app.set_preferences(preferences.clone());
@@ -872,7 +872,7 @@ fn a_game_for_the_pc_has_nothing_of_retroarch() {
     // It plays itself, so there is only where on the screen.
     assert!(has_player(&app));
     press(&mut app, &[Confirm]);
-    assert_eq!(labels(&app), ["Place on screen"]);
+    assert_eq!(labels(&app), ["Display"]);
     press(&mut app, &[Back]);
 
     preferences.emulators = vec![Emulator {
@@ -885,7 +885,7 @@ fn a_game_for_the_pc_has_nothing_of_retroarch() {
     }];
     app.set_preferences(preferences);
     press(&mut app, &[Confirm]);
-    assert_eq!(labels(&app), ["Emulator", "Place on screen"]);
+    assert_eq!(labels(&app), ["Emulator", "Display"]);
     press(&mut app, &[Confirm]);
     assert_eq!(labels(&app), ["Not set", "Wine"]);
 

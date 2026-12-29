@@ -27,10 +27,12 @@ use crate::session::Session;
 use crate::storage::Storage;
 
 mod around;
+mod decorated;
 mod overlay;
 
 use around::Framed;
 pub use around::{Frame, compositor_is_on};
+pub use decorated::Played;
 use overlay::Over;
 
 /// How often to look for what is reported of a player.
@@ -97,6 +99,8 @@ pub struct Handoff {
     /// What the music began with, and what its player is stored with, once it runs.
     listening: RefCell<(Option<KeptItem>, Option<String>)>,
     music_timer: slint::Timer,
+    /// Looks at the buttons that are shown around a game.
+    buttons_timer: slint::Timer,
     over: Over,
     this: Weak<Self>,
 }
@@ -195,6 +199,7 @@ impl Handoff {
             viewing: RefCell::default(),
             timer: slint::Timer::default(),
             music_timer: slint::Timer::default(),
+            buttons_timer: slint::Timer::default(),
             over: Over::default(),
             this: this.clone(),
         });

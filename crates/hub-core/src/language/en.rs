@@ -21,7 +21,7 @@ use crate::edits::Field;
 use crate::layout::ViewType;
 use crate::library::ContentKind;
 use crate::player::{
-    Aspect, PageBackground, PageFit, Placement, ReadingDirection, ReplayGain, VideoShape,
+    Aspect, Mode, PageBackground, PageFit, ReadingDirection, ReplayGain, VideoShape,
 };
 use crate::query::{GroupKind, Sort};
 use crate::time::ClockStyle;
@@ -118,13 +118,8 @@ pub(super) const TEXTS: Texts = Texts {
     page_of: |page, pages| format!("Page {page} of {pages}"),
     watched: WatchedTexts {
         watched: "Watched",
-        left_at: |position, length| {
-            let time = |seconds: u32| match (seconds / 3600, seconds / 60 % 60) {
-                (0, minutes) => format!("{minutes} min"),
-                (hours, minutes) => format!("{hours} h {minutes} min"),
-            };
-            format!("{} of {}", time(position), time(length))
-        },
+        left_at: |position, length| format!("{} of {}", duration(position), duration(length)),
+        duration,
     },
     collection: "Collection",
     favorites: "Favorites",
@@ -374,11 +369,10 @@ pub(super) const TEXTS: Texts = Texts {
             Aspect::SquarePixels => "Square pixels",
             Aspect::Stretched => "Stretched",
         },
-        placement: "Place on screen",
-        place: |place| match place {
-            Placement::Whole => "Whole screen",
-            Placement::Center => "Center",
-            Placement::Left => "Left",
+        mode: "Display",
+        mode_name: |mode| match mode {
+            Mode::Fullscreen => "Full screen",
+            Mode::Decorated => "Decorated",
         },
         integer_scale: "Integer scaling",
         smooth: "Smoothing",
@@ -628,5 +622,13 @@ fn kinds(kind: ContentKind) -> &'static str {
         ContentKind::Video => "Video",
         ContentKind::Music => "Music",
         ContentKind::Comic => "Comics",
+    }
+}
+
+/// So many seconds, to the minute.
+fn duration(seconds: u32) -> String {
+    match (seconds / 3600, seconds / 60 % 60) {
+        (0, minutes) => format!("{minutes} min"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
     }
 }

@@ -10,7 +10,6 @@
 #![deny(unsafe_code)]
 
 mod app;
-mod colors;
 mod details;
 mod engine;
 mod equalizer;

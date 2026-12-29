@@ -1,18 +1,18 @@
-//! What Hub shows around a game that the `hub-compositor` shows (ADR-0088): a picture under it, and
-//! the overlay over it.
+//! What Hub shows around a game that the `hub-compositor` shows (ADR-0088): what is beside it, in a
+//! window under it (ADR-0090), and the overlay over it.
 //!
 //! These are windows for that compositor and not for the desktop, and a program can only have
 //! windows in one of the two. So Hub starts itself once more, and has that program show what it
 //! is told. It knows nothing of the library, and Hub does what is chosen there.
 
 use std::cell::Cell;
-use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use hub_display::window::decor::{self, DecorWindow};
+use hub_display::window::front;
 use hub_display::window::overlay::{Choice, Overlay, Shown};
-use hub_display::window::{background, front};
 use hub_pipe::{Heard, Pipe};
 use hub_traits::{LaunchPlan, NavInput};
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,8 @@ const LOOK_EVERY: Duration = Duration::from_millis(50);
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
 #[serde(tag = "method", content = "params", rename_all = "kebab-case")]
 pub enum Asked {
+    /// Have this around the game.
+    Decorate(decor::Shown),
     /// Show the overlay with this, whether it is open or not.
     Show(Shown),
     /// Close it.
@@ -84,15 +86,12 @@ impl Press {
     }
 }
 
-/// How to start it for the compositor that listens as `display`, with this `picture` and as many
-/// pixels for one as `scale` says.
-pub fn plan(display: &str, picture: Option<&Path>, scale: f64) -> Result<LaunchPlan> {
+/// How to start it for the compositor that listens as `display`, with as many pixels for one as
+/// `scale` says.
+pub fn plan(display: &str, scale: f64) -> Result<LaunchPlan> {
     let hub = std::env::current_exe().context("finding out where Credenza is")?;
-    // An argument has to be text.
-    let picture = picture.and_then(Path::to_str);
     Ok(LaunchPlan::new(hub)
         .arg("surround")
-        .args(picture)
         .env("WAYLAND_DISPLAY", display)
         // The compositor knows only pixels.
         .env("SLINT_SCALE_FACTOR", scale.to_string())
@@ -100,11 +99,11 @@ pub fn plan(display: &str, picture: Option<&Path>, scale: f64) -> Result<LaunchP
 }
 
 /// Shows it, until Hub or the compositor ends it.
-pub fn run(picture: Option<&Path>) -> Result<()> {
+pub fn run() -> Result<()> {
     let mut pipe = Pipe::open().context("speaking to Hub")?;
     let ui = programs::ui_folder();
     // The first window is the one under the game.
-    let background = background::open(&ui, picture)?;
+    let decor = DecorWindow::open(&ui)?;
     let overlay = Rc::new(Overlay::new(&ui)?);
     let (sender, heard) = async_channel::unbounded();
     pipe.listen(move |heard| {
@@ -142,8 +141,13 @@ pub fn run(picture: Option<&Path>) -> Result<()> {
     let listen = async move {
         while let Ok(heard) = heard.recv().await {
             match heard {
+                Heard::Asked(Asked::Decorate(shown)) => {
+                    if let Err(error) = decor.show(shown) {
+                        tracing::error!("{error:#}");
+                    }
+                }
                 Heard::Asked(Asked::Show(shown)) => {
-                    let size = background.window().size();
+                    let size = decor.window().window().size();
                     let shown = overlay.cover(size).and_then(|()| overlay.show(shown));
                     if let Err(error) = shown {
                         tracing::error!("{error:#}");
@@ -151,7 +155,7 @@ pub fn run(picture: Option<&Path>) -> Result<()> {
                 }
                 Heard::Asked(Asked::Hide) => overlay.hide(),
                 Heard::Asked(Asked::Press(pressed)) => press(pressed.nav()),
-                // The picture stays under the game, which goes on.
+                // What is around it stays, which goes on.
                 Heard::Gone => overlay.hide(),
                 Heard::Quit => {
                     let _ = slint::quit_event_loop();
@@ -179,7 +183,17 @@ mod tests {
             music: Some(hub_display::window::overlay::Track::default()),
             ..Shown::default()
         };
-        for asked in [Asked::Show(shown), Asked::Hide, Asked::Press(Press::Left)] {
+        let around = decor::Shown {
+            system: Some("Game Boy".into()),
+            pressed: vec![3],
+            ..decor::Shown::default()
+        };
+        for asked in [
+            Asked::Show(shown),
+            Asked::Hide,
+            Asked::Press(Press::Left),
+            Asked::Decorate(around),
+        ] {
             let line = hub_pipe::line(&asked).unwrap();
             assert_eq!(hub_pipe::read(&line), Some(asked));
         }

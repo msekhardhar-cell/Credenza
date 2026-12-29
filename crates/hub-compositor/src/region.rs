@@ -2,33 +2,37 @@
 
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
-/// A part of the screen, in fractions of it, so that it is the same on any.
+/// How wide the sheet is for how high, which parts are of. It is as large as it can be in the middle
+/// of the screen, so that what is around a part is where it belongs on any.
+const SHEET: (i32, i32) = (16, 9);
+
+/// What of the screen the player has.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Region {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
+pub enum Region {
+    /// All of it.
+    Whole,
+    /// A part of the sheet, in fractions of it.
+    Part {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    },
 }
 
 impl Region {
-    /// The whole screen.
-    pub const WHOLE: Self = Self {
-        x: 0.0,
-        y: 0.0,
-        width: 1.0,
-        height: 1.0,
-    };
-
-    /// Reads `x,y,width,height`. Nothing if some of it would not be on the screen.
+    /// Reads `x,y,width,height`. Nothing if some of it would not be on the sheet.
     pub fn parse(text: &str) -> Option<Self> {
         let numbers: Result<Vec<f64>, _> = text.split(',').map(str::parse).collect();
-        let &[x, y, width, height] = numbers.ok()?.as_slice() else {
-            return None;
-        };
+        Self::part(numbers.ok()?.try_into().ok()?)
+    }
+
+    /// The part that is so far from the left and from the top, so wide and so high. Nothing if some
+    /// of it would not be on the sheet.
+    pub fn part([x, y, width, height]: [f64; 4]) -> Option<Self> {
         // Sums of fractions are not exact.
         let fits = |from: f64, size: f64| from >= 0.0 && size > 0.0 && from + size <= 1.0 + 1e-6;
-        (fits(x, width) && fits(y, height)).then_some(Self {
+        (fits(x, width) && fits(y, height)).then_some(Self::Part {
             x,
             y,
             width,
@@ -39,16 +43,28 @@ impl Region {
     /// The pixels of it on a screen of this `size`. An even number each way, as some players take
     /// no other, and never none.
     pub fn on(self, size: Size<i32, Logical>) -> Rectangle<i32, Logical> {
+        let screen = Rectangle::from_size(size);
+        let Self::Part {
+            x,
+            y,
+            width,
+            height,
+        } = self
+        else {
+            return screen;
+        };
+        let sheet = Fitted::new(Rectangle::from_size(SHEET.into()), screen, false);
         let along = |from: f64, part: f64, whole: i32| {
             let start = (from * f64::from(whole)).round() as i32;
             let length = (part * f64::from(whole)).round() as i32;
-            // A screen with an odd size is still to be filled.
-            let length = if length == whole { whole } else { length & !1 };
-            (start, length.max(2))
+            (start, (length & !1).max(2))
         };
-        let (x, width) = along(self.x, self.width, size.w);
-        let (y, height) = along(self.y, self.height, size.h);
-        Rectangle::new((x, y).into(), (width, height).into())
+        let whole = Size::<i32, Logical>::from(SHEET).to_f64();
+        let whole = whole.upscale(sheet.scale).to_i32_round::<i32>();
+        let (x, width) = along(x, width, whole.w);
+        let (y, height) = along(y, height, whole.h);
+        let origin = sheet.origin.to_i32_round();
+        Rectangle::new(origin + Point::from((x, y)), (width, height).into())
     }
 }
 
@@ -121,26 +137,28 @@ mod tests {
 
     #[test]
     fn a_region_is_the_same_part_of_any_screen() {
-        assert_eq!(pixels("0,0,1,1", 1920, 1080), (0, 0, 1920, 1080));
         assert_eq!(
             pixels("0.125,0.125,0.75,0.75", 1920, 1080),
             (240, 135, 1440, 810)
         );
+        // Of the sheet, with the rest of the screen above and below it, or beside it.
         assert_eq!(
             pixels("0.125,0.125,0.75,0.75", 1280, 800),
-            (160, 100, 960, 600)
+            (160, 130, 960, 540)
         );
+        assert_eq!(pixels("0,0,1,0.5", 2560, 1080), (320, 0, 1920, 540));
     }
 
     #[test]
     fn its_sizes_are_even_unless_it_is_the_whole_screen() {
-        assert_eq!(pixels("0,0,0.5,0.5", 1366, 767), (0, 0, 682, 384));
-        assert_eq!(pixels("0,0,1,1", 1367, 767), (0, 0, 1367, 767));
-        assert_eq!(pixels("0,0,0.0001,1", 100, 100), (0, 0, 2, 100));
+        assert_eq!(pixels("0,0,0.5,0.5", 1366, 768), (0, 0, 682, 384));
+        assert_eq!(pixels("0,0,0.0001,1", 160, 90), (0, 0, 2, 90));
+        let whole = Region::Whole.on((1367, 767).into());
+        assert_eq!(whole, Rectangle::from_size((1367, 767).into()));
     }
 
     #[test]
-    fn what_is_not_on_the_screen_is_no_region() {
+    fn what_is_not_on_the_sheet_is_no_region() {
         for text in [
             "",
             "0,0,1",

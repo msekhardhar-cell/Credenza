@@ -10,7 +10,7 @@ use hub_core::ContentKind;
 use hub_display::window::render::set;
 use hub_display::window::screen::Screen;
 use hub_input::{Assigned, Capture, Combo, Input, Key};
-use hub_traits::{InputSource, NavInput, Target};
+use hub_traits::{Control, InputSource, NavInput, Target};
 use slint_interpreter::{ComponentInstance, Value};
 
 /// The variable that tells SDL where the buttons of gamepads are.
@@ -119,6 +119,11 @@ impl SharedInput {
     /// Whether the overlay was asked for on a gamepad.
     pub fn take_guide(&self) -> bool {
         self.looked().take_guide()
+    }
+
+    /// What is held on the gamepads that a player has, to show it.
+    pub fn held_by_player(&self) -> Vec<Control> {
+        self.looked().held_by_player()
     }
 
     /// Takes the devices while the player that has them is held, or leaves them to it again.

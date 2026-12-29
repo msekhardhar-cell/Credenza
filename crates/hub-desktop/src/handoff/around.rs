@@ -2,17 +2,19 @@
 //! [`surround`].
 
 use std::cell::{Cell, Ref, RefCell};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use hub_core::Placement;
+use hub_core::Mode;
+use hub_display::window::decor;
 use hub_display::window::front;
 use hub_display::window::overlay::{Choice, Shown};
 use hub_players::compositor::{self, Said};
 use hub_supervisor::is_in_flatpak;
 use hub_traits::{Ended, LaunchError, LaunchPlan, NavInput, Report, Running};
 
+use super::decorated::Played;
 use super::{Handoff, reporter};
 use crate::awake::Awake;
 use crate::programs::own_program;
@@ -28,17 +30,17 @@ pub fn compositor_is_on() -> bool {
 
 /// How a game is shown.
 pub struct Frame {
-    pub place: Placement,
-    /// What is around it.
-    pub picture: Option<PathBuf>,
+    pub mode: Mode,
+    /// What it is, unless there is nothing to show around it.
+    pub game: Option<Played>,
 }
 
 impl Frame {
     /// All over the screen, with nothing around.
     pub fn whole() -> Self {
         Self {
-            place: Placement::Whole,
-            picture: None,
+            mode: Mode::Fullscreen,
+            game: None,
         }
     }
 }
@@ -66,9 +68,10 @@ pub(super) struct Framed {
     plain: LaunchPlan,
     /// Nothing if the compositor starts the player.
     apart: Option<Apart>,
-    picture: Option<PathBuf>,
-    /// Whether it was seen.
-    is_shown: bool,
+    pub(super) mode: Mode,
+    pub(super) game: Option<Played>,
+    /// When it was seen first.
+    pub(super) since: Option<Instant>,
     _awake: Awake,
 }
 
@@ -96,6 +99,12 @@ impl Framed {
         }
     }
 
+    /// The compositor, which may be what is `running` for the player.
+    pub(super) fn compositor<'a>(&'a self, running: &'a dyn Running) -> &'a dyn Running {
+        let apart = self.apart.as_ref().and_then(|it| it.beside.as_ref());
+        apart.map_or(running, |(beside, ..)| &**beside)
+    }
+
     /// Whether the compositor holds the player where it is, rather than Hub.
     pub(super) fn holds(&self) -> bool {
         self.apart.is_none()
@@ -109,7 +118,7 @@ impl Framed {
             None | Some(None) => true,
             Some(Some((.., since))) => since.elapsed() < FAILS_WITHIN,
         };
-        self.is_shown || may_come
+        self.since.is_some() || may_come
     }
 
     /// Ends the compositor after the player, which ended as `report` says. Returns how to start
@@ -128,7 +137,7 @@ impl Framed {
             Report::Failed(error) => !matches!(error, LaunchError::Script),
             Report::Ended(Ended::Stopped) | Report::Running { .. } | Report::Said(_) => false,
         };
-        (has_failed && !self.is_shown).then_some(self.plain)
+        (has_failed && !self.since.is_some()).then_some(self.plain)
     }
 }
 
@@ -136,6 +145,8 @@ impl Framed {
 pub(super) struct Around {
     running: Box<dyn Running>,
     reports: Receiver<Report>,
+    /// What it shows beside the game.
+    decor: RefCell<decor::Shown>,
     /// What the overlay shows, while it is open.
     overlay: RefCell<Option<Shown>>,
     /// Whether that has the focus.
@@ -148,6 +159,14 @@ impl Around {
     fn say(&self, asked: &Asked) {
         if let Some(line) = hub_pipe::line(asked) {
             self.running.say(line);
+        }
+    }
+
+    /// Has this beside the game.
+    pub(super) fn decorate(&self, shown: decor::Shown) {
+        if *self.decor.borrow() != shown {
+            self.say(&Asked::Decorate(shown.clone()));
+            self.decor.replace(shown);
         }
     }
 
@@ -200,10 +219,11 @@ impl Handoff {
     ) -> Framed {
         let key = has_overlay && self.storage.settings.borrow().overlay_key();
         let program = own_program(compositor::PROGRAM);
+        let part = frame.game.as_ref().and_then(|game| game.part(frame.mode));
         let socket = plain.is_of_system().then(new_socket).flatten();
         let plan = match &socket {
-            Some(socket) => compositor::wait(&program, frame.place, key, socket),
-            None => compositor::show(plain.clone(), &program, frame.place, key),
+            Some(socket) => compositor::wait(&program, part, key, socket),
+            None => compositor::show(plain.clone(), &program, part, key),
         };
         Framed {
             plan,
@@ -213,8 +233,9 @@ impl Handoff {
                 is_ready: false,
                 beside: None,
             }),
-            picture: frame.picture,
-            is_shown: false,
+            mode: frame.mode,
+            game: frame.game,
+            since: None,
             _awake: Awake::keep(title),
         }
     }
@@ -249,13 +270,14 @@ impl Handoff {
             tracing::debug!(?said, "the compositor");
             match said {
                 Said::Listens { display } => {
-                    self.surround(&display, framed.picture.as_deref());
+                    self.surround(&display);
+                    self.decorate(framed);
                     if let Some(apart) = &mut framed.apart {
                         apart.is_ready = true;
                     }
                 }
                 Said::Shown => {
-                    framed.is_shown = true;
+                    framed.since.get_or_insert_with(Instant::now);
                     if let Some(around) = &*self.over.around.borrow() {
                         around.is_seen.set(true);
                     }
@@ -266,9 +288,9 @@ impl Handoff {
     }
 
     /// Starts what is around the game, for the compositor that listens as `display`.
-    fn surround(&self, display: &str, picture: Option<&Path>) {
+    fn surround(&self, display: &str) {
         let scale = front::scale(&self.frontend.appearance().window());
-        let plan = match surround::plan(display, picture, scale.unwrap_or(1.0)) {
+        let plan = match surround::plan(display, scale.unwrap_or(1.0)) {
             Ok(plan) => plan,
             Err(error) => return tracing::error!("nothing is around the game: {error:#}"),
         };
@@ -276,6 +298,7 @@ impl Handoff {
         self.over.around.replace(Some(Around {
             running: self.supervisor.start(&plan, report),
             reports,
+            decor: RefCell::default(),
             overlay: RefCell::default(),
             has_focus: Cell::default(),
             is_seen: Cell::default(),
@@ -333,6 +356,7 @@ impl Handoff {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::rc::Rc;
 
     use super::*;
@@ -342,8 +366,9 @@ mod tests {
             plan: LaunchPlan::new("compositor"),
             plain: LaunchPlan::new("emulator"),
             apart,
-            picture: None,
-            is_shown,
+            mode: Mode::Fullscreen,
+            game: None,
+            since: is_shown.then(Instant::now),
             _awake: Awake::nothing(),
         }
     }

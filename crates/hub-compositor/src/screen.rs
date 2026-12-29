@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
 use calloop::generic::Generic;
+use calloop::timer::{TimeoutAction, Timer};
 use calloop::{EventLoop, Interest, LoopHandle, LoopSignal, Mode as Trigger, PostAction};
 use hub_pipe::Pipe;
 use hub_pipe::compositor::Said;
@@ -69,7 +70,7 @@ use smithay::wayland::viewporter::ViewporterState;
 use crate::child::{Player, exit_code};
 use crate::input::Pointer;
 use crate::lock::Lock;
-use crate::pace::{CatchUp, Pace};
+use crate::pace::{CatchUp, Pace, SOON};
 use crate::region::{Fitted, Region};
 
 /// What the screen is taken to do, if nobody says, in thousandths of a hertz.
@@ -121,6 +122,8 @@ pub struct Screen {
     pub(crate) events: LoopHandle<'static, Self>,
     /// Whether something is to be drawn, or to be answered at least.
     pub(crate) is_due: bool,
+    /// Whether something is to be drawn with the next frame of the player.
+    pub(crate) goes_along: bool,
     /// Whether the desktop wants a frame.
     pub(crate) is_wanted: bool,
     pub(crate) catch_up: CatchUp,
@@ -232,6 +235,7 @@ impl Screen {
             clock,
             events: events.handle(),
             is_due: false,
+            goes_along: false,
             is_wanted: true,
             catch_up: CatchUp::default(),
             drawn: None,
@@ -255,7 +259,7 @@ impl Screen {
         let size = self.backend.window_size();
         let region = match whose {
             Whose::Player => self.region,
-            Whose::Hub => Region::WHOLE,
+            Whose::Hub => Region::Whole,
         };
         region.on((size.w, size.h).into())
     }
@@ -290,6 +294,14 @@ impl Screen {
             }
         }
         self.is_due = true;
+    }
+
+    /// Gives the player another `region`.
+    pub fn place(&mut self, region: Region) {
+        if region != self.region {
+            self.region = region;
+            self.resize();
+        }
     }
 
     fn refresh(&self) -> i32 {
@@ -575,11 +587,29 @@ impl CompositorHandler for Screen {
         {
             tracing::debug!(%error, "a menu cannot open");
         }
-        self.is_due = true;
+        if self.whose(surface) == Whose::Hub && self.pace.goes_on(Instant::now()) {
+            self.go_along();
+        } else {
+            self.is_due = true;
+        }
     }
 }
 
 impl Screen {
+    /// Has what changed around the player drawn with the next frame of that. By itself it would
+    /// take the place of that frame, which would be seen later.
+    fn go_along(&mut self) {
+        self.goes_along = true;
+        let late = |_, (): &mut (), screen: &mut Self| {
+            screen.is_due |= screen.goes_along;
+            TimeoutAction::Drop
+        };
+        let timer = Timer::from_duration(SOON);
+        if self.events.insert_source(timer, late).is_err() {
+            self.is_due = true;
+        }
+    }
+
     /// Takes in that a window that has this surface changed.
     fn committed(&mut self, surface: &WlSurface) {
         let mut windows = self.windows.iter().chain(&self.around).chain(&self.late);

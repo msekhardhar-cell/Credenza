@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result};
+use hub_colors::Colors;
 use image::ImageReader;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 
-use crate::colors::{self, Colors};
 use crate::lyrics::Lyrics;
 use crate::track::Track;
 
@@ -57,7 +57,7 @@ fn decode(bytes: &[u8]) -> Result<Cover> {
     };
     let picture = picture.into_rgba8();
     let (width, height) = picture.dimensions();
-    let colors = colors::of_picture(picture.as_raw());
+    let colors = hub_colors::of_picture(picture.as_raw());
     let pixels = Pixels::clone_from_slice(picture.as_raw(), width, height);
     Ok((pixels, colors))
 }

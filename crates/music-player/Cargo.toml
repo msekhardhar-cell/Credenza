@@ -14,6 +14,7 @@ publish.workspace = true
 [dependencies]
 hub-input = { path = "../hub-input" }
 hub-pipe = { path = "../hub-pipe" }
+hub-colors = { path = "../hub-colors" }
 hub-shader = { path = "../hub-shader" }
 
 # As in hub-display. There are no themes here, so the interface is compiled in.

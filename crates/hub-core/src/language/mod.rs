@@ -19,7 +19,7 @@ use crate::edits::Field;
 use crate::layout::ViewType;
 use crate::library::ContentKind;
 use crate::player::{
-    Aspect, PageBackground, PageFit, Placement, ReadingDirection, ReplayGain, VideoShape,
+    Aspect, Mode, PageBackground, PageFit, ReadingDirection, ReplayGain, VideoShape,
 };
 use crate::query::{GroupKind, Sort};
 use crate::time::ClockStyle;
@@ -387,9 +387,9 @@ pub struct PlayerTexts {
     pub shader: &'static str,
     pub aspect_ratio: &'static str,
     pub aspect: fn(Aspect) -> &'static str,
-    /// Which part of the screen a game has.
-    pub placement: &'static str,
-    pub place: fn(Placement) -> &'static str,
+    /// How much of the screen something has.
+    pub mode: &'static str,
+    pub mode_name: fn(Mode) -> &'static str,
     pub integer_scale: &'static str,
     pub smooth: &'static str,
     /// How large 3D is drawn.
@@ -469,6 +469,8 @@ pub struct WatchedTexts {
     pub watched: &'static str,
     /// Where a video was left, and how long it is, in seconds.
     pub left_at: fn(u32, u32) -> String,
+    /// So many seconds.
+    pub duration: fn(u32) -> String,
 }
 
 /// Watching videos in mpv: the menu a gamepad opens there, and setting it up.

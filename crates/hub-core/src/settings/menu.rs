@@ -245,7 +245,7 @@ impl SettingsPages {
         }
         // A game for the PC plays itself.
         let plays_itself = self.is_for_pc() && self.preferences.emulators.is_empty();
-        let is_empty = plays_itself && !self.preferences.places_games;
+        let is_empty = plays_itself && !self.preferences.decorates;
         let has_player = !subject.scopes.is_empty() && !is_empty;
         if let Some(kind) = subject.kind.filter(|_| has_player) {
             let player = match kind {

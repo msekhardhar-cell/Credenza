@@ -3,11 +3,14 @@
 use serde::{Deserialize, Serialize};
 
 /// What Hub asks the compositor for.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
 #[serde(tag = "method", content = "params", rename_all = "kebab-case")]
 pub enum Asked {
     /// The player is to be held where it is, or to go on.
     Hold { on: bool },
+    /// The player is to have this part of the sheet, or all of the screen: how far from the left
+    /// and from the top, how wide and how high, in fractions of it.
+    Region { part: Option<[f32; 4]> },
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]

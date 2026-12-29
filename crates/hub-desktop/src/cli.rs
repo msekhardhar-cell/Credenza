@@ -101,8 +101,8 @@ pub enum Action {
     Import(Option<PathBuf>),
     /// Work on a theme.
     Theme(Vec<String>),
-    /// Show this picture around a game, and the overlay over it. Only for Hub itself.
-    Surround(Option<PathBuf>),
+    /// Show what is around a game, and the overlay over it. Only for Hub itself.
+    Surround,
 }
 
 /// The tabs, by the names they have here.
@@ -203,8 +203,7 @@ fn action(command: &str, rest: &[String], token: Option<String>) -> Result<Actio
         ("status", ["--json"]) => Action::Do(Command::Status { json: true }),
         ("quit", []) => Action::Do(Command::Quit),
         ("theme", _) => Action::Theme(rest.into_iter().map(String::from).collect()),
-        ("surround", []) => Action::Surround(None),
-        ("surround", [picture]) => Action::Surround(Some(picture.into())),
+        ("surround", []) => Action::Surround,
         ("config", [command, rest @ ..]) => config(command, rest)?,
         _ => bail!("{command:?} is not used like that\n\n{USAGE}"),
     })
@@ -285,7 +284,7 @@ pub fn run(action: Action, dirs: &Dirs) -> Result<()> {
             let text = text.with_context(|| format!("reading {name}"))?;
             ask_or_do(&Command::Config(ConfigCommand::Import(text)), dirs).map(drop)
         }
-        Action::Say(_) | Action::Start(_) | Action::Theme(_) | Action::Surround(_) => Ok(()),
+        Action::Say(_) | Action::Start(_) | Action::Theme(_) | Action::Surround => Ok(()),
     }
 }
 

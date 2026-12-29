@@ -71,7 +71,7 @@ set, and the player decides.
 | `games.scale` | `1`, `2`, `4`, `6`, `8` |
 | `games.antialiasing` | `0`, `2`, `4` |
 | `games.aspect` | `core`, `4:3`, `16:9`, `square-pixels`, `stretched` |
-| `games.placement` | `whole`, `center`, `left` |
+| `games.mode` | `fullscreen`, `decorated` |
 | `games.integer-scale`, `.smooth`, `.resume`, `.rewind` | `on`, `off` |
 | `games.fast-forward` | `2`, `3`, `4`, `6`, `8`, `10` |
 | `games.run-ahead` | `0` to `4` |

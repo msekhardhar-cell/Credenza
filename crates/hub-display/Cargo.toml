@@ -10,6 +10,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+hub-colors = { path = "../hub-colors" }
 hub-core = { path = "../hub-core" }
 hub-shader = { path = "../hub-shader" }
 hub-traits = { path = "../hub-traits" }

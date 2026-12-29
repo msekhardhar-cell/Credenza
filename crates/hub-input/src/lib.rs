@@ -29,7 +29,7 @@ mod wheel;
 use std::collections::{BTreeMap, VecDeque};
 use std::time::Instant;
 
-use hub_traits::{Gamepad, Pressed, Target};
+use hub_traits::{Control, Gamepad, Pressed, Target};
 // For programs that need no more of hub-traits than what comes out of here.
 pub use hub_traits::{InputSource, Key, NavInput, Way};
 use sdl3::joystick::{Joystick, JoystickId};
@@ -183,7 +183,10 @@ impl Input {
     /// Queues what was pressed on gamepads since the last time, and what is held long enough
     /// to repeat. Returns whether that was anything.
     pub fn update(&mut self, now: Instant) -> bool {
-        let held = self.pads.as_mut().map(|pads| (pads.pressed(), pads.held()));
+        let held = self
+            .pads
+            .as_mut()
+            .map(|pads| (pads.pressed(), pads.held().next()));
         if let Some(pads) = &mut self.pads {
             let captures = pads.take_captures();
             for _ in 0..pads.take_leaving() {
@@ -258,6 +261,12 @@ impl Input {
     pub fn held(&self) -> Option<NavInput> {
         let pads = self.pads.as_ref().filter(|_| !self.away)?;
         self.repeater.last().filter(|nav| pads.is_held(*nav))
+    }
+
+    /// What is held on the gamepads while a player has them, only to show it.
+    pub fn held_by_player(&self) -> Vec<Control> {
+        let pads = self.pads.iter().filter(|_| self.away);
+        pads.flat_map(Pads::held).collect()
     }
 
     /// Queues what `key` does, if the keyboard is in use. A key the system repeats while it

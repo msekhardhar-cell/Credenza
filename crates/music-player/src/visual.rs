@@ -4,14 +4,16 @@ use std::rc::Weak;
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
+use hub_colors::{Color, Colors};
 use hub_shader::{Scene, Shape, Sound, Visualizer};
 use slint::{ComponentHandle, GraphicsAPI, RenderingState};
 
 use crate::PlayerWindow;
 use crate::app::App;
-use crate::colors::{BACKGROUND, Colors};
 use crate::spectrum::{self, Spectrum};
 
+/// What is drawn on, everywhere in the player. The same as in `player.slint`.
+const BACKGROUND: Color = [0.063, 0.063, 0.078];
 /// The longest time between two frames that counts. After more the picture was not shown.
 const LONGEST: Duration = Duration::from_millis(100);
 /// How long the colors of another cover take.

@@ -34,6 +34,7 @@ use hub_pipe::compositor::{Asked, Said};
 use hub_pipe::{Heard, Pipe};
 use mouse::Mouse;
 use options::{Options, USAGE, Whom};
+use region::Region;
 use screen::{Screen, Whose};
 
 fn main() -> ExitCode {
@@ -120,6 +121,13 @@ fn run(options: &Options) -> Result<u8> {
         handle
             .insert_source(heard, |event, (), screen| match event {
                 Event::Msg(Heard::Asked(Asked::Hold { on })) => screen.hold(on),
+                Event::Msg(Heard::Asked(Asked::Region { part })) => match part {
+                    None => screen.place(Region::Whole),
+                    Some(part) => match Region::part(part.map(f64::from)) {
+                        Some(region) => screen.place(region),
+                        None => tracing::warn!(?part, "this is no part of the screen"),
+                    },
+                },
                 Event::Msg(Heard::Quit) => screen.stop(),
                 // The player goes on without Hub, which finds it when it is back.
                 Event::Msg(Heard::Gone) => {

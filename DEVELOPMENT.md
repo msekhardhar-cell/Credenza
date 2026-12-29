@@ -122,6 +122,7 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
 | `hub-supervisor` | Starts players and follows them to their end; the only one that starts them |
 | `hub-pipe` | Messages between Hub and its own programs |
 | `hub-recorder` | Pictures and videos of the screen (portal, GStreamer) |
+| `hub-colors` | The colors of a cover, for what is around it or moves with it |
 | `hub-shader` | GLSL and OpenGL: backdrops, and the visuals of the `music-player` |
 | `hub-compositor` | The program that shows a game in a part of the screen (ADR-0088). Knows nothing of Hub but `hub-pipe` |
 | `hub-players` | A module for each player: launch plan, reports, control, BIOS files |
@@ -136,7 +137,7 @@ several, or the compiler has to enforce the direction of a dependency. Otherwise
 
 **Dependencies point toward `hub-core`** (ADR-0013), which depends only on `hub-traits`. `hub-library`, `hub-metadata`,
 `hub-store`, `hub-players` and `hub-display` may use both, and not each other. `hub-input`, `hub-audio` and `hub-supervisor`
-need only `hub-traits`; `hub-shader`, `hub-recorder` and `hub-pipe` nothing of Hub. `hub-display` uses `hub-shader`,
+need only `hub-traits`; `hub-shader`, `hub-colors`, `hub-recorder` and `hub-pipe` nothing of Hub. `hub-display` uses `hub-shader` and `hub-colors`,
 `hub-players` uses `hub-pipe`, `hub-installer` uses `hub-players`, and
 `hub-browser` uses `hub-installer`. Only `hub-desktop` knows every crate.
 
@@ -328,9 +329,8 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   fills the screen in its own way, and Hub could show nothing beside one. Now Hub says which part of the screen a game has, and
   has the rest for itself. It changes ADR-0012 and the overlay of ADR-0084 for games. Nothing is put into an emulator, which finds a screen as large as its part
   and hands over its finished frames in the memory of the graphics card, as to any desktop. Gamepads never come by there.
-  - *Place on screen* is a setting for all games, a console or a game: the whole screen, the center or the left (`Placement` in `hub-core`). The picture around it is the
-    background of the game, or of its console.
-  - *What is around a game* is `hub-desktop surround`, a program that shows the picture and the overlay as windows of the compositor, because one
+  - *Which part* a game has, and what is around it, is ADR-0090.
+  - *What is around a game* is `hub-desktop surround`, a program that shows that and the overlay as windows of the compositor, because one
     program can only have windows in one Wayland display. Its display is another one than that of the player, so nobody has to guess whose a window is.
   - *A held game* stands still while the compositor goes on, so GNOME does not find that it does not respond. The compositor hears Shift+Tab itself, without the portal.
   - *A frame is drawn as soon as it comes.* Players are answered only when the desktop wants the next one; one that fell a frame behind catches up (`pace.rs`).
@@ -340,7 +340,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
     Bars that an emulator draws beside a picture in 4:3 are in its frame, and stay.
   - *The mouse is held* for a program that asks for it, as shooters do, until something of Hub or of the desktop is in front (`lock.rs`). Smithay's window only says
     where the pointer is, so how far the mouse moved is heard from the desktop by the same connection (`mouse.rs`).
-  - *Not there:* X11; filters of its own; anything but a picture around the game; variable refresh rates and HDR.
+  - *Not there:* X11; filters of its own; variable refresh rates and HDR.
 - **0089 — The `hub-compositor` shows programs of the system too**: games for the PC, emulators that the user added, and any emulator that is opened by itself.
   None of them has a title bar any more, as the compositor draws none and asks programs to draw none. It replaces gamescope, an unofficial build of 43 MB
   that knew nothing of places on the screen and pictures. *How:* they run outside of the sandbox of a Flatpak, where the compositor cannot, as it needs the libraries in there.
@@ -352,6 +352,16 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *If it ends within five seconds and was never seen*, it starts without the compositor, once.
   - *When Hub is gone*, the compositor goes on until the last program it shows is.
   - *The gamescope that Hub installed before* is removed at the next start, unless a game is still being played. The games stay.
+- **0090 — Content is shown on the full screen or decorated** (`Mode` in `hub-core`). Decorated, it has a part of the screen, and Hub designs the rest for
+  what it is. Full screen is what counts if nothing is set. *Display* sets it for a type, a console or collection, or an item; the overlay changes it at once,
+  for that item. It takes the place of *Place on screen* from ADR-0088, whose values are still read.
+  - *Games are told apart by what they were played on* (`decor.rs` in `hub-core`), and not by the shape of their picture. For a console: the cover, the title and its gamepad
+    beside the game, with the buttons that are pressed. For the PC: the title below it.
+  - *A game has the shape of its console*, or the one the user chose, so that there are no bars beside it.
+  - *All is laid out on a sheet of 16:9*, as large as it can be in the middle of the screen, so that the game is where the drawing around it has room for it.
+  - *Buttons are read, not taken:* the gamepad stays open for reading while a player has it, as for the overlay. They are shown by what the user assigned (ADR-0051).
+    A keyboard is not shown, as Hub does not hear that while a game runs.
+  - *What changes around a game is drawn with the next frame of it.* By itself it would take the place of that frame, and the game would be seen later.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

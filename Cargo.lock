@@ -2070,6 +2070,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "hub-colors"
+version = "0.1.0"
+
+[[package]]
 name = "hub-compositor"
 version = "0.1.0"
 dependencies = [
@@ -2132,6 +2136,7 @@ name = "hub-display"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "hub-colors",
  "hub-core",
  "hub-shader",
  "hub-traits",
@@ -3338,6 +3343,7 @@ dependencies = [
  "directories",
  "fastrand",
  "gstreamer",
+ "hub-colors",
  "hub-input",
  "hub-pipe",
  "hub-shader",

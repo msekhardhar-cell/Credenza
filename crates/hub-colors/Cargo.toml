@@ -1,0 +1,9 @@
+# hub-colors — the colors of a cover, for what is around it or moves with it (ADR-0090).
+#
+# Shared by the programs of Hub, and knows nothing of any.
+[package]
+name = "hub-colors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true

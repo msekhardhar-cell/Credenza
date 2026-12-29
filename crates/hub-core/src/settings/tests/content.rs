@@ -83,16 +83,16 @@ fn games_are_set_up_on_the_page_of_retroarch() {
 }
 
 #[test]
-fn a_game_has_a_place_on_the_screen_where_that_can_be() {
+fn a_game_has_a_part_of_the_screen_where_that_can_be() {
     let mut pages = pages(Preferences {
-        places_games: true,
+        decorates: true,
         ..preferences()
     });
-    open(&mut pages, &["Games", "Place on screen"]);
-    let all = ["Not set ✓", "Whole screen ", "Center ", "Left "];
+    open(&mut pages, &["Games", "Display"]);
+    let all = ["Not set ✓", "Full screen ", "Decorated "];
     assert_eq!(labels(&pages), all);
     let set = set_up(&mut pages, &[Down, Down, Confirm]);
-    assert_eq!(set.placement, Some(Placement::Center));
+    assert_eq!(set.mode, Some(Mode::Decorated));
 }
 
 #[test]

@@ -7,10 +7,10 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use hub_colors::Colors;
 use hub_input::{Assigned, Combo, Input, InputSource, Key};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
-use crate::colors::Colors;
 use crate::details::{self, Tags};
 use crate::engine::{Engine, Event};
 use crate::hub::Hub;

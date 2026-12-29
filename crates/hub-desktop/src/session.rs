@@ -9,10 +9,10 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use hub_core::{
-    Adding, BiosQuestion, BiosStage, Candidate, Capture, CollectionChange, ContentKind, Edits,
-    Flow, Group, Hidden, Hub, Installed, ItemDetails, ItemId, KeptItem, Lack, Layout, Library,
-    LibraryItem, Listing, Matches, Member, Metadata, NowPlaying, Own, Preferences, Question,
-    RETROARCH, Reached, SettingsRequest, System, Tab, Target,
+    Adding, Aspect, BiosQuestion, BiosStage, Candidate, Capture, CollectionChange, ContentKind,
+    Edits, Flow, GameSettings, Group, Hidden, Hub, Installed, ItemDetails, ItemId, KeptItem, Lack,
+    Layout, Library, LibraryItem, Listing, Matches, Member, Metadata, Mode, NowPlaying, Own,
+    Preferences, Question, RETROARCH, Reached, Scope, SettingsRequest, System, Tab, Target, decor,
 };
 use hub_display::window::front::screen_size;
 use hub_display::window::render::{SlintRenderer, set, shared};
@@ -30,7 +30,7 @@ use hub_traits::{LaunchPlan, Pressed};
 use crate::covers::{self, Wanted};
 use crate::dirs::Dirs;
 use crate::fs::DesktopFs;
-use crate::handoff::{Frame, PlayerRequest, compositor_is_on, now};
+use crate::handoff::{Frame, Played, PlayerRequest, compositor_is_on, now};
 use crate::input::SharedInput;
 use crate::players::Players;
 use crate::sounds::Sounds;
@@ -619,6 +619,47 @@ impl Session {
         })
     }
 
+    /// How `item` is shown, if it is a game.
+    fn frame_of(&self, item: &LibraryItem) -> Option<Frame> {
+        let (system, _) = console_of(item)?;
+        let retroarch = &self.players.retroarch;
+        let players = self.storage.players.borrow();
+        let (settings, _) = players.for_game(item, |chosen| retroarch.has(chosen));
+        let aspect = match settings.widescreen {
+            Some(true) => Aspect::Wide,
+            _ => settings.aspect.unwrap_or(Aspect::Core),
+        };
+        Some(Frame {
+            mode: settings.mode.unwrap_or_default(),
+            game: Some(Played {
+                id: item.id,
+                title: item.title.clone(),
+                system,
+                cover: item.metadata.cover.clone(),
+                area: decor::area(system, aspect),
+                buttons: settings.buttons.unwrap_or_default(),
+            }),
+        })
+    }
+
+    /// Has the item with this `id` shown in this `mode` from now on.
+    pub fn set_mode(&self, id: ItemId, mode: Mode) {
+        let scope = Scope::Item(id);
+        let mut players = self.storage.players.borrow_mut();
+        let settings = GameSettings {
+            mode: Some(mode),
+            ..players.games(&scope)
+        };
+        match self
+            .storage
+            .store
+            .set_games(&scope, self.kept(id), &settings)
+        {
+            Ok(()) => players.set_games(scope, settings),
+            Err(error) => tracing::error!(%error, "the mode is not kept"),
+        }
+    }
+
     /// Opens the emulator with this id by itself.
     pub fn open_emulator(&self, id: &str) {
         let emulators = self.storage.emulators.borrow();
@@ -833,16 +874,7 @@ impl Session {
             }
             return;
         }
-        let is_game = item.kind() == ContentKind::Game;
-        let frame = (is_game && compositor_is_on()).then(|| {
-            let retroarch = &self.players.retroarch;
-            let players = self.storage.players.borrow();
-            let (settings, _) = players.for_game(item, |chosen| retroarch.has(chosen));
-            Frame {
-                place: settings.placement.unwrap_or_default(),
-                picture: hub.state().background_of(id),
-            }
-        });
+        let frame = compositor_is_on().then(|| self.frame_of(item)).flatten();
         tracing::info!(
             title = item.title,
             program = %plan.program().display(),

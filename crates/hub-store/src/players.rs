@@ -5,9 +5,9 @@ mod named;
 use std::collections::BTreeMap;
 
 use hub_core::{
-    Aspect, Assigned, ComicSettings, GameSettings, KeptItem, MusicSettings, PageBackground,
-    PageFit, Placement, Players, ReadingDirection, ReplayGain, Scope, Shader, VideoSettings,
-    VideoShape, can_be_assigned,
+    Aspect, Assigned, ComicSettings, GameSettings, KeptItem, Mode, MusicSettings, PageBackground,
+    PageFit, Players, ReadingDirection, ReplayGain, Scope, Shader, VideoSettings, VideoShape,
+    can_be_assigned,
 };
 use hub_traits::{Control, Key};
 use rusqlite::Transaction;
@@ -133,6 +133,8 @@ const CORE: &str = "core";
 /// The path of a preset, or empty for no shader.
 const SHADER: &str = "shader";
 const ASPECT: &str = "aspect";
+const MODE: &str = "mode";
+/// What it was called before, with one of [`PLACEMENTS`].
 const PLACEMENT: &str = "placement";
 const INTEGER_SCALE: &str = "integer-scale";
 const SMOOTH: &str = "smooth";
@@ -400,10 +402,15 @@ fn set_video(settings: &mut VideoSettings, name: &str, value: &str) -> Option<()
     Some(())
 }
 
-const PLACEMENTS: [(Placement, &str); 3] = [
-    (Placement::Whole, "whole"),
-    (Placement::Center, "center"),
-    (Placement::Left, "left"),
+const MODES: [(Mode, &str); 2] = [
+    (Mode::Fullscreen, "fullscreen"),
+    (Mode::Decorated, "decorated"),
+];
+
+const PLACEMENTS: [(Mode, &str); 3] = [
+    (Mode::Fullscreen, "whole"),
+    (Mode::Decorated, "center"),
+    (Mode::Decorated, "left"),
 ];
 
 const ASPECTS: [(Aspect, &str); 5] = [
@@ -423,7 +430,7 @@ fn rows(settings: &GameSettings) -> Vec<(&'static str, String)> {
         core,
         shader,
         aspect,
-        placement,
+        mode,
         integer_scale,
         smooth,
         scale,
@@ -449,10 +456,7 @@ fn rows(settings: &GameSettings) -> Vec<(&'static str, String)> {
         (CORE, core.clone()),
         (SHADER, shader),
         (ASPECT, aspect),
-        (
-            PLACEMENT,
-            placement.and_then(|place| name_in(&PLACEMENTS, place)),
-        ),
+        (MODE, mode.and_then(|mode| name_in(&MODES, mode))),
         (INTEGER_SCALE, integer_scale.map(|on| on.to_string())),
         (SMOOTH, smooth.map(|on| on.to_string())),
         (SCALE, scale.map(|times| times.to_string())),
@@ -479,7 +483,8 @@ fn set(settings: &mut GameSettings, name: &str, value: &str) -> Option<()> {
         SHADER if value.is_empty() => settings.shader = Some(Shader::Off),
         SHADER => settings.shader = Some(Shader::Preset(value.into())),
         ASPECT => settings.aspect = Some(value_in(&ASPECTS, value)?),
-        PLACEMENT => settings.placement = Some(value_in(&PLACEMENTS, value)?),
+        MODE => settings.mode = Some(value_in(&MODES, value)?),
+        PLACEMENT => settings.mode = Some(value_in(&PLACEMENTS, value)?),
         INTEGER_SCALE => settings.integer_scale = Some(on()?),
         SMOOTH => settings.smooth = Some(on()?),
         RESUME => settings.resume = Some(on()?),
@@ -593,6 +598,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_place_on_the_screen_from_before_is_a_mode() {
+        for (before, mode) in [
+            ("whole", Mode::Fullscreen),
+            ("center", Mode::Decorated),
+            ("left", Mode::Decorated),
+        ] {
+            let mut settings = GameSettings::default();
+            assert_eq!(set(&mut settings, "placement", before), Some(()));
+            assert_eq!(settings.mode, Some(mode));
+            assert_eq!(rows(&settings).len(), 1);
+            assert_eq!(rows(&settings)[0].0, "mode");
+        }
+    }
+
+    #[test]
     fn settings_of_every_level_are_read_again() {
         let store = Store::in_memory().unwrap();
         let everything = GameSettings {
@@ -606,7 +626,7 @@ mod tests {
             core: Some("snes9x".into()),
             shader: Some(Shader::Preset("crt/ü.slangp".into())),
             aspect: Some(Aspect::Wide),
-            placement: Some(Placement::Left),
+            mode: Some(Mode::Decorated),
             integer_scale: Some(false),
             smooth: Some(true),
             scale: Some(3),

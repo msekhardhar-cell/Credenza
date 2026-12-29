@@ -21,6 +21,10 @@ pub enum Choice {
     /// To go on with what waits.
     Continue,
     Browser,
+    /// To have what waits on the whole screen from now on.
+    Fullscreen,
+    /// To have it in a part of that, with something around it.
+    Decorated,
     /// To end what waits.
     Leave,
     Previous,
@@ -114,6 +118,8 @@ impl Overlay {
         }
         let icon = |choice| match choice {
             Choice::Browser => "globe",
+            Choice::Fullscreen => "full-screen",
+            Choice::Decorated => "decorated",
             Choice::Leave => "stop",
             _ => "play",
         };

@@ -46,30 +46,18 @@ pub enum Aspect {
     Stretched,
 }
 
-/// Which part of the screen a game has. Hub shows its own picture on the rest (ADR-0088).
+/// How much of the screen something has (ADR-0090).
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub enum Placement {
+pub enum Mode {
     /// All of it.
     #[default]
-    Whole,
-    /// The middle.
-    Center,
-    /// The left, with more room beside it.
-    Left,
+    Fullscreen,
+    /// A part, with what Hub has around it.
+    Decorated,
 }
 
-impl Placement {
-    pub(crate) const ALL: [Self; 3] = [Self::Whole, Self::Center, Self::Left];
-
-    /// Where it is, in fractions of the screen: how far from the left and from the top, how wide
-    /// and how high. It has the shape of the screen, whatever that is.
-    pub fn region(self) -> [f32; 4] {
-        match self {
-            Self::Whole => [0.0, 0.0, 1.0, 1.0],
-            Self::Center => [0.125, 0.125, 0.75, 0.75],
-            Self::Left => [0.03, 0.125, 0.75, 0.75],
-        }
-    }
+impl Mode {
+    pub(crate) const ALL: [Self; 2] = [Self::Fullscreen, Self::Decorated];
 }
 
 impl Aspect {
@@ -121,8 +109,8 @@ pub struct GameSettings {
     pub shader: Option<Shader>,
     /// The shape of the picture.
     pub aspect: Option<Aspect>,
-    /// Which part of the screen it has.
-    pub placement: Option<Placement>,
+    /// How much of the screen it has. For every emulator, and for all games at once too.
+    pub mode: Option<Mode>,
     /// Whether to enlarge by whole numbers only.
     pub integer_scale: Option<bool>,
     /// Whether to smooth the enlarged picture.
@@ -149,7 +137,7 @@ impl GameSettings {
     #[must_use]
     fn or(self, other: &Self) -> Self {
         Self {
-            placement: self.placement.or(other.placement),
+            mode: self.mode.or(other.mode),
             emulator: self.emulator.or_else(|| other.emulator.clone()),
             buttons: self.buttons.or_else(|| other.buttons.clone()),
             keys: self.keys.or_else(|| other.keys.clone()),

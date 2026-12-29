@@ -5,7 +5,12 @@ use std::time::{Duration, Instant};
 /// How long frames waited, counted by tenths of milliseconds: enough to tell what most did.
 const STEPS: usize = 1000;
 
+/// How soon the next frame of a player comes that goes on.
+pub const SOON: Duration = Duration::from_millis(50);
+
 pub struct Pace {
+    /// When the last frame came.
+    last: Option<Instant>,
     /// When the frame came that was not drawn yet.
     waiting: Option<Instant>,
     /// Frames by how long they waited. The last one is for all that waited longer.
@@ -18,6 +23,7 @@ pub struct Pace {
 impl Default for Pace {
     fn default() -> Self {
         Self {
+            last: None,
             waiting: None,
             waits: vec![0; STEPS],
             drawn: 0,
@@ -29,9 +35,16 @@ impl Default for Pace {
 impl Pace {
     /// Takes in that a frame came.
     pub fn came(&mut self, now: Instant) {
+        self.last = Some(now);
         if self.waiting.replace(now).is_some() {
             self.dropped += 1;
         }
+    }
+
+    /// Whether there will be another one soon.
+    pub fn goes_on(&self, now: Instant) -> bool {
+        let last = self.last;
+        last.is_some_and(|last| now.saturating_duration_since(last) < SOON)
     }
 
     /// Whether one is to be drawn.
@@ -134,12 +147,15 @@ mod tests {
         let start = Instant::now();
         let at = |micros| start + Duration::from_micros(micros);
         let mut pace = Pace::default();
+        assert!(!pace.goes_on(start));
         for frame in 0..100 {
             let came = frame * 16_000;
             pace.came(at(came));
             let waits = if frame < 98 { 1_000 } else { 9_000 };
             pace.drew(at(came + waits));
         }
+        assert!(pace.goes_on(at(99 * 16_000 + 9_000)));
+        assert!(!pace.goes_on(at(99 * 16_000) + SOON));
         // Nothing new to draw.
         pace.drew(at(5_000_000));
         assert_eq!((pace.drawn, pace.dropped), (100, 0));

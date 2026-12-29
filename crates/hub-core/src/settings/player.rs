@@ -4,7 +4,7 @@ use crate::emulator::RETROARCH;
 use crate::library::ContentKind;
 use crate::player::{
     Aspect, ComicSettings, Core, FAST_FORWARD, GameSettings, Graphics, Installed, LANGUAGES,
-    MOST_RUN_AHEAD, MusicSettings, PageBackground, PageFit, Picture, Placement, ReadingDirection,
+    MOST_RUN_AHEAD, Mode, MusicSettings, PageBackground, PageFit, Picture, ReadingDirection,
     ReplayGain, SAMPLES, SCALES, Scope, Shader, VIDEO_TRACKS, VideoSettings, VideoShape,
     subtitle_delays, subtitle_sizes, track_volumes,
 };
@@ -294,7 +294,7 @@ impl SettingsPages {
                     counts,
                     request: &|settings| self.request(settings),
                 };
-                rows.extend(self.placement_row(&set));
+                rows.extend(self.mode_row(&set));
                 // What is left is for emulators.
                 return rows;
             }
@@ -307,7 +307,7 @@ impl SettingsPages {
                     counts,
                     request: &|settings| self.request(settings),
                 };
-                rows.extend(self.placement_row(&set));
+                rows.extend(self.mode_row(&set));
                 self.add_picture_rows(&mut rows, &set, graphics);
                 return rows;
             }
@@ -355,7 +355,7 @@ impl SettingsPages {
             request: &|settings| self.request(settings),
         };
         if !matches!(scopes[0], Scope::Kind(_)) {
-            rows.extend(self.placement_row(&set));
+            rows.extend(self.mode_row(&set));
         }
         rows.push(self.optional(
             names.aspect_ratio,
@@ -395,37 +395,37 @@ impl SettingsPages {
     }
 
     /// That row for all games, whatever plays them.
-    pub(super) fn placement_for_all(&self) -> Option<Row> {
+    pub(super) fn mode_for_all(&self) -> Option<Row> {
         let own = self.preferences.players.games(&ALL_GAMES[0]);
-        self.placement_row(&Changes {
+        self.mode_row(&Changes {
             counts: own.clone(),
             own,
             request: &|settings| SettingsRequest::Game(ALL_GAMES[0].clone(), settings),
         })
     }
 
-    /// The row for which part of the screen a game has, if it can have one.
-    fn placement_row(&self, set: &Changes<'_, GameSettings>) -> Option<Row> {
+    /// The row for how much of the screen a game has, if that can be chosen.
+    fn mode_row(&self, set: &Changes<'_, GameSettings>) -> Option<Row> {
         let names = &self.texts().player;
-        let usual = Placement::default();
+        let usual = Mode::default();
         let set = Changes {
             own: set.own.clone(),
             counts: GameSettings {
-                placement: set.counts.placement.or(Some(usual)),
+                mode: set.counts.mode.or(Some(usual)),
                 ..set.counts.clone()
             },
             request: set.request,
         };
         let row = || {
             self.optional(
-                names.placement,
-                &Placement::ALL,
+                names.mode,
+                &Mode::ALL,
                 &set,
-                |settings| &mut settings.placement,
-                |place| (names.place)(place).into(),
+                |settings| &mut settings.mode,
+                |mode| (names.mode_name)(mode).into(),
             )
         };
-        self.preferences.places_games.then(row)
+        self.preferences.decorates.then(row)
     }
 
     /// How the emulator with this id can draw 3D. That is known of those Hub installed.

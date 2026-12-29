@@ -71,8 +71,8 @@ These are project laws. Do not violate them without explicit human approval.
    **The overlay (ADR-0084)** is a window of Hub's own above the player, which is set aside
    meanwhile: a game is held, a video pauses, and our programs leave the gamepad alone.
    **A game may have a part of the screen (ADR-0088):** the first-party `hub-compositor` shows the finished frames
-   of games where Hub says, and Hub's own windows around and over them. It
-   neither emulates nor decodes. Nothing is
+   of games where Hub says, and Hub's own windows around and over them (ADR-0090). Hub reads there which buttons are
+   pressed, to show them, and keeps none. The compositor neither emulates nor decodes. Nothing is
    injected into a player, and no button is kept from one that runs. (ADR-0012, ADR-0014)
 3. **No in-app content engines.** Hub decodes and renders no content: comics and
    music run in the **first-party standalone apps** (`comic-reader`,

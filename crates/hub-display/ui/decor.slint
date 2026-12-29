@@ -1,0 +1,151 @@
+// What is around a game that has a part of the screen; see src/window/decor.rs. Nothing moves here,
+// so that nothing is drawn while the game wants the graphics card, but when something changes.
+//
+// All is on a sheet of 1280 by 720, as large as it can be in the middle. Where the game is on it
+// says decor.rs of hub-core.
+
+import { Palette } from "palette.slint";
+import { ShellText } from "shell-text.slint";
+
+component Line inherits ShellText {
+    color: Palette.text;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// Beside the game: what it is, the gamepad of its console, and how long it has been.
+component Console inherits Rectangle {
+    // How large one of the sheet is.
+    in property <length> u;
+    in property <image> cover;
+    in property <string> title;
+    in property <string> console;
+    in property <string> played;
+    in property <string> clock;
+    in property <image> gamepad;
+    // The outlines of the buttons that are pressed.
+    in property <[string]> pressed;
+
+    VerticalLayout {
+        y: 0px;
+        width: 100%;
+        height: 344 * root.u;
+        alignment: start;
+        spacing: 12 * root.u;
+
+        if root.cover.width > 0: Image {
+            height: 176 * root.u;
+            source: root.cover;
+            image-fit: contain;
+        }
+        Line {
+            max-height: 114 * root.u;
+            text: root.title;
+            font-size: 30 * root.u;
+            font-weight: 700;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Line {
+            text: root.console;
+            color: Palette.dim;
+            font-size: 20 * root.u;
+            horizontal-alignment: center;
+        }
+    }
+    sheet := Rectangle {
+        y: 364 * root.u;
+        width: 100%;
+        height: self.width * 420 / 760;
+
+        Image {
+            source: root.gamepad;
+        }
+        for outline in root.pressed: Path {
+            viewbox-width: 760;
+            viewbox-height: 420;
+            commands: outline;
+            fill: Palette.text;
+        }
+    }
+    HorizontalLayout {
+        y: parent.height - self.height;
+        width: 100%;
+        height: 30 * root.u;
+
+        Line {
+            horizontal-stretch: 1;
+            text: root.played;
+            font-size: 24 * root.u;
+            font-weight: 600;
+        }
+        Line {
+            text: root.clock;
+            color: Palette.dim;
+            font-size: 24 * root.u;
+        }
+    }
+}
+
+export component DecorWindow inherits Window {
+    // What is around the game: "console", "pc", or nothing for one that has the whole screen.
+    in property <string> kind;
+    in property <color> ground: Palette.page;
+    in property <image> cover;
+    in property <string> title-of-game;
+    in property <string> console;
+    in property <string> played;
+    in property <string> clock;
+    in property <image> gamepad;
+    in property <[string]> pressed;
+
+    property <length> u: min(root.width / 1280, root.height / 720);
+
+    title: "Credenza";
+    no-frame: true;
+    background: root.kind == "" ? black : root.ground;
+
+    Rectangle {
+        width: 1280 * root.u;
+        height: 720 * root.u;
+
+        if root.kind == "console": Console {
+            x: 896 * root.u;
+            y: 60 * root.u;
+            width: 336 * root.u;
+            height: 600 * root.u;
+            u: root.u;
+            cover: root.cover;
+            title: root.title-of-game;
+            console: root.console;
+            played: root.played;
+            clock: root.clock;
+            gamepad: root.gamepad;
+            pressed: root.pressed;
+        }
+        if root.kind == "pc": HorizontalLayout {
+            x: 112 * root.u;
+            y: 648 * root.u;
+            width: 1056 * root.u;
+            height: 48 * root.u;
+            spacing: 32 * root.u;
+
+            Line {
+                horizontal-stretch: 1;
+                text: root.title-of-game;
+                font-size: 28 * root.u;
+                font-weight: 700;
+            }
+            Line {
+                text: root.played;
+                font-size: 22 * root.u;
+                font-weight: 600;
+            }
+            Line {
+                text: root.clock;
+                color: Palette.dim;
+                font-size: 22 * root.u;
+            }
+        }
+    }
+}

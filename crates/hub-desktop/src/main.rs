@@ -134,9 +134,9 @@ fn act() -> Result<()> {
     match action {
         Action::Say(text) => cli::say(&text),
         Action::Theme(rest) => sdk::run(&rest, data),
-        Action::Surround(picture) => {
+        Action::Surround => {
             name_windows();
-            surround::run(picture.as_deref())
+            surround::run()
         }
         Action::Start(start) => {
             // Found out now, as another build may take its place meanwhile.

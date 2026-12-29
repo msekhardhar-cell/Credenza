@@ -143,16 +143,16 @@ impl Pad {
     }
 
     /// What is pressed or moved now, whatever that does in Hub.
-    fn held(&self) -> Option<Control> {
-        let mut buttons = CONTROLS.into_iter();
-        let button = buttons.find(|(button, _)| self.gamepad.button(*button));
+    fn held(&self) -> impl Iterator<Item = Control> {
+        let buttons = CONTROLS.into_iter();
+        let buttons = buttons.filter(|(button, _)| self.gamepad.button(*button));
         let moved = |(axis, back, forth)| match self.axis(axis) {
             at if at >= MEANT => Some(forth),
             at if at <= -MEANT => back,
             _ => None,
         };
-        let button = button.map(|(_, control)| control);
-        button.or_else(|| AXES.into_iter().find_map(moved))
+        let buttons = buttons.map(|(_, control)| control);
+        buttons.chain(AXES.into_iter().filter_map(moved))
     }
 
     /// Looks where the stick and the triggers are, and returns what that newly does.
@@ -332,9 +332,9 @@ impl Pads {
         repeats(nav) && self.pads.iter().any(|pad| pad.in_use && pad.holds(nav))
     }
 
-    /// What is held on any gamepad, by its place.
-    pub(crate) fn held(&self) -> Option<Control> {
-        self.pads.iter().find_map(Pad::held)
+    /// What is held on all gamepads, by its place.
+    pub(crate) fn held(&self) -> impl Iterator<Item = Control> {
+        self.pads.iter().flat_map(Pad::held)
     }
 
     /// Whether any gamepad is in use.

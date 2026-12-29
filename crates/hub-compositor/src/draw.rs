@@ -52,6 +52,7 @@ impl Screen {
             return;
         }
         self.is_due = false;
+        self.goes_along = false;
         let surfaces = self.surfaces();
         if surfaces.is_empty() {
             // Between two windows, or after the last. What was there stays.

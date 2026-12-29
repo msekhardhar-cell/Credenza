@@ -352,6 +352,12 @@ impl Drawing {
         svg + "</svg>"
     }
 
+    /// The edge of what is at `place` on the gamepad itself, as the commands of an SVG path.
+    pub fn outline(&self, place: Control) -> Option<String> {
+        let spot = self.spot(place).filter(|spot| !spot.is_extra)?;
+        Some(spot.outline())
+    }
+
     /// The button at `place`.
     pub(crate) fn spot(&self, place: Control) -> Option<&'static Spot> {
         self.spots().find(|spot| spot.place == place)
