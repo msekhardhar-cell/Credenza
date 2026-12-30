@@ -73,11 +73,7 @@ pub fn already_here(names: &[String], of: usize) -> String {
 }
 
 pub fn no_trash(paths: &[PathBuf]) -> String {
-    let these = these(paths);
-    format!(
-        "{these} cannot go to the trash. Delete {} forever?",
-        if paths.len() == 1 { "it" } else { "them" }
-    )
+    format!("Delete {} forever?", these(paths))
 }
 
 /// What is being done.

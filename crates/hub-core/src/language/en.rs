@@ -145,7 +145,7 @@ pub(super) const TEXTS: Texts = Texts {
             [console] => format!("{console} needs its BIOS."),
             _ => format!("{} need their BIOS.", all(consoles)),
         },
-        not_there: |consoles| format!("There is no BIOS for {} in that folder.", all(consoles)),
+        not_there: |consoles| format!("No BIOS for {} in that folder.", all(consoles)),
         looking_options: ["Cancel"],
         options: ["Choose a folder", "Cancel"],
     },
@@ -235,8 +235,8 @@ pub(super) const TEXTS: Texts = Texts {
         wrong_address: "That is not an IP address.",
         forget: "Forget",
         sign_in: "Sign in to the network",
-        sign_in_question: "This network asks you to sign in on a page.",
-        sign_in_options: ["Later", "Open it"],
+        sign_in_question: "Sign in to this network?",
+        sign_in_options: ["Later", "Sign in"],
         no_browser: "The browser of Credenza is not installed.",
         pair: "Pair",
         cancel: "Cancel",
@@ -348,12 +348,11 @@ pub(super) const TEXTS: Texts = Texts {
                 .collect();
             let cards = cards.join(" and ");
             format!(
-                "Install the video drivers for {cards}, to record the screen? \
-                 {size} MB of open-source software from RPM Fusion, which is not part of Fedora."
+                "Install {cards} drivers for screen recording?\n{size} MB · RPM Fusion · open source"
             )
         },
         drivers_options: ["Not now", "Install"],
-        drivers_ready: "The drivers are installed. They work once the computer has restarted.",
+        drivers_ready: "Restart to use the new drivers?",
         drivers_ready_options: ["Later", "Restart"],
         take_out: |drive| format!("Take out {drive}"),
         drive_leaving: "Finishing",
@@ -398,7 +397,7 @@ pub(super) const TEXTS: Texts = Texts {
             let hertz = format!("{:.2}", f64::from(refresh) / 1000.0);
             format!("{} Hz", hertz.trim_end_matches('0').trim_end_matches('.'))
         },
-        keep_display_question: "Keep it like this?\nIt goes back in 15 seconds.",
+        keep_display_question: "Keep this setting?\nReverts in 15 seconds.",
         keep_display_options: ["Go back", "Keep"],
         output: "Sound output",
         system_output: "Same as the system",

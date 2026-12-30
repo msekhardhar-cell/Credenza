@@ -63,7 +63,7 @@ fn a_folder_with_bios_files_is_asked_for_over_the_games() {
     assert_eq!(app.view(), before, "back at the game");
 
     app.ask_for_bios(question(BiosStage::NotThere, game));
-    let asked = "There is no BIOS for PlayStation 2 in that folder.";
+    let asked = "No BIOS for PlayStation 2 in that folder.";
     assert_eq!(title(&app), asked);
     press(&mut app, &[Confirm]);
     show_folder(&mut app);

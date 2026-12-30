@@ -102,7 +102,7 @@ fn the_computer_restarts_for_drivers_if_the_user_wants_that() {
         UpdateState::Installing(90),
     ));
     app.set_preferences(preferences(true, drivers.clone(), UpdateState::Ready));
-    assert!(question(&app).contains("installed"));
+    assert!(question(&app).starts_with("Restart"));
     let restart = SettingsRequest::EndComputer(Ending::Restart);
     let done = press(&mut app, &[Right, Confirm]);
     assert_eq!(done, Some(Effect::Settings(restart)));
