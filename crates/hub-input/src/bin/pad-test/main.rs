@@ -12,8 +12,10 @@ mod pads;
 mod playstation;
 mod recorded;
 mod root;
+mod steam;
 mod uhid;
 mod usb;
+mod wii;
 mod xbox;
 
 use std::io::{self, Write};
@@ -73,11 +75,20 @@ fn main() -> ExitCode {
     }
 }
 
+const NOT_HERE: &str = "\
+Not here:
+  - Steam Deck, Steam Controller of 2026, Switch 2: their drivers are new, and not done yet.
+  - GameCube adapter of Nintendo, by its own numbers: SDL reads it itself, and the kernel has no driver.
+  - What SDL reads by itself instead of a driver: it needs the right to do so, which only a real seat has.
+  - Gameport, serial and parallel port: nothing pretends to be those.
+  - Wheels, guitars, dance mats and the like, but for those among the ids.";
+
 fn list() {
     for pad in pads::all() {
         let way = if pad.wireless { "Bluetooth" } else { "USB" };
         println!("{:26}{:13}{way:11}{}", pad.id, pad.driver, pad.name);
     }
+    println!("\n{NOT_HERE}");
 }
 
 /// What was asked for with a command.

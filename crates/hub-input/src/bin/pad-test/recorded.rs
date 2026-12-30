@@ -147,7 +147,7 @@ const fn wireless(
     }
 }
 
-pub const PADS: [Pad; 21] = [
+pub const PADS: [Pad; 22] = [
     wireless(
         "xbox-one-bt",
         "Xbox Wireless Controller",
@@ -239,6 +239,37 @@ pub const PADS: [Pad; 21] = [
         [0x18d1, 0x9400, 0x0100],
         "stadia",
         STADIA,
+    ),
+    // Its driver gives names of their own to the buttons that it has as Android.
+    wired(
+        "shield",
+        "NVIDIA Corporation NVIDIA Controller v01.04",
+        [0x0955, 0x7214, 0x0111],
+        "shield",
+        Recorded {
+            calls_itself: Calls::Gamepad,
+            mapping: "a:b0,b:b1,back:b9,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b10,\
+                leftshoulder:b4,leftstick:b7,lefttrigger:a3,leftx:a0,lefty:a1,rightshoulder:b5,\
+                rightstick:b8,righttrigger:a4,rightx:a2,righty:a5,start:b6,x:b2,y:b3",
+            axes: &[(X, 16), (Y, 16), (Z, 16), (RX, 16), (RY, 16), (RZ, 16)],
+            buttons: &[
+                BUTTON + 1,
+                BUTTON + 2,
+                BUTTON + 4,
+                BUTTON + 5,
+                BUTTON + 7,
+                BUTTON + 8,
+                BUTTON + 12,
+                BUTTON + 14,
+                BUTTON + 15,
+                BACK,
+                HOME,
+            ],
+            hat: (0, 15),
+            id: Some(1),
+            others: &[Other::Output { id: 4, bytes: 32 }],
+            ..RECORDED
+        },
     ),
     wired(
         "logitech-dual-action",

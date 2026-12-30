@@ -370,6 +370,8 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *It reads with `Input`*, as Hub does while browsing and while a player has the gamepads, and says whether SDL did so by the driver or without it.
   - *Only the part that pretends is root.* As root all else would work too, even where the user may not read a gamepad.
   - *What the gamepads say comes from the source of the drivers*, not from real ones. So it finds what Hub, SDL and the image do wrong, but not what a maker does differently. It says nothing about radios, pairing, batteries or delays.
+  - *Every driver that a common gamepad has is there once*, and for `xpad` its whole table, as the numbers decide which mapping Hub takes. `pad-test list` ends with what is not there.
+  - *What is expected goes by the place of a button*, also where that is wrong today: then `run` says so and ends with an error, until Hub or a database is corrected.
   - *Not RetroArch:* `hub-input` knows no players. `pad-test hold` is for trying them by hand.
 - **0046 — One device for all sound.** Players are told by `PIPEWIRE_NODE` and `PULSE_SINK`, the `music-player` by `hub-pipe`. What there is to choose from is ADR-0094.
 - **0064 — `hub-recorder` takes in the whole screen**, whatever is on it: first through the ScreenCast portal, now from the `hub-compositor` (ADR-0091). Select with West is a picture,

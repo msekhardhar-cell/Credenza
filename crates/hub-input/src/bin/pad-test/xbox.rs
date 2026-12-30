@@ -245,7 +245,7 @@ impl Model for XboxOne {
 }
 
 /// The `presses` that are held, from the lowest bit on.
-fn bits(held: &Held, presses: [Option<Press>; 8]) -> u8 {
+pub fn bits(held: &Held, presses: [Option<Press>; 8]) -> u8 {
     let pressed = presses.map(|press| press.is_some_and(|press| held.presses(press)));
     pressed
         .iter()
@@ -253,7 +253,7 @@ fn bits(held: &Held, presses: [Option<Press>; 8]) -> u8 {
         .fold(0, |bits, pressed| bits << 1 | u8::from(*pressed))
 }
 
-fn pulled(held: &Held, trigger: Control) -> u8 {
+pub fn pulled(held: &Held, trigger: Control) -> u8 {
     if held.has(trigger) { u8::MAX } else { 0 }
 }
 

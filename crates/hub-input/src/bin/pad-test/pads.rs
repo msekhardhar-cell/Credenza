@@ -13,8 +13,10 @@ use crate::model::{Held, Model, Press};
 use crate::nintendo::{self, Switch};
 use crate::playstation::{self, Kind, PlayStation};
 use crate::recorded::{self, Plain, Recorded};
+use crate::steam::Steam;
 use crate::uhid::{self, Uhid};
 use crate::usb::{self, Interface, Usb};
+use crate::wii::{self, Wii};
 use crate::xbox;
 
 /// A kind of gamepad, and what is to become of it.
@@ -40,6 +42,8 @@ pub enum Make {
     XboxToDance(xbox::Kind),
     PlayStation(Kind),
     Nintendo(nintendo::Kind),
+    Wii(wii::Kind),
+    Steam,
     Recorded(Recorded),
     /// One that is laid out like this, and has these buttons.
     Unknown(fn() -> Layout, &'static [Control]),
@@ -65,7 +69,7 @@ impl Connected {
 
 const SONY: &str = "Sony Interactive Entertainment";
 
-const PADS: [Pad; 25] = [
+const PADS: [Pad; 29] = [
     Pad {
         id: "xbox-first",
         name: "Xbox Controller",
@@ -286,6 +290,46 @@ const PADS: [Pad; 25] = [
         wireless: true,
         make: Make::Nintendo(nintendo::Kind::Licensed),
     },
+    Pad {
+        id: "wii-u-pro-bt",
+        name: "Nintendo RVL-CNT-01-UC",
+        maker: "",
+        numbers: [0x057e, 0x0330, 0x0001],
+        driver: "wiimote",
+        known: true,
+        wireless: true,
+        make: Make::Wii(wii::Kind::Pro),
+    },
+    Pad {
+        id: "wii-classic-bt",
+        name: "Nintendo RVL-CNT-01",
+        maker: "",
+        numbers: [0x057e, 0x0306, 0x0600],
+        driver: "wiimote",
+        known: true,
+        wireless: true,
+        make: Make::Wii(wii::Kind::Classic),
+    },
+    Pad {
+        id: "wii-remote-bt",
+        name: "Nintendo RVL-CNT-01",
+        maker: "",
+        numbers: [0x057e, 0x0306, 0x0600],
+        driver: "wiimote",
+        known: true,
+        wireless: true,
+        make: Make::Wii(wii::Kind::Remote),
+    },
+    Pad {
+        id: "steam-controller",
+        name: "Steam Controller",
+        maker: "Valve Software",
+        numbers: [0x28de, 0x1102, 0x0111],
+        driver: "hid-steam",
+        known: true,
+        wireless: false,
+        make: Make::Steam,
+    },
     // These have the numbers that are there for trials, and no database has them.
     Pad {
         id: "unknown",
@@ -353,8 +397,8 @@ const PADS: [Pad; 25] = [
 
 /// Every one, which `list` shows in this order.
 pub fn all() -> impl Iterator<Item = &'static Pad> {
-    static FIRST: [Pad; 25] = PADS;
-    static RECORDED: [Pad; 21] = recorded::PADS;
+    static FIRST: [Pad; 29] = PADS;
+    static RECORDED: [Pad; 22] = recorded::PADS;
     FIRST.iter().chain(&RECORDED)
 }
 
@@ -416,6 +460,8 @@ impl Pad {
             }
             Make::PlayStation(_) => Press::all().collect(),
             Make::Nintendo(kind) => kind.presses(),
+            Make::Wii(kind) => kind.presses(),
+            Make::Steam => Press::all().collect(),
             Make::Recorded(recorded) => recorded.presses(),
             Make::Unknown(_, controls) => controls.iter().copied().map(Press::Control).collect(),
         }
@@ -425,6 +471,8 @@ impl Pad {
     pub fn count(&self) -> usize {
         match &self.make {
             Make::Recorded(recorded) => recorded.count(),
+            // The driver makes one of the remote, too.
+            Make::Wii(wii::Kind::Classic) => 2,
             _ => 1,
         }
     }
@@ -442,6 +490,8 @@ impl Pad {
                 let model = Switch::new(*kind, self.wireless, number);
                 (Box::new(model), Some(Switch::descriptor(self.wireless)))
             }
+            Make::Wii(kind) => (Box::new(Wii::new(*kind)), Some(Wii::descriptor())),
+            Make::Steam => (Box::new(Steam::default()), Some(Steam::descriptor())),
             Make::Recorded(recorded) => (recorded.model(), Some(recorded.descriptor())),
             Make::Unknown(layout, _) => {
                 let layout = layout();
