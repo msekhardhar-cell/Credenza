@@ -14,6 +14,10 @@ pub const RY: u32 = 0x01_0034;
 pub const RZ: u32 = 0x01_0035;
 pub const ACCELERATOR: u32 = 0x02_00c4;
 pub const BRAKE: u32 = 0x02_00c5;
+/// Buttons that the kernel takes for keys.
+pub const MENU: u32 = 0x01_0085;
+pub const HOME: u32 = 0x0c_0223;
+pub const BACK: u32 = 0x0c_0224;
 pub const POINTER: u32 = 0x01_0001;
 
 const BUTTON_PAGE: u32 = 0x09;
@@ -28,10 +32,14 @@ pub enum Part {
         back: Option<Control>,
         forth: Control,
     },
+    /// An axis that stays in the middle, whatever is held.
+    Idle { usage: u32, bits: u8 },
     /// Eight directions in four bits, clockwise from `first`, which is up.
     Hat { first: u8, rest: u8 },
     /// Buttons of one bit each, by their numbers from 1. `None` is one that nobody knows.
     Buttons(Vec<Option<Press>>),
+    /// One button by its usage.
+    Button { usage: u32, press: Option<Press> },
     /// So many bits that say nothing.
     Gap(u8),
     /// Bytes that always are the same.
@@ -142,6 +150,11 @@ impl Layout {
                     };
                     bits.push(at, *size);
                 }
+                Part::Idle { bits: size, .. } => bits.push(1 << (size - 1), *size),
+                Part::Button { press, .. } => {
+                    let pressed = press.is_some_and(|press| held.presses(press));
+                    bits.push(pressed.into(), 1);
+                }
                 Part::Hat { first, rest } => {
                     bits.push(held.direction().map_or(*rest, |at| first + at).into(), 4);
                 }
@@ -179,7 +192,7 @@ impl Layout {
         }
         for part in &self.parts {
             match part {
-                Part::Axis { usage, bits, .. } => {
+                Part::Axis { usage, bits, .. } | Part::Idle { usage, bits } => {
                     items.range(0, (1 << bits) - 1);
                     items.fields(1, (*bits).into());
                     items.usage(*usage);
@@ -204,6 +217,12 @@ impl Layout {
                     items.item(0x04, BUTTON_PAGE);
                     items.item(0x18, 1);
                     items.item(0x28, count);
+                    items.item(0x80, DATA);
+                }
+                Part::Button { usage, .. } => {
+                    items.range(0, 1);
+                    items.fields(1, 1);
+                    items.usage(*usage);
                     items.item(0x80, DATA);
                 }
                 Part::Gap(bits) => {

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-use crate::device::{PACE, Shared};
+use crate::device::Shared;
 
 const BLUETOOTH: u16 = 5;
 
@@ -76,7 +76,7 @@ impl Uhid {
                     // The driver may not listen yet.
                     let _ = reports.write_all(&input(&report));
                 }
-                thread::sleep(PACE);
+                thread::sleep(device.pace());
             }
         });
         Ok(Self { events, gone })

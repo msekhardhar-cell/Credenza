@@ -1,6 +1,7 @@
 //! The gamepads that can be pretended.
 
 use std::io;
+use std::sync::LazyLock;
 
 use hub_traits::Control::{self, *};
 
@@ -10,37 +11,36 @@ use crate::layout::{
 };
 use crate::model::{Held, Model, Press};
 use crate::playstation::{self, Kind, PlayStation};
+use crate::recorded::{self, Plain, Recorded};
 use crate::uhid::{self, Uhid};
 use crate::usb::{self, Interface, Usb};
-use crate::xbox::{XBOX_360, Xbox360};
+use crate::xbox;
 
 /// A kind of gamepad, and what is to become of it.
 pub struct Pad {
     pub id: &'static str,
     pub name: &'static str,
-    maker: &'static str,
+    pub maker: &'static str,
     /// Vendor, product and version.
-    numbers: [u16; 3],
+    pub numbers: [u16; 3],
     /// What the kernel calls the driver that is to take it.
     pub driver: &'static str,
     /// Whether Hub knows it, and does not have to guess what its buttons are.
     pub known: bool,
-    has: Has,
-    make: Make,
+    /// Whether it is one of Bluetooth.
+    pub wireless: bool,
+    pub make: Make,
 }
 
-/// Which buttons it has.
-enum Has {
-    /// All of them.
-    Everything,
-    Only(&'static [Control]),
-}
-
-/// What it is, and so how it is connected.
-enum Make {
-    Xbox360,
-    PlayStation { kind: Kind, wireless: bool },
-    Plain(fn() -> Layout),
+/// What it is.
+pub enum Make {
+    Xbox(xbox::Kind),
+    /// The same, without sticks.
+    XboxToDance(xbox::Kind),
+    PlayStation(Kind),
+    Recorded(Recorded),
+    /// One that is laid out like this, and has these buttons.
+    Unknown(fn() -> Layout, &'static [Control]),
 }
 
 /// A gamepad that is connected until this is dropped.
@@ -63,8 +63,17 @@ impl Connected {
 
 const SONY: &str = "Sony Interactive Entertainment";
 
-/// Every one, which `list` shows in this order.
-pub const PADS: [Pad; 9] = [
+const PADS: [Pad; 13] = [
+    Pad {
+        id: "xbox-first",
+        name: "Xbox Controller",
+        maker: "Microsoft",
+        numbers: [0x045e, 0x0289, 0x0121],
+        driver: "xpad",
+        known: true,
+        wireless: false,
+        make: Make::Xbox(xbox::Kind::First),
+    },
     Pad {
         id: "xbox-360",
         name: "Xbox 360 Controller",
@@ -72,73 +81,88 @@ pub const PADS: [Pad; 9] = [
         numbers: [0x045e, 0x028e, 0x0114],
         driver: "xpad",
         known: true,
-        has: Has::Everything,
-        make: Make::Xbox360,
+        wireless: false,
+        make: Make::Xbox(xbox::Kind::Of360),
+    },
+    Pad {
+        id: "xbox-360-wireless",
+        name: "Xbox 360 Wireless Receiver for Windows",
+        maker: "Microsoft",
+        numbers: [0x045e, 0x0719, 0x0100],
+        driver: "xpad",
+        known: true,
+        wireless: false,
+        make: Make::Xbox(xbox::Kind::Wireless360),
+    },
+    Pad {
+        id: "xbox-one",
+        name: "Controller",
+        maker: "Microsoft",
+        numbers: [0x045e, 0x02ea, 0x0408],
+        driver: "xpad",
+        known: true,
+        wireless: false,
+        make: Make::Xbox(xbox::Kind::One),
+    },
+    Pad {
+        id: "xbox-series",
+        name: "Controller",
+        maker: "Microsoft",
+        numbers: [0x045e, 0x0b12, 0x050b],
+        driver: "xpad",
+        known: true,
+        wireless: false,
+        make: Make::Xbox(xbox::Kind::Series),
     },
     Pad {
         id: "dualshock-3",
         name: "PLAYSTATION(R)3 Controller",
         maker: "Sony",
-        numbers: [0x054c, 0x0268, 0x0100],
+        numbers: [0x054c, 0x0268, 0x0111],
         driver: "sony",
         known: true,
-        has: Has::Everything,
-        make: Make::PlayStation {
-            kind: Kind::DualShock3,
-            wireless: false,
-        },
+        wireless: false,
+        make: Make::PlayStation(Kind::DualShock3),
     },
     Pad {
         id: "dualshock-4",
         name: "Wireless Controller",
         maker: SONY,
-        numbers: [0x054c, 0x09cc, 0x0100],
+        numbers: [0x054c, 0x09cc, 0x0111],
         driver: "playstation",
         known: true,
-        has: Has::Everything,
-        make: Make::PlayStation {
-            kind: Kind::DualShock4,
-            wireless: false,
-        },
+        wireless: false,
+        make: Make::PlayStation(Kind::DualShock4),
     },
     Pad {
         id: "dualshock-4-bt",
         name: "Wireless Controller",
         maker: SONY,
-        numbers: [0x054c, 0x09cc, 0x0100],
+        numbers: [0x054c, 0x09cc, 0x0111],
         driver: "playstation",
         known: true,
-        has: Has::Everything,
-        make: Make::PlayStation {
-            kind: Kind::DualShock4,
-            wireless: true,
-        },
+        wireless: true,
+        make: Make::PlayStation(Kind::DualShock4),
     },
     Pad {
         id: "dualsense",
         name: "DualSense Wireless Controller",
         maker: SONY,
-        numbers: [0x054c, 0x0ce6, 0x0100],
+        numbers: [0x054c, 0x0ce6, 0x0111],
         driver: "playstation",
         known: true,
-        has: Has::Everything,
-        make: Make::PlayStation {
-            kind: Kind::DualSense,
-            wireless: false,
-        },
+        wireless: false,
+        make: Make::PlayStation(Kind::DualSense),
     },
     Pad {
         id: "dualsense-bt",
         name: "DualSense Wireless Controller",
         maker: SONY,
-        numbers: [0x054c, 0x0ce6, 0x0100],
+        numbers: [0x054c, 0x0ce6, 0x0111],
         driver: "playstation",
         known: true,
-        has: Has::Everything,
-        make: Make::PlayStation {
-            kind: Kind::DualSense,
-            wireless: true,
-        },
+        wireless: true,
+        make: Make::PlayStation(Kind::DualSense),
     },
     // These have the numbers that are there for trials, and no database has them.
     Pad {
@@ -148,27 +172,30 @@ pub const PADS: [Pad; 9] = [
         numbers: [0x1209, 0x0001, 0x0100],
         driver: "hid-generic",
         known: false,
-        has: Has::Only(&[
-            Up,
-            Down,
-            Left,
-            Right,
-            South,
-            East,
-            West,
-            North,
-            LeftShoulder,
-            RightShoulder,
-            LeftTrigger,
-            RightTrigger,
-            Start,
-            Select,
-            LeftStickUp,
-            LeftStickDown,
-            LeftStickLeft,
-            LeftStickRight,
-        ]),
-        make: Make::Plain(unknown),
+        wireless: false,
+        make: Make::Unknown(
+            unknown,
+            &[
+                Up,
+                Down,
+                Left,
+                Right,
+                South,
+                East,
+                West,
+                North,
+                LeftShoulder,
+                RightShoulder,
+                LeftTrigger,
+                RightTrigger,
+                Start,
+                Select,
+                LeftStickUp,
+                LeftStickDown,
+                LeftStickLeft,
+                LeftStickRight,
+            ],
+        ),
     },
     Pad {
         id: "unknown-as-android",
@@ -177,8 +204,8 @@ pub const PADS: [Pad; 9] = [
         numbers: [0x1209, 0x0003, 0x0100],
         driver: "hid-generic",
         known: true,
-        has: Has::Everything,
-        make: Make::Plain(as_android),
+        wireless: false,
+        make: Make::Unknown(as_android, &Control::ALL),
     },
     Pad {
         id: "unknown-two-buttons",
@@ -187,57 +214,123 @@ pub const PADS: [Pad; 9] = [
         numbers: [0x1209, 0x0002, 0x0100],
         driver: "hid-generic",
         known: false,
-        has: Has::Only(&[
-            South,
-            East,
-            LeftStickUp,
-            LeftStickDown,
-            LeftStickLeft,
-            LeftStickRight,
-        ]),
-        make: Make::Plain(two_buttons),
+        wireless: false,
+        make: Make::Unknown(
+            two_buttons,
+            &[
+                South,
+                East,
+                LeftStickUp,
+                LeftStickDown,
+                LeftStickLeft,
+                LeftStickRight,
+            ],
+        ),
     },
 ];
 
+/// Every one, which `list` shows in this order.
+pub fn all() -> impl Iterator<Item = &'static Pad> {
+    static FIRST: [Pad; 13] = PADS;
+    static RECORDED: [Pad; 21] = recorded::PADS;
+    FIRST.iter().chain(&RECORDED)
+}
+
+/// Every one that the driver `xpad` knows, by its numbers.
+pub fn of_xpad() -> impl Iterator<Item = &'static Pad> {
+    static PADS: LazyLock<Vec<Pad>> = LazyLock::new(|| {
+        let lines = include_str!("xpad.txt").lines();
+        lines
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(of_line)
+            .collect()
+    });
+    PADS.iter()
+}
+
+fn of_line(line: &'static str) -> Option<Pad> {
+    let mut words = line.splitn(4, ' ');
+    let (id, kind, shape, name) = (words.next()?, words.next()?, words.next()?, words.next()?);
+    let (vendor, product) = id.split_once(':')?;
+    let [vendor, product] = [vendor, product].map(|number| u16::from_str_radix(number, 16));
+    let kind = match kind {
+        "first" => xbox::Kind::First,
+        "360" => xbox::Kind::Of360,
+        "360-wireless" => xbox::Kind::Wireless360,
+        "one" => xbox::Kind::One,
+        _ => return None,
+    };
+    Some(Pad {
+        id,
+        name,
+        maker: "",
+        numbers: [vendor.ok()?, product.ok()?, 0x0100],
+        driver: "xpad",
+        known: true,
+        wireless: false,
+        make: if shape == "dance" {
+            Make::XboxToDance(kind)
+        } else {
+            Make::Xbox(kind)
+        },
+    })
+}
+
 impl Pad {
     pub fn find(id: &str) -> Option<&'static Self> {
-        PADS.iter().find(|pad| pad.id == id)
+        all().chain(of_xpad()).find(|pad| pad.id == id)
     }
 
     /// What can be pressed on it.
-    pub fn presses(&self) -> impl Iterator<Item = Press> {
-        Press::all().filter(|press| match (&self.has, press) {
-            (Has::Everything, _) => true,
-            (Has::Only(some), Press::Control(control)) => some.contains(control),
-            (Has::Only(_), Press::Guide) => false,
-        })
+    pub fn presses(&self) -> Vec<Press> {
+        match &self.make {
+            Make::Xbox(kind) => kind.presses().collect(),
+            Make::XboxToDance(kind) => {
+                let sticks = &Control::ALL[16..];
+                let presses = kind.presses();
+                let is_stick =
+                    |press: &Press| sticks.iter().any(|stick| *press == Press::Control(*stick));
+                presses.filter(|press| !is_stick(press)).collect()
+            }
+            Make::PlayStation(_) => Press::all().collect(),
+            Make::Recorded(recorded) => recorded.presses(),
+            Make::Unknown(_, controls) => controls.iter().copied().map(Press::Control).collect(),
+        }
     }
 
-    pub fn is_wireless(&self) -> bool {
-        matches!(self.make, Make::PlayStation { wireless: true, .. })
+    /// How many gamepads Hub is to see for it.
+    pub fn count(&self) -> usize {
+        match &self.make {
+            Make::Recorded(recorded) => recorded.count(),
+            _ => 1,
+        }
+    }
+
+    /// What it does, and what it tells of itself if it is a HID device.
+    fn model(&self, number: u8) -> (Box<dyn Model>, Option<Vec<u8>>) {
+        match &self.make {
+            Make::Xbox(kind) | Make::XboxToDance(kind) => (kind.model(), None),
+            Make::PlayStation(kind) => {
+                let layout = playstation::layout(*kind, self.wireless);
+                let model = PlayStation::new(*kind, self.wireless, number);
+                (Box::new(model), Some(layout.descriptor()))
+            }
+            Make::Recorded(recorded) => (recorded.model(), Some(recorded.descriptor())),
+            Make::Unknown(layout, _) => {
+                let layout = layout();
+                let descriptor = layout.descriptor();
+                (Box::new(Plain::from(layout)), Some(descriptor))
+            }
+        }
     }
 
     /// Connects one, which has this number among all that are connected. Only for root.
     pub fn connect(&self, number: u8) -> io::Result<Connected> {
         let [vendor, product, version] = self.numbers;
-        let (model, descriptor): (Box<dyn Model>, _) = match self.make {
-            Make::Xbox360 => (Box::new(Xbox360), None),
-            Make::PlayStation { kind, wireless } => {
-                let layout = playstation::layout(kind, wireless);
-                (
-                    Box::new(PlayStation::new(kind, wireless, number)),
-                    Some(layout.descriptor()),
-                )
-            }
-            Make::Plain(layout) => {
-                let layout = layout();
-                let descriptor = layout.descriptor();
-                (Box::new(Plain(layout)), Some(descriptor))
-            }
-        };
+        let (model, descriptor) = self.model(number);
         let device = Shared::new(model, descriptor.is_some());
-        let line = match (descriptor, self.is_wireless()) {
-            (Some(descriptor), true) => {
+        let line = match descriptor {
+            Some(descriptor) if self.wireless => {
                 let (name, address) = (self.name.into(), playstation::address_text(number));
                 let about = uhid::About {
                     vendor,
@@ -251,11 +344,13 @@ impl Pad {
                     _uhid: Uhid::connect(&about, device.clone())?,
                 }
             }
-            (descriptor, _) => {
-                let class = if descriptor.is_some() {
-                    [0; 3]
-                } else {
-                    [0xff; 3]
+            descriptor => {
+                let (class, interface) = match (&self.make, descriptor) {
+                    (_, Some(descriptor)) => ([0; 3], Interface::Hid(descriptor)),
+                    (Make::Xbox(kind) | Make::XboxToDance(kind), None) => {
+                        (kind.device_class(), Interface::Own(kind.interface()))
+                    }
+                    (_, None) => return Err(io::Error::other("it is nothing that has a plug")),
                 };
                 let about = usb::About {
                     vendor,
@@ -265,7 +360,7 @@ impl Pad {
                     maker: self.maker.into(),
                     name: self.name.into(),
                     serial: number.to_string(),
-                    interface: descriptor.map_or(Interface::Own(XBOX_360), Interface::Hid),
+                    interface,
                 };
                 Line::Usb {
                     _usb: Usb::plug(about, device.clone())?,
@@ -276,15 +371,6 @@ impl Pad {
             device,
             _line: line,
         })
-    }
-}
-
-/// A gamepad that does no more than say what is held.
-struct Plain(Layout);
-
-impl Model for Plain {
-    fn report(&mut self, held: &Held) -> Vec<u8> {
-        self.0.report(held)
     }
 }
 
@@ -380,15 +466,15 @@ mod tests {
 
     #[test]
     fn each_has_an_id_of_its_own() {
-        for (index, pad) in PADS.iter().enumerate() {
-            assert!(
-                PADS[..index].iter().all(|before| before.id != pad.id),
-                "{}",
-                pad.id
-            );
-            assert!(pad.presses().count() > 4, "{}", pad.id);
-        }
-        assert_eq!(Pad::find("xbox-360").unwrap().presses().count(), 25);
+        let ids: std::collections::BTreeSet<_> = all().map(|pad| pad.id).collect();
+        assert_eq!(ids.len(), all().count());
+        assert!(all().all(|pad| pad.presses().len() > 4));
+        assert_eq!(Pad::find("xbox-360").unwrap().presses().len(), 25);
         assert!(Pad::find("abacus").is_none());
+        let lines = include_str!("xpad.txt")
+            .lines()
+            .filter(|line| !line.starts_with('#'));
+        assert_eq!(of_xpad().count(), lines.count());
+        assert_eq!(Pad::find("045e:0202").unwrap().presses().len(), 24);
     }
 }

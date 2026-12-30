@@ -18,7 +18,7 @@ const TO_CONNECT: Duration = Duration::from_secs(6);
 const TO_PRESS: Duration = Duration::from_millis(400);
 /// How long something has to stay as it is to count.
 const TO_STAY: Duration = Duration::from_millis(250);
-const TO_STAY_PRESSED: Duration = Duration::from_millis(20);
+const TO_STAY_PRESSED: Duration = Duration::from_millis(12);
 
 /// Both ways in which Hub reads gamepads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +41,8 @@ pub struct Outcome {
     pub all: usize,
     /// What went wrong.
     pub wrong: Vec<String>,
+    /// What SDL has where, if something is wrong.
+    pub mapping: Option<String>,
 }
 
 impl Outcome {
@@ -53,6 +55,7 @@ impl Outcome {
             "buttons_right": self.right,
             "buttons": self.all,
             "wrong": self.wrong,
+            "mapping": self.mapping,
         })
     }
 }
@@ -122,9 +125,19 @@ impl Reader {
 
     /// Tries everything with a gamepad.
     pub fn check(&mut self, root: &mut Root, pad: &Pad) -> io::Result<Outcome> {
+        self.check_much(root, pad, true)
+    }
+
+    /// Checks nothing but the buttons, which is faster.
+    pub fn check_buttons(&mut self, root: &mut Root, pad: &Pad) -> io::Result<Outcome> {
+        self.check_much(root, pad, false)
+    }
+
+    fn check_much(&mut self, root: &mut Root, pad: &Pad, all: bool) -> io::Result<Outcome> {
         let mut outcome = Outcome::default();
         root.connect(1, pad)?;
-        let there = self.count(1);
+        let there = self.count(pad.count());
+        let mapping = self.input.mappings().into_iter().next();
         outcome.drivers = drivers();
         if !outcome.drivers.iter().eq([pad.driver]) {
             outcome
@@ -133,6 +146,12 @@ impl Reader {
         }
         if there {
             self.check_connected(root, pad, &mut outcome)?;
+            if all && outcome.right > 0 {
+                self.check_plugs(root, pad, &mut outcome)?;
+            }
+            if self.as_used == Use::Browsing {
+                self.input.set_away(false);
+            }
         } else {
             let names: Vec<_> = self
                 .gamepads()
@@ -141,8 +160,11 @@ impl Reader {
                 .collect();
             outcome
                 .wrong
-                .push(format!("Hub is to see one gamepad, and sees {names:?}"));
+                .push(format!("Hub is to see {}, and sees {names:?}", pad.count()));
             outcome.wrong.extend(unreadable());
+        }
+        if there && !outcome.wrong.is_empty() {
+            outcome.mapping = mapping;
         }
         for number in [2, 1] {
             root.disconnect(number)?;
@@ -153,6 +175,40 @@ impl Reader {
                 .push("it is still there after it was pulled out".into());
         }
         Ok(outcome)
+    }
+
+    /// Tries these at the same time, which takes far less time for many. Returns whether all did what they
+    /// should; which of them did not is for [`check`](Self::check).
+    pub fn check_together(&mut self, root: &mut Root, pads: &[&Pad]) -> io::Result<bool> {
+        let numbered = || (1..).zip(pads.iter().copied());
+        for (number, pad) in numbered() {
+            root.connect(number, pad)?;
+        }
+        let mut right = self.count(pads.len()) && self.holds(&[]);
+        // Each holds something else at a time, in turn.
+        let most = pads
+            .iter()
+            .map(|pad| pad.presses().len())
+            .max()
+            .unwrap_or(0);
+        for turn in 0..most {
+            if !right {
+                break;
+            }
+            let mut all = Vec::new();
+            for (number, pad) in numbered() {
+                let at = (turn + usize::from(number)) % most;
+                let control = pad.presses().get(at).and_then(|press| press.control());
+                let held = control.map(|control| Press::Control(control).into());
+                root.hold(number, &held.unwrap_or_default())?;
+                all.extend(control);
+            }
+            right = self.holds(&all);
+        }
+        for (number, _) in numbered() {
+            root.disconnect(number)?;
+        }
+        Ok(right & self.count(0))
     }
 
     fn check_connected(
@@ -175,10 +231,17 @@ impl Reader {
             // Now what is held can be asked for, and SDL goes on as it was.
             self.input.set_away(true);
         }
+        if !self.holds(&[]) {
+            let held = self.input.held_by_player();
+            outcome
+                .wrong
+                .push(format!("{held:?} is held while nothing is"));
+            return Ok(());
+        }
         let mut wrongs = Vec::new();
         for press in pad.presses() {
             outcome.all += 1;
-            match self.check_press(root, press)? {
+            match self.check_press(root, 1, press)? {
                 None => outcome.right += 1,
                 Some(wrong) => wrongs.push(wrong),
             }
@@ -186,22 +249,30 @@ impl Reader {
 
         if outcome.right == 0 {
             outcome.wrong.push("no button does what it should".into());
-            return Ok(());
+        } else {
+            outcome.wrong.extend(wrongs);
         }
-        outcome.wrong.extend(wrongs);
+        Ok(())
+    }
 
-        // A second one of its kind, with something held on each.
+    /// Checks one that works together with a second one of its kind, and plugged in again.
+    fn check_plugs(&mut self, root: &mut Root, pad: &Pad, outcome: &mut Outcome) -> io::Result<()> {
         root.connect(2, pad)?;
         let [one, other] = [Control::South, Control::East];
-        let both = self.count(2) && {
+        if self.count(2 * pad.count()) {
             root.hold(1, &Press::Control(one).into())?;
             root.hold(2, &Press::Control(other).into())?;
-            self.holds(&[one, other])
-        };
-        if !both {
-            outcome
-                .wrong
-                .push("two of them do not work at the same time".into());
+            if !self.holds(&[one, other]) {
+                let held = self.input.held_by_player();
+                outcome.wrong.push(format!(
+                    "{one:?} on one and {other:?} on another is {held:?}"
+                ));
+            }
+        } else {
+            outcome.wrong.push(format!(
+                "with a second one Hub sees {}",
+                self.gamepads().len()
+            ));
         }
         root.disconnect(2)?;
         root.disconnect(1)?;
@@ -211,7 +282,7 @@ impl Reader {
                 .push("they are still there after they were pulled out".into());
         }
         root.connect(1, pad)?;
-        let again = self.count(1) && {
+        let again = self.count(pad.count()) && {
             root.hold(1, &Press::Control(one).into())?;
             self.holds(&[one])
         };
@@ -220,16 +291,18 @@ impl Reader {
                 .wrong
                 .push("it does not work when it is plugged in again".into());
         }
-        if self.as_used == Use::Browsing {
-            self.input.set_away(false);
-        }
         Ok(())
     }
 
     /// Presses this and lets it go. Returns what was wrong with that.
-    fn check_press(&mut self, root: &mut Root, press: Press) -> io::Result<Option<String>> {
+    fn check_press(
+        &mut self,
+        root: &mut Root,
+        number: u8,
+        press: Press,
+    ) -> io::Result<Option<String>> {
         self.input.take_guide();
-        root.hold(1, &press.into())?;
+        root.hold(number, &press.into())?;
         let as_it_should = match press {
             Press::Control(control) => self.holds(&[control]) && !self.input.take_guide(),
             Press::Guide => {
@@ -241,7 +314,7 @@ impl Reader {
             }
         };
         let instead = self.input.held_by_player();
-        root.hold(1, &Held::default())?;
+        root.hold(number, &Held::default())?;
         let let_go = self.holds(&[]);
         Ok(match (as_it_should, let_go) {
             (true, true) => None,

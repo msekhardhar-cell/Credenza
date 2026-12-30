@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use crate::device::{PACE, Shared};
+use crate::device::Shared;
 
 const PORTS: &str = "/sys/devices/platform/vhci_hcd.0";
 
@@ -67,7 +67,7 @@ impl Usb {
         thread::spawn(move || server.serve(requests));
         thread::spawn(move || {
             while served.open.load(Ordering::Relaxed) && served.report().is_ok() {
-                thread::sleep(PACE);
+                thread::sleep(served.device.pace());
             }
         });
         // Port, socket, any number for the device, and full speed.
@@ -235,7 +235,8 @@ impl About {
         for number in [self.vendor, self.product, self.version] {
             bytes.extend(number.to_le_bytes());
         }
-        bytes.extend([1, 2, 3, 1]);
+        // Which texts say who made it, its name and its own number.
+        bytes.extend([u8::from(!self.maker.is_empty()), 2, 3, 1]);
         bytes
     }
 
@@ -249,7 +250,10 @@ impl About {
         interface.extend(class);
         interface.push(0);
         if let Interface::Hid(descriptor) = &self.interface {
-            interface.extend([9, 0x21, 0x11, 0x01, 0, 1, 0x22]);
+            interface.extend([9, 0x21]);
+            // As in the device, and it is this one that becomes the version of the gamepad.
+            interface.extend(self.version.to_le_bytes());
+            interface.extend([0, 1, 0x22]);
             interface.extend(u16::try_from(descriptor.len()).unwrap_or(0).to_le_bytes());
         }
         for endpoint in [IN, OUT] {
@@ -272,6 +276,7 @@ impl About {
         let text = match index {
             // That it speaks English.
             0 => return Some(vec![4, 3, 9, 4]),
+            1 if self.maker.is_empty() => return None,
             1 => &self.maker,
             2 => &self.name,
             3 => &self.serial,
@@ -305,7 +310,7 @@ mod tests {
         let configuration = about.configuration();
         assert_eq!(usize::from(configuration[2]), configuration.len());
         // After the header and the interface, that the report descriptor has 300 bytes.
-        assert_eq!(configuration[18..27], [9, 0x21, 0x11, 1, 0, 1, 0x22, 44, 1]);
+        assert_eq!(configuration[18..27], [9, 0x21, 0x14, 1, 0, 1, 0x22, 44, 1]);
         assert_eq!(about.string(2), Some(vec![8, 3, b'P', 0, b'a', 0, b'd', 0]));
         assert_eq!(about.string(9), None);
     }

@@ -35,7 +35,7 @@ impl PlayStation {
 }
 
 /// An address for a radio that no maker has.
-fn address(number: u8) -> [u8; 6] {
+pub fn address(number: u8) -> [u8; 6] {
     [2, 0, 0, 0, 0, number]
 }
 

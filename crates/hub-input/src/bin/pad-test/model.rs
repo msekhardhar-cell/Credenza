@@ -1,8 +1,12 @@
 //! What is held on a gamepad, and what a pretended one does.
 
 use std::str::FromStr;
+use std::time::Duration;
 
 use hub_traits::Control;
+
+/// How often most gamepads report.
+const PACE: Duration = Duration::from_millis(4);
 
 /// Something on a gamepad that can be pressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +48,13 @@ impl Press {
     /// Everything that a gamepad can have.
     pub fn all() -> impl Iterator<Item = Self> {
         NAMES.iter().map(|(_, press)| *press)
+    }
+
+    pub fn control(self) -> Option<Control> {
+        match self {
+            Self::Control(control) => Some(control),
+            Self::Guide => None,
+        }
     }
 
     pub fn name(self) -> &'static str {
@@ -131,6 +142,21 @@ impl std::fmt::Display for Held {
 pub trait Model: Send {
     /// What it reports while this is held.
     fn report(&mut self, held: &Held) -> Vec<u8>;
+
+    /// What one that only reports what is new says once this is held.
+    fn changed(&mut self, held: &Held) -> Vec<Vec<u8>> {
+        vec![self.report(held)]
+    }
+
+    /// How often it reports, if it does so all the time.
+    fn pace(&self) -> Duration {
+        PACE
+    }
+
+    /// What it says at first.
+    fn connected(&mut self) -> Vec<Vec<u8>> {
+        Vec::new()
+    }
 
     /// What it answers when asked for the feature with this number, with the number in front.
     fn feature(&mut self, _id: u8) -> Option<Vec<u8>> {

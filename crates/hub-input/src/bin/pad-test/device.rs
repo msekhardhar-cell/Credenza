@@ -6,9 +6,6 @@ use std::time::Duration;
 
 use crate::model::{Held, Model};
 
-/// How often a gamepad may report.
-pub const PACE: Duration = Duration::from_millis(4);
-
 /// A gamepad that its connection and the one who presses its buttons both have.
 #[derive(Clone)]
 pub struct Shared(Arc<Mutex<Device>>);
@@ -22,8 +19,13 @@ pub struct Device {
 }
 
 impl Shared {
-    pub fn new(model: Box<dyn Model>, steady: bool) -> Self {
-        let (held, reports) = Default::default();
+    pub fn pace(&self) -> Duration {
+        self.lock().model.pace()
+    }
+
+    pub fn new(mut model: Box<dyn Model>, steady: bool) -> Self {
+        let reports = model.connected().into();
+        let held = Held::default();
         Self(Arc::new(Mutex::new(Device {
             model,
             held,
@@ -41,8 +43,7 @@ impl Device {
     /// Holds this and nothing else.
     pub fn hold(&mut self, held: Held) {
         if !self.steady {
-            let report = self.model.report(&held);
-            self.reports.push_back(report);
+            self.reports.extend(self.model.changed(&held));
         }
         self.held = held;
     }

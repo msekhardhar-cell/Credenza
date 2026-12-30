@@ -9,6 +9,7 @@ mod layout;
 mod model;
 mod pads;
 mod playstation;
+mod recorded;
 mod root;
 mod uhid;
 mod usb;
@@ -21,7 +22,7 @@ use std::time::Duration;
 
 use check::{Outcome, Reader, Use};
 use model::{Held, Press};
-use pads::{PADS, Pad};
+use pads::Pad;
 use root::Root;
 
 const HELP: &str = "\
@@ -29,6 +30,8 @@ Tries gamepads that are not there, through the kernel's own drivers.
 
   pad-test list                             the gamepads there are
   pad-test run [--yes] [--json] <pads>...   checks these, or all of them with --all
+  pad-test ids [--yes] [<start>...]         checks each that the driver xpad knows by its numbers, or those
+                                            whose numbers start like this, such as 045e
   pad-test hold [--yes] <pads>...           plugs these in, and presses what it reads:
                                               south up    one after the other
                                               +south      holds it
@@ -47,6 +50,7 @@ fn main() -> ExitCode {
             Ok(true)
         }
         ["run", ref rest @ ..] => run(rest),
+        ["ids", ref rest @ ..] => ids(rest),
         ["hold", ref rest @ ..] => hold(rest).map(|()| true),
         [root::WORD] => root::serve().map(|()| true),
         ["--help" | "-h"] => {
@@ -69,13 +73,9 @@ fn main() -> ExitCode {
 }
 
 fn list() {
-    for pad in &PADS {
-        let way = if pad.is_wireless() {
-            "Bluetooth"
-        } else {
-            "USB"
-        };
-        println!("{:22}{:12}{way:11}{}", pad.id, pad.driver, pad.name);
+    for pad in pads::all() {
+        let way = if pad.wireless { "Bluetooth" } else { "USB" };
+        println!("{:26}{:13}{way:11}{}", pad.id, pad.driver, pad.name);
     }
 }
 
@@ -85,7 +85,7 @@ struct Asked {
     json: bool,
 }
 
-/// Reads what comes after a command, and asks whether to go on if there was no `--yes`.
+/// Reads what comes after a command that takes gamepads, and asks whether to go on if there was no `--yes`.
 fn asked(args: &[&str]) -> io::Result<Asked> {
     let mut asked = Asked {
         pads: Vec::new(),
@@ -96,7 +96,7 @@ fn asked(args: &[&str]) -> io::Result<Asked> {
         match *arg {
             "--yes" => yes = true,
             "--json" => asked.json = true,
-            "--all" => asked.pads.extend(&PADS),
+            "--all" => asked.pads.extend(pads::all()),
             id => {
                 let pad = Pad::find(id);
                 let unknown =
@@ -108,6 +108,12 @@ fn asked(args: &[&str]) -> io::Result<Asked> {
     if asked.pads.is_empty() {
         return Err(io::Error::other("say which gamepads, or --all"));
     }
+    go_on(yes)?;
+    Ok(asked)
+}
+
+/// Asks whether to go on, if that was not said before.
+fn go_on(yes: bool) -> io::Result<()> {
     if !yes {
         eprint!("Every program that is open sees the buttons that are pressed. Go on? [y/N] ");
         io::stderr().flush()?;
@@ -117,65 +123,105 @@ fn asked(args: &[&str]) -> io::Result<Asked> {
             return Err(io::Error::other("nothing was done"));
         }
     }
-    Ok(asked)
+    Ok(())
+}
+
+/// Checks everything in the table of `xpad`. Returns whether nothing was wrong.
+fn ids(args: &[&str]) -> io::Result<bool> {
+    /// How many USB ports can be pretended.
+    const PORTS: usize = 8;
+
+    go_on(args.contains(&"--yes"))?;
+    let mut root = Root::start()?;
+    let mut reader = reader(Use::Playing)?;
+    let some = |pad: &&Pad| {
+        let mut starts = args.iter().filter(|arg| **arg != "--yes").peekable();
+        starts.peek().is_none() || starts.any(|start| pad.id.starts_with(start))
+    };
+    let pads: Vec<_> = pads::of_xpad().filter(some).collect();
+    let mut wrong = 0;
+    for some in pads.chunks(PORTS) {
+        if reader.check_together(&mut root, some)? {
+            continue;
+        }
+        for pad in some {
+            let outcome = reader.check_buttons(&mut root, pad)?;
+            if !outcome.wrong.is_empty() {
+                println!("{}", pad.name);
+                show(pad, Use::Playing, &outcome);
+                wrong += 1;
+            }
+        }
+    }
+    println!("{} gamepads, {wrong} wrong", pads.len());
+    Ok(wrong == 0)
+}
+
+/// Reads gamepads, if none is there that is real.
+fn reader(as_used: Use) -> io::Result<Reader> {
+    let mut reader = Reader::open(as_used);
+    match reader.gamepads().first() {
+        Some(gamepad) => {
+            let error = format!("unplug your own gamepads first: {}", gamepad.name);
+            Err(io::Error::other(error))
+        }
+        None => Ok(reader),
+    }
 }
 
 /// Returns whether nothing was wrong.
 fn run(args: &[&str]) -> io::Result<bool> {
     let asked = asked(args)?;
     let mut root = Root::start()?;
-    let mut outcomes: Vec<(&Pad, Use, Outcome)> = Vec::new();
+    let (mut right, mut wrong) = (0, 0);
+    let mut all = Vec::new();
+    if !asked.json {
+        println!("{:26}{:10}{:16}{:10}read by", "", "", "driver", "buttons");
+    }
     for as_used in [Use::Browsing, Use::Playing] {
-        let mut reader = Reader::open(as_used);
-        if let Some(gamepad) = reader.gamepads().first() {
-            let error = format!("unplug your own gamepads first: {}", gamepad.name);
-            return Err(io::Error::other(error));
-        }
+        let mut reader = reader(as_used)?;
         for pad in &asked.pads {
-            if !asked.json {
-                eprintln!("{} ({as_used:?})", pad.id);
+            let outcome = reader.check(&mut root, pad)?;
+            if outcome.wrong.is_empty() {
+                right += 1;
+            } else {
+                wrong += 1;
             }
-            outcomes.push((pad, as_used, reader.check(&mut root, pad)?));
+            if asked.json {
+                all.push(outcome.to_json(pad, as_used));
+            } else {
+                show(pad, as_used, &outcome);
+            }
         }
     }
     if asked.json {
-        let all = outcomes
-            .iter()
-            .map(|(pad, as_used, outcome)| outcome.to_json(pad, *as_used));
-        println!("{}", serde_json::Value::Array(all.collect()));
+        println!("{}", serde_json::Value::Array(all));
     } else {
-        show(&outcomes);
+        println!("\n{right} right, {wrong} wrong");
     }
-    Ok(outcomes
-        .iter()
-        .all(|(.., outcome)| outcome.wrong.is_empty()))
+    Ok(wrong == 0)
 }
 
-fn show(outcomes: &[(&Pad, Use, Outcome)]) {
-    println!("\n{:22}{:10}{:16}{:10}read by", "", "", "driver", "buttons");
-    for (pad, as_used, outcome) in outcomes {
-        let drivers: Vec<_> = outcome.drivers.iter().map(String::as_str).collect();
-        let by = if outcome.directly {
-            "SDL"
-        } else {
-            "the driver"
-        };
-        println!(
-            "{:22}{:10}{:16}{:10}{by}",
-            pad.id,
-            format!("{as_used:?}"),
-            drivers.join(", "),
-            format!("{}/{}", outcome.right, outcome.all),
-        );
-        for wrong in &outcome.wrong {
-            println!("  WRONG: {wrong}");
-        }
+fn show(pad: &Pad, as_used: Use, outcome: &Outcome) {
+    let drivers: Vec<_> = outcome.drivers.iter().map(String::as_str).collect();
+    let by = if outcome.directly {
+        "SDL"
+    } else {
+        "the driver"
+    };
+    println!(
+        "{:26}{:10}{:16}{:10}{by}",
+        pad.id,
+        format!("{as_used:?}"),
+        drivers.join(", "),
+        format!("{}/{}", outcome.right, outcome.all),
+    );
+    for wrong in &outcome.wrong {
+        println!("  WRONG: {wrong}");
     }
-    let wrong = outcomes
-        .iter()
-        .filter(|(.., outcome)| !outcome.wrong.is_empty())
-        .count();
-    println!("\n{} right, {wrong} wrong", outcomes.len() - wrong);
+    if let Some(mapping) = &outcome.mapping {
+        println!("  {mapping}");
+    }
 }
 
 /// Plugs gamepads in for another program, and presses what is typed.

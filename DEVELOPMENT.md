@@ -138,6 +138,7 @@ screen, and works at a console, on a desktop and in the virtual machine:
 scripts/vm/build.sh build --release -p hub-input --features pad-test
 scripts/vm/vm.sh put target/vm/build/release/pad-test .
 scripts/vm/vm.sh run ./pad-test run --yes --all       # or some of those that "pad-test list" shows
+scripts/vm/vm.sh run ./pad-test ids --yes 045e        # each in the table of the driver xpad, here those of one maker
 scripts/vm/vm.sh run './pad-test hold --yes xbox-360'  # for Hub or a game: presses the words it reads, such as "down south"
 ```
 

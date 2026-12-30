@@ -1,0 +1,325 @@
+# The gamepads that the kernel's driver xpad knows by their numbers: what kind they are, and whether
+# they are something to dance on, which has no sticks. From drivers/input/joystick/xpad.c of Linux 7.3,
+# which is GPL-2.0-or-later.
+0079:18d4 360 pad GPD Win 2 X-Box Controller
+0351:1000 360 pad CRKD LP Blueberry Burst Pro Edition (Xbox)
+0351:2000 360 pad CRKD LP Black Tribal Edition (Xbox)
+03eb:ff01 360 pad Wooting One (Legacy)
+03eb:ff02 360 pad Wooting Two (Legacy)
+03f0:038d 360 pad HyperX Clutch
+03f0:048d 360 pad HyperX Clutch
+03f0:0495 one pad HyperX Clutch Gladiate
+03f0:07a0 one pad HyperX Clutch Gladiate RGB
+03f0:08b6 one pad HyperX Clutch Gladiate
+03f0:09b4 one pad HyperX Clutch Tanto
+044f:0f00 first pad Thrustmaster Wheel
+044f:0f03 first pad Thrustmaster Wheel
+044f:0f07 first pad Thrustmaster, Inc. Controller
+044f:0f10 first pad Thrustmaster Modena GT Wheel
+044f:b326 360 pad Thrustmaster Gamepad GP XID
+044f:d01e one pad ThrustMaster, Inc. ESWAP X 2 ELDEN RING EDITION
+045e:0202 first pad Microsoft X-Box pad v1 (US)
+045e:0285 first pad Microsoft X-Box pad (Japan)
+045e:0287 first pad Microsoft Xbox Controller S
+045e:0288 first pad Microsoft Xbox Controller S v2
+045e:0289 first pad Microsoft X-Box pad v2 (US)
+045e:028e 360 pad Microsoft X-Box 360 pad
+045e:028f 360 pad Microsoft X-Box 360 pad v2
+045e:0291 360-wireless pad Xbox 360 Wireless Receiver (XBOX)
+045e:02a9 360-wireless pad Xbox 360 Wireless Receiver (Unofficial)
+045e:02d1 one pad Microsoft X-Box One pad
+045e:02dd one pad Microsoft X-Box One pad (Firmware 2015)
+045e:02e3 one pad Microsoft X-Box One Elite pad
+045e:02ea one pad Microsoft X-Box One S pad
+045e:0719 360-wireless pad Xbox 360 Wireless Receiver
+045e:0b00 one pad Microsoft X-Box One Elite 2 pad
+045e:0b0a one pad Microsoft X-Box Adaptive Controller
+045e:0b12 one pad Microsoft Xbox Series S|X Controller
+046d:c21d 360 pad Logitech Gamepad F310
+046d:c21e 360 pad Logitech Gamepad F510
+046d:c21f 360 pad Logitech Gamepad F710
+046d:c242 360 pad Logitech Chillstream Controller
+046d:ca84 first pad Logitech Xbox Cordless Controller
+046d:ca88 first pad Logitech Compact Controller for Xbox
+046d:ca8a first pad Logitech Precision Vibration Feedback Wheel
+046d:caa3 360 pad Logitech DriveFx Racing Wheel
+0502:1305 360 pad Acer NGR200
+056e:2004 360 pad Elecom JC-U3613M
+05fd:1007 first pad Mad Catz Controller (unverified)
+05fd:107a first pad InterAct 'PowerPad Pro' X-Box pad (Germany)
+05fe:3030 first pad Chic Controller
+05fe:3031 first pad Chic Controller
+062a:0020 first pad Logic3 Xbox GamePad
+062a:0033 first pad Competition Pro Steering Wheel
+06a3:0200 first pad Saitek Racing Wheel
+06a3:0201 first pad Saitek Adrenalin
+06a3:f51a 360 pad Saitek P3600
+0738:4503 one pad Mad Catz Racing Wheel
+0738:4506 first pad Mad Catz 4506 Wireless Controller
+0738:4516 first pad Mad Catz Control Pad
+0738:4520 first pad Mad Catz Control Pad Pro
+0738:4522 first pad Mad Catz LumiCON
+0738:4526 first pad Mad Catz Control Pad Pro
+0738:4530 first pad Mad Catz Universal MC2 Racing Wheel and Pedals
+0738:4536 first pad Mad Catz MicroCON
+0738:4540 first pad Mad Catz Beat Pad
+0738:4556 first pad Mad Catz Lynx Wireless Controller
+0738:4586 first pad Mad Catz MicroCon Wireless Controller
+0738:4588 first pad Mad Catz Blaster
+0738:45ff first pad Mad Catz Beat Pad (w/ Handle)
+0738:4716 360 pad Mad Catz Wired Xbox 360 Controller
+0738:4718 360 pad Mad Catz Street Fighter IV FightStick SE
+0738:4726 360 pad Mad Catz Xbox 360 Controller
+0738:4728 360 pad Mad Catz Street Fighter IV FightPad
+0738:4736 360 pad Mad Catz MicroCon Gamepad
+0738:4738 360 pad Mad Catz Wired Xbox 360 Controller (SFIV)
+0738:4740 360 pad Mad Catz Beat Pad
+0738:4743 first pad Mad Catz Beat Pad Pro
+0738:4758 360 pad Mad Catz Arcade Game Stick
+0738:4a01 one pad Mad Catz FightStick TE 2
+0738:6040 first pad Mad Catz Beat Pad Pro
+0738:9871 360 pad Mad Catz Portable Drum
+0738:b726 360 pad Mad Catz Xbox controller - MW2
+0738:b738 360 pad Mad Catz MVC2TE Stick 2
+0738:beef 360 pad Mad Catz JOYTECH NEO SE Advanced GamePad
+0738:cb02 360 pad Saitek Cyborg Rumble Pad - PC/Xbox 360
+0738:cb03 360 pad Saitek P3200 Rumble Pad - PC/Xbox 360
+0738:cb29 360 pad Saitek Aviator Stick AV8R02
+0738:f738 360 pad Super SFIV FightStick TE S
+07ff:ffff 360 pad Mad Catz GamePad
+0b05:1a38 one pad ASUS ROG RAIKIRI
+0b05:1abb one pad ASUS ROG RAIKIRI PRO
+0b05:1c91 360 pad ASUS ROG RAIKIRI II
+0b05:1c92 360 pad ASUS ROG RAIKIRI II WIRELESS
+0b05:1c96 one pad ASUS ROG RAIKIRI II XBOX
+0b05:1d04 one pad ASUS ROG RAIKIRI II XBOX WIRELESS
+0c12:0005 first pad Intec wireless
+0c12:8801 first pad Nyko Xbox Controller
+0c12:8802 first pad Zeroplus Xbox Controller
+0c12:8809 first dance RedOctane Xbox Dance Pad
+0c12:880a first pad Pelican Eclipse PL-2023
+0c12:8810 first pad Zeroplus Xbox Controller
+0c12:9902 first pad HAMA VibraX - *FAULTY HARDWARE*
+0d2f:0002 first pad Andamiro Pump It Up pad
+0db0:1901 360 pad Micro Star International Xbox360 Controller for Windows
+0e4c:1097 first pad Radica Gamester Controller
+0e4c:1103 first pad Radica Gamester Reflex
+0e4c:2390 first pad Radica Games Jtech Controller
+0e4c:3510 first pad Radica Gamester
+0e6f:0003 first pad Logic3 Freebird wireless Controller
+0e6f:0005 first pad Eclipse wireless Controller
+0e6f:0006 first pad Edge wireless Controller
+0e6f:0008 first pad After Glow Pro Controller
+0e6f:0105 360 pad HSM3 Xbox360 dancepad
+0e6f:0113 360 pad Afterglow AX.1 Gamepad for Xbox 360
+0e6f:011f 360 pad Rock Candy Gamepad Wired Controller
+0e6f:0131 360 pad PDP EA Sports Controller
+0e6f:0133 360 pad Xbox 360 Wired Controller
+0e6f:0139 one pad Afterglow Prismatic Wired Controller
+0e6f:013a one pad PDP Xbox One Controller
+0e6f:0146 one pad Rock Candy Wired Controller for Xbox One
+0e6f:0147 360 pad PDP Marvel Xbox 360 Controller
+0e6f:015c one pad PDP Xbox One Arcade Stick
+0e6f:015d one pad PDP Mirror's Edge Official Wired Controller for Xbox One
+0e6f:0161 one pad PDP Xbox One Controller
+0e6f:0162 one pad PDP Xbox One Controller
+0e6f:0163 one pad PDP Xbox One Controller
+0e6f:0164 one pad PDP Battlefield One
+0e6f:0165 one pad PDP Titanfall 2
+0e6f:0201 360 pad Pelican PL-3601 'TSZ' Wired Xbox 360 Controller
+0e6f:0213 360 pad Afterglow Gamepad for Xbox 360
+0e6f:021f 360 pad Rock Candy Gamepad for Xbox 360
+0e6f:0246 one pad Rock Candy Gamepad for Xbox One 2015
+0e6f:024c one pad PDP Victrix Pro BFG Wired Controller for Xbox
+0e6f:02a0 one pad PDP Xbox One Controller
+0e6f:02a1 one pad PDP Xbox One Controller
+0e6f:02a2 one pad PDP Wired Controller for Xbox One - Crimson Red
+0e6f:02a4 one pad PDP Wired Controller for Xbox One - Stealth Series
+0e6f:02a6 one pad PDP Wired Controller for Xbox One - Camo Series
+0e6f:02a7 one pad PDP Xbox One Controller
+0e6f:02a8 one pad PDP Xbox One Controller
+0e6f:02ab one pad PDP Controller for Xbox One
+0e6f:02ad one pad PDP Wired Controller for Xbox One - Stealth Series
+0e6f:02b3 one pad Afterglow Prismatic Wired Controller
+0e6f:02b8 one pad Afterglow Prismatic Wired Controller
+0e6f:0301 360 pad Logic3 Controller
+0e6f:0346 one pad Rock Candy Gamepad for Xbox One 2016
+0e6f:0401 360 pad Logic3 Controller
+0e6f:0413 360 pad Afterglow AX.1 Gamepad for Xbox 360
+0e6f:0501 360 pad PDP Xbox 360 Controller
+0e6f:f900 360 pad PDP Afterglow AX.1
+0e8f:0201 first pad SmartJoy Frag Xpad/PS2 adaptor
+0e8f:3008 first pad Generic xbox control (dealextreme)
+0f0d:000a 360 pad Hori Co. DOA4 FightStick
+0f0d:000c 360 pad Hori PadEX Turbo
+0f0d:000d 360 pad Hori Fighting Stick EX2
+0f0d:0016 360 pad Hori Real Arcade Pro.EX
+0f0d:001b 360 pad Hori Real Arcade Pro VX
+0f0d:0063 one pad Hori Real Arcade Pro Hayabusa (USA) Xbox One
+0f0d:0067 one pad HORIPAD ONE
+0f0d:0078 one pad Hori Real Arcade Pro V Kai Xbox One
+0f0d:008c 360 pad Real Arcade Pro 4
+0f0d:00c5 one pad Hori Fighting Commander ONE
+0f0d:00dc 360 pad HORIPAD FPS for Nintendo Switch
+0f0d:0151 one pad Hori Racing Wheel Overdrive for Xbox Series X
+0f0d:0152 one pad Hori Racing Wheel Overdrive for Xbox Series X
+0f0d:01b1 360 pad HORI Taiko Controller DX
+0f0d:01b2 one pad HORI Taiko No Tatsujin Drum Controller
+0f30:010b first pad Philips Recoil
+0f30:0202 first pad Joytech Advanced Controller
+0f30:8888 first pad BigBen XBMiniPad Controller
+102c:ff0c first pad Joytech Wireless Advanced Controller
+1038:1430 360 pad SteelSeries Stratus Duo
+1038:1431 360 pad SteelSeries Stratus Duo
+10f5:7005 one pad Turtle Beach Recon Controller
+10f5:7008 one pad Turtle Beach Recon Controller
+10f5:7073 one pad Turtle Beach Stealth Ultra Controller
+11c9:55f0 360 pad Nacon GC-100XF
+11ff:0511 360 pad PXN V900
+1209:2882 360 pad Ardwiino Controller
+12ab:0004 360 pad Honey Bee Xbox360 dancepad
+12ab:0301 360 pad PDP AFTERGLOW AX.1
+12ab:0303 360 pad Mortal Kombat Klassic FightStick
+12ab:8809 first pad Xbox DDR dancepad
+1430:4748 360 pad RedOctane Guitar Hero X-plorer
+1430:8888 first pad TX6500+ Dance Pad (first generation)
+1430:f801 360 pad RedOctane Controller
+146b:0601 360 pad BigBen Interactive XBOX 360 Controller
+146b:0604 360 pad Bigben Interactive DAIJA Arcade Stick
+1532:0a00 one pad Razer Atrox Arcade Stick
+1532:0a03 one pad Razer Wildcat
+1532:0a29 one pad Razer Wolverine V2
+1532:0a57 360 pad Razer Wolverine V3 Pro (Wired)
+1532:0a59 360 pad Razer Wolverine V3 Pro (2.4 GHz Dongle)
+15e4:3f00 360 pad Power A Mini Pro Elite
+15e4:3f0a 360 pad Xbox Airflo wired controller
+15e4:3f10 360 pad Batarang Xbox 360 controller
+162e:beef 360 pad Joytech Neo-Se Take2
+1689:fd00 360 pad Razer Onza Tournament Edition
+1689:fd01 360 pad Razer Onza Classic Edition
+1689:fe00 360 pad Razer Sabertooth
+16d0:1103 360 pad Azeron Cyro
+16d0:113c 360 pad Azeron Cyborg
+16d0:1192 360 pad Azeron Classic/Compact
+16d0:1212 360 pad Azeron Cyro Lefty
+16d0:12f7 360 pad Azeron Cyborg II
+16d0:13ea 360 pad Azeron Keyzen
+17ef:6182 360 pad Lenovo Legion Controller for Windows
+1949:041a 360 pad Amazon Game Controller
+1a86:e310 360 pad Legion Go S
+1b1c:2b1f 360 pad Corsair Novablade Pro (Wired)
+1b1c:2b2b 360 pad Corsair Novablade Pro (2.4 GHz Receiver)
+1bad:0002 360 pad Harmonix Rock Band Guitar
+1bad:0003 360 pad Harmonix Rock Band Drumkit
+1bad:0130 360 pad Ion Drum Rocker
+1bad:f016 360 pad Mad Catz Xbox 360 Controller
+1bad:f018 360 pad Mad Catz Street Fighter IV SE Fighting Stick
+1bad:f019 360 pad Mad Catz Brawlstick for Xbox 360
+1bad:f021 360 pad Mad Cats Ghost Recon FS GamePad
+1bad:f023 360 pad MLG Pro Circuit Controller (Xbox)
+1bad:f025 360 pad Mad Catz Call Of Duty
+1bad:f027 360 pad Mad Catz FPS Pro
+1bad:f028 360 pad Street Fighter IV FightPad
+1bad:f02e 360 pad Mad Catz Fightpad
+1bad:f030 360 pad Mad Catz Xbox 360 MC2 MicroCon Racing Wheel
+1bad:f036 360 pad Mad Catz MicroCon GamePad Pro
+1bad:f038 360 pad Street Fighter IV FightStick TE
+1bad:f039 360 pad Mad Catz MvC2 TE
+1bad:f03a 360 pad Mad Catz SFxT Fightstick Pro
+1bad:f03d 360 pad Street Fighter IV Arcade Stick TE - Chun Li
+1bad:f03e 360 pad Mad Catz MLG FightStick TE
+1bad:f03f 360 pad Mad Catz FightStick SoulCaliber
+1bad:f042 360 pad Mad Catz FightStick TES+
+1bad:f080 360 pad Mad Catz FightStick TE2
+1bad:f501 360 pad HoriPad EX2 Turbo
+1bad:f502 360 pad Hori Real Arcade Pro.VX SA
+1bad:f503 360 pad Hori Fighting Stick VX
+1bad:f504 360 pad Hori Real Arcade Pro. EX
+1bad:f505 360 pad Hori Fighting Stick EX2B
+1bad:f506 360 pad Hori Real Arcade Pro.EX Premium VLX
+1bad:f900 360 pad Harmonix Xbox 360 Controller
+1bad:f901 360 pad Gamestop Xbox 360 Controller
+1bad:f903 360 pad Tron Xbox 360 controller
+1bad:f904 360 pad PDP Versus Fighting Pad
+1bad:f906 360 pad MortalKombat FightStick
+1bad:fa01 360 pad MadCatz GamePad
+1bad:fd00 360 pad Razer Onza TE
+1bad:fd01 360 pad Razer Onza
+1ee9:1590 360 pad ZOTAC Gaming Zone
+20bc:5134 360 pad BETOP BTP-KP50B Xinput Dongle
+20bc:514a 360 pad BETOP BTP-KP50C Xinput Dongle
+20d6:2001 one pad BDA Xbox Series X Wired Controller
+20d6:2009 one pad PowerA Enhanced Wired Controller for Xbox Series X|S
+20d6:2064 one pad PowerA Wired Controller for Xbox
+20d6:281f 360 pad PowerA Wired Controller For Xbox 360
+20d6:400b one pad PowerA FUSION Pro 4 Wired Controller
+20d6:890b one pad PowerA MOGA XP-Ultra Controller
+2345:e00b 360 pad Machenike G5 Pro Controller
+24c6:5000 360 pad Razer Atrox Arcade Stick
+24c6:5300 360 pad PowerA MINI PROEX Controller
+24c6:5303 360 pad Xbox Airflo wired controller
+24c6:530a 360 pad Xbox 360 Pro EX Controller
+24c6:531a 360 pad PowerA Pro Ex
+24c6:5397 360 pad FUS1ON Tournament Controller
+24c6:541a one pad PowerA Xbox One Mini Wired Controller
+24c6:542a one pad Xbox ONE spectra
+24c6:543a one pad PowerA Xbox One wired controller
+24c6:5500 360 pad Hori XBOX 360 EX 2 with Turbo
+24c6:5501 360 pad Hori Real Arcade Pro VX-SA
+24c6:5502 360 pad Hori Fighting Stick VX Alt
+24c6:5503 360 pad Hori Fighting Edge
+24c6:5506 360 pad Hori SOULCALIBUR V Stick
+24c6:550d 360 pad Hori GEM Xbox controller
+24c6:550e 360 pad Hori Real Arcade Pro V Kai 360
+24c6:5510 360 pad Hori Fighting Commander ONE (Xbox 360/PC Mode)
+24c6:551a one pad PowerA FUSION Pro Controller
+24c6:561a one pad PowerA FUSION Controller
+24c6:581a one pad ThrustMaster XB1 Classic Controller
+24c6:5b00 360 pad ThrustMaster Ferrari 458 Racing Wheel
+24c6:5b02 360 pad Thrustmaster, Inc. GPX Controller
+24c6:5b03 360 pad Thrustmaster Ferrari 458 Racing Wheel
+24c6:5d04 360 pad Razer Sabertooth
+24c6:fafe 360 pad Rock Candy Gamepad for Xbox 360
+2563:058d 360 pad OneXPlayer Gamepad
+294b:3303 one pad Snakebyte GAMEPAD BASE X
+294b:3404 one pad Snakebyte GAMEPAD RGB X
+2993:2001 360 pad TECNO Pocket Go
+2dc8:2000 one pad 8BitDo Pro 2 Wired Controller fox Xbox
+2dc8:200a one pad 8BitDo M30 Wired Controller for Xbox
+2dc8:200f one pad 8BitDo Ultimate 3-mode Controller for Xbox
+2dc8:201b one pad 8BitDo Ultimate 3-mode Controller for Xbox
+2dc8:201e one pad 8BitDo Pro 2 Wired Controller for Xbox
+2dc8:3106 360 pad 8BitDo Ultimate Wireless / Pro 2 Wired Controller
+2dc8:3109 360 pad 8BitDo Ultimate Wireless Bluetooth
+2dc8:310a 360 pad 8BitDo Ultimate 2C Wireless Controller
+2dc8:310b 360 pad 8BitDo Ultimate 2 Wireless Controller
+2dc8:6001 360 pad 8BitDo SN30 Pro
+2e24:0423 one pad Hyperkin DuchesS Xbox One pad
+2e24:0652 one pad Hyperkin Duke X-Box One pad
+2e24:072e one pad Hyperkin Xenon Controller
+2e24:1688 one pad Hyperkin X91 X-Box One pad
+2e95:0504 one pad SCUF Gaming Controller
+31e3:1100 360 pad Wooting One
+31e3:1200 360 pad Wooting Two
+31e3:1210 360 pad Wooting Lekker
+31e3:1220 360 pad Wooting Two HE
+31e3:1230 360 pad Wooting Two HE (ARM)
+31e3:1300 360 pad Wooting 60HE (AVR)
+31e3:1310 360 pad Wooting 60HE (ARM)
+3285:0603 one pad Nacon Pro Compact controller for Xbox
+3285:0607 360 pad Nacon GC-100
+3285:0614 one pad Nacon Pro Compact
+3285:0646 one pad Nacon Pro Compact
+3285:0662 360 pad Nacon Revolution5 Pro
+3285:0663 one pad Nacon Evol-X
+3507:000b 360 pad ZENAIM LEVERLESS
+3537:1004 360 pad GameSir T4 Kaleid
+3537:100f 360 pad GameSir Nova 2 Lite
+3537:1010 one pad GameSir G7 SE
+3537:1040 360 pad GameSir Nova Lite
+3537:109c one pad GameSir G7 Pro
+3651:1000 360 pad CRKD SG
+366c:0005 one pad ByoWave Proteus Controller
+3767:0101 first pad Fanatec Speedster 3 Forceshock Wheel
+37d7:2501 360 pad Flydigi Apex 5
+413d:2104 360 pad Black Shark Green Ghost Gamepad
