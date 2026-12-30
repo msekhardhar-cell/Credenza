@@ -676,6 +676,8 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Cost:* fixes come when that project has them, a bad release reaches everybody, passwords are not behind the keyring, and
     there is no Widevine, so no Netflix. YouTube stops the videos of browsers that it takes for robots: seen here with the time zone UTC and with
     the debugging port open, and not otherwise. *Not there:* using it with a gamepad, which can only end it.
+  - *It is maximized, not in full screen:* told that it is, it hides its tabs, its address and the button that closes it. So the `hub-compositor` says that only to
+    programs that never ask to be maximized, which players do not, and to others while they ask for it, as for a video on a page.
 
 ## Credits
 

@@ -3,6 +3,7 @@
 use std::os::unix::io::OwnedFd;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
@@ -149,6 +150,9 @@ struct Protocols {
 #[derive(Default)]
 struct Connected {
     layer: Layer,
+    /// Whether it once wanted a window to be maximized. So it is no player, but has something around
+    /// what it shows, such as the tabs of a browser, that it leaves out in full screen.
+    is_maximized: AtomicBool,
     compositor: CompositorClientState,
 }
 
@@ -392,10 +396,19 @@ impl Screen {
         let layer = self.layer_of(window.wl_surface());
         let fills = window.parent().is_none() && layer != Layer::Over;
         let size = fills.then(|| self.area(layer).size);
+        let client = window.wl_surface().client();
+        let connected = client.as_ref().and_then(Client::get_data::<Connected>);
+        let is_maximized =
+            connected.is_some_and(|connected| connected.is_maximized.load(Ordering::Relaxed));
         window.with_pending_state(|state| {
             state.size = size;
             state.states.set(State::Activated);
-            if size.is_some() {
+            if !fills {
+                state.states.unset(State::Fullscreen);
+            } else if is_maximized {
+                // It is in full screen only while it wants to be.
+                state.states.set(State::Maximized);
+            } else {
                 state.states.set(State::Fullscreen);
             }
         });
@@ -742,14 +755,24 @@ impl XdgShellHandler for Screen {
     }
 
     fn fullscreen_request(&mut self, window: ToplevelSurface, _: Option<WlOutput>) {
+        window.with_pending_state(|state| state.states.set(State::Fullscreen));
         self.insist(&window);
     }
 
     fn unfullscreen_request(&mut self, window: ToplevelSurface) {
+        window.with_pending_state(|state| state.states.unset(State::Fullscreen));
         self.insist(&window);
     }
 
     fn maximize_request(&mut self, window: ToplevelSurface) {
+        let client = window.wl_surface().client();
+        if let Some(connected) = client.as_ref().and_then(Client::get_data::<Connected>)
+            && !connected.is_maximized.swap(true, Ordering::Relaxed)
+            && window.is_initial_configure_sent()
+        {
+            // It was put there without wanting that.
+            window.with_pending_state(|state| state.states.unset(State::Fullscreen));
+        }
         self.insist(&window);
     }
 
