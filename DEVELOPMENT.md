@@ -538,6 +538,8 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *It calls itself Credenza*, as whoever changes Fedora may not call it that: `generic-release` takes the place of `fedora-release`, with an `os-release` of our own, and the firmware shows the name too.
     Only the folder `EFI/fedora` is still there, as the signed grub looks for its configuration in it.
   - *All firmware for Wi-Fi, Bluetooth, sound, Intel and AMD is there*, as nothing can be downloaded without Wi-Fi. NVIDIA is for later: until then the firmware draws, and the processor.
+    `kernel-modules-extra` is there for `xpad`, the driver of gamepads of the Xbox with a cable and of all that are like them, which Fedora keeps out of `kernel-modules`. *Tried* with the driver itself, on USB
+    gamepads that only the kernel had (`vhci-hcd`), of Microsoft and of another maker: in Hub, and the first in a game. *Not tried:* a real one.
   - *Trying it:* `scripts/vm/image.sh` starts it as a computer would. It has no way in, so systemd is handed a shell by the firmware of QEMU (`systemd.extra-unit`), and nothing in the image is made for trials.
   - *Tried* in a virtual machine only: from NVMe, SATA and USB, on 16 and 64 GB, with Secure Boot; all four kinds of content, full screen and decorated; the five emulators of ADR-0078 and the browser, without X11. *Not tried:* any real machine, so no firmware, Wi-Fi or graphics card.
 - **0099 — At the first start of a machine that is Hub, one sheet has what can be set up**: keyboard, network, time zone, display, sound, each with how it is now. They are the pages of *Settings*, shown as a menu.
