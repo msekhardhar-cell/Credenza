@@ -214,6 +214,10 @@ external programs stay out of git. Nothing in `cargo test` runs the Lua scripts 
 GitHub Actions (`.github/workflows/`) formats, lints, tests and builds the Flatpak for every pull request and commit on
 `main`; the Flatpak is among the artifacts of the run for 14 days.
 
+What passes on `main` also becomes the prerelease [`canary`](https://github.com/zen8labs/Credenza/releases/tag/canary), in
+place of the one before, with the tag moved to that commit. There is no image of it: its packages would need a list of
+their own, as machines update from that of the stable releases.
+
 ### Releasing
 
 1. Set the version in `Cargo.toml` (`workspace.package`), have `cargo build` write it to `Cargo.lock`, and add a

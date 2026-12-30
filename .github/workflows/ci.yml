@@ -1,4 +1,5 @@
-# Every pull request and commit on main: tests, and a Flatpak to try, among the artifacts of the run.
+# Every pull request and commit on main: tests, and a Flatpak to try, among the artifacts of the run. That of main is also
+# on GitHub as the prerelease "canary", which is always the last commit that passed.
 name: CI
 
 on:
@@ -19,3 +20,38 @@ jobs:
     uses: ./.github/workflows/check.yml
     with:
       artifact: credenza-dev-${{ github.event.pull_request.head.sha || github.sha }}
+
+  canary:
+    name: Release the canary
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: credenza-dev-${{ github.sha }}
+          path: out
+      # The same tag and names each time, so that the address to download it from stays.
+      - run: |
+          mv out/*.flatpak credenza-canary-x86_64.flatpak
+          sha256sum credenza-canary-x86_64.flatpak >credenza-canary-x86_64.flatpak.sha256
+          cat >notes.md <<NOTES
+          The newest state of \`main\`, made from $GITHUB_SHA on $(date -u '+%Y-%m-%d %H:%M') UTC. It passed all tests, and nobody has tried it yet.
+
+          Installing it replaces a stable version, and keeps its data:
+
+              flatpak install --user --or-update credenza-canary-x86_64.flatpak
+          NOTES
+          if gh release view canary >/dev/null 2>&1; then
+              gh api --silent -X PATCH "repos/$GH_REPO/git/refs/tags/canary" -f sha="$GITHUB_SHA" -F force=true
+              gh release upload canary credenza-canary-* --clobber
+              gh release edit canary --prerelease --title "Credenza canary" --notes-file notes.md
+          else
+              gh release create canary --target "$GITHUB_SHA" --prerelease --title "Credenza canary" --notes-file notes.md credenza-canary-*
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

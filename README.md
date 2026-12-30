@@ -46,13 +46,25 @@ If you use EmulationStation for games and Kodi for the rest, Credenza is one int
 ## Installation
 
 > [!NOTE]
-> Credenza is in early development. There are no prebuilt [releases](https://github.com/zen8labs/Credenza/releases) yet, so both packages are built from source.
+> Credenza is in early development. There are no stable [releases](https://github.com/zen8labs/Credenza/releases) yet, only a canary build of the latest `main`.
+
+### Canary
+
+For a PC with a Linux desktop. Requires `flatpak`.
+
+```sh
+curl -LO https://github.com/zen8labs/Credenza/releases/download/canary/credenza-canary-x86_64.flatpak
+flatpak install --user --or-update credenza-canary-x86_64.flatpak
+flatpak run io.github.magiskboy.Credenza
+```
+
+### From source
 
 ```sh
 git clone https://github.com/zen8labs/Credenza.git && cd Credenza
 ```
 
-### Flatpak
+#### Flatpak
 
 For a PC with a Linux desktop. Requires `flatpak` and `make`.
 
@@ -62,7 +74,7 @@ flatpak install --user target/flatpak/credenza-*.flatpak
 flatpak run io.github.magiskboy.Credenza
 ```
 
-### Bootable image
+#### Bootable image
 
 For a dedicated TV box: a minimal system made of Fedora packages that boots straight into Credenza, with atomic updates and rollback. Requires `podman`, `make` and [rustup](https://rustup.rs) to build; a UEFI machine with Intel or AMD graphics and a 16 GB drive to run.
 

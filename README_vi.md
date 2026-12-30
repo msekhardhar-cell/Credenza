@@ -46,13 +46,25 @@ Nếu bạn đang dùng EmulationStation để chơi game và Kodi cho phần c�
 ## Cài đặt
 
 > [!NOTE]
-> Credenza đang ở giai đoạn đầu và chưa có [bản phát hành](https://github.com/zen8labs/Credenza/releases) dựng sẵn, nên cả hai gói dưới đây đều được dựng từ mã nguồn.
+> Credenza đang ở giai đoạn đầu và chưa có [bản phát hành](https://github.com/zen8labs/Credenza/releases) ổn định, chỉ có bản canary dựng từ `main` mới nhất.
+
+### Canary
+
+Cho PC đang chạy Linux có desktop. Yêu cầu `flatpak`.
+
+```sh
+curl -LO https://github.com/zen8labs/Credenza/releases/download/canary/credenza-canary-x86_64.flatpak
+flatpak install --user --or-update credenza-canary-x86_64.flatpak
+flatpak run io.github.magiskboy.Credenza
+```
+
+### Từ mã nguồn
 
 ```sh
 git clone https://github.com/zen8labs/Credenza.git && cd Credenza
 ```
 
-### Flatpak
+#### Flatpak
 
 Cho PC đang chạy Linux có desktop. Yêu cầu `flatpak` và `make`.
 
@@ -62,7 +74,7 @@ flatpak install --user target/flatpak/credenza-*.flatpak
 flatpak run io.github.magiskboy.Credenza
 ```
 
-### Image khởi động
+#### Image khởi động
 
 Cho máy chuyên dùng với TV: hệ thống tối giản từ các gói của Fedora, bật lên là vào thẳng Credenza, cập nhật nguyên khối và quay lại được bản cũ. Để dựng cần `podman`, `make` và [rustup](https://rustup.rs); để chạy cần máy UEFI có đồ hoạ Intel hoặc AMD và ổ đĩa 16 GB.
 

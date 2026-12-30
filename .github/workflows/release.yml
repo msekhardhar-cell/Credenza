@@ -105,7 +105,11 @@ jobs:
         with:
           name: credenza-image-${{ github.ref_name }}
           path: out
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Credenza $GITHUB_REF_NAME" --generate-notes out/*
+      # The notes begin at the last stable release, and not at the canary of ci.yml.
+      - run: |
+          last=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Credenza $GITHUB_REF_NAME" --generate-notes \
+              ${last:+--notes-start-tag "$last"} out/*
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
