@@ -10,6 +10,7 @@ use crate::layout::{
     ACCELERATOR, BRAKE, Calls, Layout, Part, RZ, X, Y, Z, left_stick, right_stick, trigger,
 };
 use crate::model::{Held, Model, Press};
+use crate::nintendo::{self, Switch};
 use crate::playstation::{self, Kind, PlayStation};
 use crate::recorded::{self, Plain, Recorded};
 use crate::uhid::{self, Uhid};
@@ -38,6 +39,7 @@ pub enum Make {
     /// The same, without sticks.
     XboxToDance(xbox::Kind),
     PlayStation(Kind),
+    Nintendo(nintendo::Kind),
     Recorded(Recorded),
     /// One that is laid out like this, and has these buttons.
     Unknown(fn() -> Layout, &'static [Control]),
@@ -63,7 +65,7 @@ impl Connected {
 
 const SONY: &str = "Sony Interactive Entertainment";
 
-const PADS: [Pad; 13] = [
+const PADS: [Pad; 25] = [
     Pad {
         id: "xbox-first",
         name: "Xbox Controller",
@@ -164,6 +166,126 @@ const PADS: [Pad; 13] = [
         wireless: true,
         make: Make::PlayStation(Kind::DualSense),
     },
+    Pad {
+        id: "switch-pro",
+        name: "Pro Controller",
+        maker: "Nintendo Co., Ltd.",
+        numbers: [0x057e, 0x2009, 0x0111],
+        driver: "nintendo",
+        known: true,
+        wireless: false,
+        make: Make::Nintendo(nintendo::Kind::Pro),
+    },
+    Pad {
+        id: "switch-pro-bt",
+        name: "Pro Controller",
+        maker: "Nintendo Co., Ltd.",
+        numbers: [0x057e, 0x2009, 0x0001],
+        driver: "nintendo",
+        known: true,
+        wireless: true,
+        make: Make::Nintendo(nintendo::Kind::Pro),
+    },
+    Pad {
+        id: "joy-con-left",
+        name: "Joy-Con (L)",
+        maker: "Nintendo Co., Ltd.",
+        numbers: [0x057e, 0x2006, 0x0001],
+        driver: "nintendo",
+        known: true,
+        wireless: true,
+        make: Make::Nintendo(nintendo::Kind::JoyConLeft),
+    },
+    Pad {
+        id: "joy-con-right",
+        name: "Joy-Con (R)",
+        maker: "Nintendo Co., Ltd.",
+        numbers: [0x057e, 0x2007, 0x0001],
+        driver: "nintendo",
+        known: true,
+        wireless: true,
+        make: Make::Nintendo(nintendo::Kind::JoyConRight),
+    },
+    Pad {
+        id: "switch-nes-bt",
+        name: "NES Controller (L)",
+        maker: "Nintendo Co., Ltd.",
+        numbers: [0x057e, 0x2007, 0x0001],
+        driver: "nintendo",
+        known: true,
+        wireless: true,
+        make: Make::Nintendo(nintendo::Kind::Nes),
+    },
+    Pad {
+        id: "switch-snes",
+        name: "SNES Controller",
+        maker: "Nintendo Co., Ltd.",
+        numbers: [0x057e, 0x2017, 0x0111],
+        driver: "nintendo",
+        known: true,
+        wireless: false,
+        make: Make::Nintendo(nintendo::Kind::Snes),
+    },
+    Pad {
+        id: "switch-snes-bt",
+        name: "SNES Controller",
+        maker: "Nintendo Co., Ltd.",
+        numbers: [0x057e, 0x2017, 0x0001],
+        driver: "nintendo",
+        known: true,
+        wireless: true,
+        make: Make::Nintendo(nintendo::Kind::Snes),
+    },
+    Pad {
+        id: "switch-n64",
+        name: "N64 Controller",
+        maker: "Nintendo Co., Ltd.",
+        numbers: [0x057e, 0x2019, 0x0111],
+        driver: "nintendo",
+        known: true,
+        wireless: false,
+        make: Make::Nintendo(nintendo::Kind::N64),
+    },
+    Pad {
+        id: "switch-n64-bt",
+        name: "N64 Controller",
+        maker: "Nintendo Co., Ltd.",
+        numbers: [0x057e, 0x2019, 0x0001],
+        driver: "nintendo",
+        known: true,
+        wireless: true,
+        make: Make::Nintendo(nintendo::Kind::N64),
+    },
+    Pad {
+        id: "switch-mega-drive",
+        name: "MD/Gen Control Pad",
+        maker: "Nintendo Co., Ltd.",
+        numbers: [0x057e, 0x201e, 0x0111],
+        driver: "nintendo",
+        known: true,
+        wireless: false,
+        make: Make::Nintendo(nintendo::Kind::MegaDrive),
+    },
+    Pad {
+        id: "switch-mega-drive-bt",
+        name: "MD/Gen Control Pad",
+        maker: "Nintendo Co., Ltd.",
+        numbers: [0x057e, 0x2017, 0x0001],
+        driver: "nintendo",
+        known: true,
+        wireless: true,
+        make: Make::Nintendo(nintendo::Kind::MegaDrive),
+    },
+    Pad {
+        id: "horipad-switch-bt",
+        name: "Lic Pro Controller",
+        maker: "HORI CO.,LTD.",
+        numbers: [0x0f0d, 0x00f6, 0x0001],
+        driver: "nintendo",
+        known: true,
+        wireless: true,
+        make: Make::Nintendo(nintendo::Kind::Licensed),
+    },
     // These have the numbers that are there for trials, and no database has them.
     Pad {
         id: "unknown",
@@ -231,7 +353,7 @@ const PADS: [Pad; 13] = [
 
 /// Every one, which `list` shows in this order.
 pub fn all() -> impl Iterator<Item = &'static Pad> {
-    static FIRST: [Pad; 13] = PADS;
+    static FIRST: [Pad; 25] = PADS;
     static RECORDED: [Pad; 21] = recorded::PADS;
     FIRST.iter().chain(&RECORDED)
 }
@@ -293,6 +415,7 @@ impl Pad {
                 presses.filter(|press| !is_stick(press)).collect()
             }
             Make::PlayStation(_) => Press::all().collect(),
+            Make::Nintendo(kind) => kind.presses(),
             Make::Recorded(recorded) => recorded.presses(),
             Make::Unknown(_, controls) => controls.iter().copied().map(Press::Control).collect(),
         }
@@ -314,6 +437,10 @@ impl Pad {
                 let layout = playstation::layout(*kind, self.wireless);
                 let model = PlayStation::new(*kind, self.wireless, number);
                 (Box::new(model), Some(layout.descriptor()))
+            }
+            Make::Nintendo(kind) => {
+                let model = Switch::new(*kind, self.wireless, number);
+                (Box::new(model), Some(Switch::descriptor(self.wireless)))
             }
             Make::Recorded(recorded) => (recorded.model(), Some(recorded.descriptor())),
             Make::Unknown(layout, _) => {

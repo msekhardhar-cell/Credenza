@@ -7,6 +7,7 @@ mod check;
 mod device;
 mod layout;
 mod model;
+mod nintendo;
 mod pads;
 mod playstation;
 mod recorded;
