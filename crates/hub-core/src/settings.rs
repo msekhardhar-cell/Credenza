@@ -46,6 +46,7 @@ use crate::browser::Browser;
 use crate::collections::CollectionChange;
 use crate::controls::Drawing;
 use crate::display::{DisplayRequest, Displays};
+use crate::drivers::{DriverRequest, Drivers};
 use crate::drives::Drive;
 use crate::edits::{Edit, Field, Target};
 use crate::emulator::{Emulator, Offer, Upkeep};
@@ -178,6 +179,8 @@ pub struct Preferences {
     pub bluetooth: Option<Bluetooth>,
     /// What the machine is made of. Nothing on a desktop, which can show that.
     pub hardware: Vec<hardware::Part>,
+    /// How it is with drivers that Fedora leaves out. None are missing on a desktop.
+    pub drivers: Drivers,
     /// How far the machine is with updates. Nothing on a desktop, which sees to that.
     pub system_update: Option<SystemUpdate>,
     /// The drives that can be taken out. None on a desktop, which sees to that.
@@ -350,6 +353,8 @@ pub enum SettingsRequest {
     TakeOut(String),
     /// Looks for a newer system, or changes it.
     UpdateSystem(UpdateRequest),
+    /// Do this about drivers that are missing.
+    Drivers(DriverRequest),
     /// Opens the browser.
     OpenBrowser,
     /// Installs it.

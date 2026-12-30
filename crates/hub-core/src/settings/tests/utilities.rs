@@ -1,8 +1,9 @@
 use super::*;
 use crate::browser::Browser;
+use crate::drivers::{Driver, DriverRequest, Drivers};
 use crate::drives::Drive;
 use crate::hardware::{Part, PartKind, PartState};
-use crate::system_update::{SystemUpdate, UpdateRequest, UpdateState};
+use crate::system_update::{SystemUpdate, UpdateRequest, UpdateState, UpdateStep};
 
 fn with(browser: Option<Browser>) -> SettingsPages {
     pages(Preferences {
@@ -108,6 +109,56 @@ fn the_hardware_that_does_not_work_is_counted() {
     open(&mut pages, &["Utilities", "Hardware"]);
     let shown = ["Graphics Intel UHD", "Wi-Fi No driver · Acme 1"];
     assert_eq!(labels(&pages), shown);
+}
+
+#[test]
+fn missing_drivers_are_installed_from_the_list_of_hardware() {
+    let row = |state, is_asked_for| {
+        let mut pages = pages(Preferences {
+            hardware: vec![Part {
+                kind: PartKind::Graphics,
+                name: "Intel UHD".into(),
+                state: PartState::Works,
+            }],
+            drivers: Drivers {
+                missing: vec![Driver::IntelVideo],
+                records: Some(false),
+                is_asked_for,
+                ..Drivers::default()
+            },
+            system_update: Some(SystemUpdate {
+                state,
+                has_earlier: false,
+            }),
+            ..preferences()
+        });
+        open(&mut pages, &["Utilities", "Hardware"]);
+        let shown = labels(&pages);
+        assert_eq!(shown[1], "Recording the screen Not possible");
+        (shown[2].clone(), press(&mut pages, &[Down, Down, Confirm]))
+    };
+    let ask = Some(SettingsRequest::Drivers(DriverRequest::Ask));
+    let missing = || ("Drivers Not installed · 10 MB".to_owned(), ask.clone());
+    assert_eq!(row(UpdateState::Unknown, false), missing());
+    let (shown, asked) = row(UpdateState::Downloading(40), true);
+    assert_eq!(
+        (&*shown, asked),
+        ("Drivers Downloading 40%", Some(SettingsRequest::Refresh))
+    );
+    let failed = UpdateState::Failed(UpdateStep::Download);
+    let (shown, asked) = row(failed.clone(), true);
+    assert_eq!(
+        (&*shown, asked),
+        ("Drivers Could not be downloaded", ask.clone())
+    );
+    // That was an update.
+    assert_eq!(row(failed, false), missing());
+    let restart = SettingsRequest::EndComputer(Ending::Restart);
+    let (shown, asked) = row(UpdateState::Ready, true);
+    assert_eq!(
+        (&*shown, asked),
+        ("Drivers Restart to finish", Some(restart))
+    );
 }
 
 #[test]

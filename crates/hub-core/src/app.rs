@@ -46,6 +46,7 @@ use crate::library::{ContentKind, ItemDetails, ItemId, KeptItem, Library, Librar
 use crate::matches::{Candidate, Matches, Question};
 use crate::music::{Adding, MusicAction, NowPlaying};
 use crate::names::Names;
+use crate::network::Network;
 use crate::player::{
     ComicSettings, Mode, MusicSettings, Players, ReadingDirection, VideoSettings, scopes_of,
 };
@@ -54,6 +55,7 @@ use crate::progress::{Progress, Reached};
 use crate::query::{Collection, Group, GroupKind, Query};
 use crate::settings::{Listing, Looking, Preferences, SettingsPages, SettingsRequest};
 use crate::system::System;
+use crate::system_update::UpdateState;
 use crate::typing::Typing;
 use crate::view::{ViewEntry, ViewIcon, ViewJump, Zone};
 
@@ -312,6 +314,8 @@ pub struct AppState {
     settings: SettingsPages,
     /// The question that is asked, while [`Zone::Dialog`] has focus.
     asking: Option<Asking>,
+    /// Whether the user was asked about drivers, which is done once.
+    asked_for_drivers: bool,
     /// What an external player is playing. Nothing else reacts meanwhile.
     playing: Option<Playing>,
     /// The music that goes on while browsing.
@@ -367,6 +371,7 @@ impl AppState {
             shelf: 0,
             settings: SettingsPages::new(),
             asking: None,
+            asked_for_drivers: false,
             playing: None,
             music: None,
             music_focus: MusicAction::TOGGLE,
@@ -441,9 +446,11 @@ impl AppState {
         let translate = preferences.language != self.settings.language();
         let had_to_sign_in = self.has_to_sign_in();
         let tried_display = self.tries_display();
+        let had_drivers = self.has_new_drivers();
         self.settings.set_preferences(preferences);
         self.follow_sign_in(had_to_sign_in);
         self.follow_display(tried_display);
+        self.follow_drivers(had_drivers);
         if translate {
             self.update();
         }
@@ -491,6 +498,53 @@ impl AppState {
             (false, Some(About::KeepingDisplay)) => self.stop_asking(),
             _ => {}
         }
+    }
+
+    /// Whether drivers that were asked for wait for the computer to start again.
+    fn has_new_drivers(&self) -> bool {
+        let preferences = self.preferences();
+        let update = preferences.system_update.as_ref();
+        preferences.drivers.is_asked_for
+            && update.is_some_and(|update| update.state == UpdateState::Ready)
+    }
+
+    /// Asks once about drivers that are missing, as soon as they could be had, and once more when they are
+    /// there. Both are also in the settings.
+    fn follow_drivers(&mut self, had_new: bool) {
+        if self.asking.is_some() || self.is_playing() {
+            return;
+        }
+        if self.has_new_drivers() && !had_new {
+            return self.ask(About::DriversReady);
+        }
+        let Preferences {
+            network, drivers, ..
+        } = self.preferences();
+        let is_connected = network.as_ref().is_some_and(Network::is_connected);
+        // At the first start that is one of the things to choose from.
+        let is_time = is_connected && !drivers.is_refused && !self.settings.is_first_start();
+        if is_time && !self.asked_for_drivers {
+            self.ask_for_drivers();
+        }
+    }
+
+    /// Asks whether to install the drivers that are missing, if some are.
+    pub fn ask_for_drivers(&mut self) {
+        let Preferences {
+            drivers,
+            system_update,
+            ..
+        } = self.preferences();
+        // Then another system is being made, or waits already.
+        let is_busy = system_update
+            .as_ref()
+            .is_some_and(|update| update.state.is_under_way());
+        if drivers.missing.is_empty() || is_busy {
+            return;
+        }
+        let (which, size) = (drivers.missing.clone(), drivers.size());
+        self.asked_for_drivers = true;
+        self.ask(About::Drivers { which, size });
     }
 
     /// What is to be looked for, for what the user sees.
@@ -569,7 +623,7 @@ impl AppState {
     pub fn bios_question(&self) -> Option<&BiosQuestion> {
         match &self.asking.as_ref()?.about {
             About::Bios(question) => Some(question),
-            About::Leaving { .. } | About::SigningIn | About::KeepingDisplay => None,
+            _ => None,
         }
     }
 

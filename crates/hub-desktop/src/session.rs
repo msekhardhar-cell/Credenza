@@ -307,6 +307,11 @@ impl Session {
         self.sounds.play_music(state.tab_kind(), is_other);
     }
 
+    /// Asks whether to install the drivers that are missing.
+    pub fn ask_for_drivers(&self) {
+        self.hub.borrow_mut().ask_for_drivers();
+    }
+
     /// Shows what can be set up at the first start.
     pub fn open_first_start(&self) {
         self.hub.borrow_mut().open_first_start();

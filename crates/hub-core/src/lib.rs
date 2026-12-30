@@ -30,6 +30,7 @@ mod controls;
 pub mod cues;
 pub mod decor;
 mod display;
+mod drivers;
 mod drives;
 mod edits;
 mod emulator;
@@ -72,6 +73,7 @@ pub use collections::{CollectionChange, Collections, Contents, Member, Own, Play
 pub use conditions::{Conditions, Status};
 pub use controls::{Assigned, Buttons, Drawing, Handheld, Keys, Spot, can_be_assigned};
 pub use display::{Display, DisplayChoice, DisplayMode, DisplayRequest, Displays};
+pub use drivers::{Driver, DriverRequest, Drivers};
 pub use drives::{Drive, DriveNotice};
 pub use edits::{Edit, Edits, Field, Target};
 pub use emulator::{Emulator, GAME, Offer, RETROARCH, Upkeep};

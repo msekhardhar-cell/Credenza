@@ -38,7 +38,7 @@ It is there once there is a picture or a video, with the newest first.
 
 ## Limits
 
-- Videos need a graphics card that encodes H.264, through NVENC or VA-API. Pictures work without.
+- Videos need a graphics card that encodes H.264, through NVENC or VA-API. Pictures work without. On the [machine that is Credenza](./IMAGE.md#drivers), cards by Intel and AMD take a driver for that.
 - What is heard on the device chosen for the sound is in the video, music from other programs included.
 - What the system shows over Credenza is not in them, such as a notification.
 - A game for the PC that only knows X11 is not in them, as the desktop shows that and not Credenza.

@@ -30,10 +30,22 @@ pub enum UpdateState {
     Failed(UpdateStep),
 }
 
+impl UpdateState {
+    /// Whether another system is being made, or waits for the machine to start again.
+    pub(crate) fn is_under_way(&self) -> bool {
+        matches!(
+            self,
+            Self::Downloading(_) | Self::Installing(_) | Self::Ready
+        )
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum UpdateStep {
     Look,
     Download,
+    /// Finding what fits this version of the system: a driver can come some days after it.
+    Match,
     Install,
     GoBack,
 }

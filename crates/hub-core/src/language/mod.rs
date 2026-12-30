@@ -16,6 +16,7 @@ use hub_traits::{Control, Key};
 
 use crate::bluetooth::BluetoothTrouble;
 use crate::conditions::Status;
+use crate::drivers::Driver;
 use crate::drives::DriveNotice;
 use crate::edits::Field;
 use crate::hardware::{PartKind, PartState};
@@ -295,6 +296,21 @@ pub struct SettingsTexts {
     pub lacking: fn(usize) -> String,
     pub part: fn(PartKind) -> &'static str,
     pub part_state: fn(PartState) -> &'static str,
+    /// Making videos of the screen, and whether a graphics card here can.
+    pub recording: &'static str,
+    pub records: fn(bool) -> &'static str,
+    /// The row about drivers that are missing, and what it says with so many megabytes to download.
+    pub drivers: &'static str,
+    pub drivers_missing: fn(u32) -> String,
+    /// Whether to install these, with so many megabytes to download: what they are for, who makes them, and
+    /// under which license.
+    pub drivers_question: fn(&[Driver], u32) -> String,
+    /// Not to, and to do it.
+    pub drivers_options: [&'static str; 2],
+    /// They are installed, and work from the next start of the computer on.
+    pub drivers_ready: &'static str,
+    /// Later, and now.
+    pub drivers_ready_options: [&'static str; 2],
     /// What has a drive with this name ready to be taken out, while that goes on, and what came of it.
     pub take_out: fn(&str) -> String,
     pub drive_leaving: &'static str,

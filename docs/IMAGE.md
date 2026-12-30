@@ -8,7 +8,7 @@ Credenza: no desktop, no password, no command to type. On a computer with a desk
 ## What it needs
 
 - A 64-bit computer (x86-64) that starts by UEFI, as all have since about 2012.
-- Graphics by Intel or AMD. With a card by NVIDIA there is a picture, but the processor draws it, so films and older games at most.
+- Graphics by Intel or AMD. **AMD was not tried on a real card yet.** With a card by NVIDIA there is a picture, but the processor draws it, so films and older games at most.
 - A drive of 16 GB or more, and 4 GB of memory.
 
 ## Writing it
@@ -56,6 +56,15 @@ Plug in a USB stick or drive, and it is opened by itself.
 - H.264 is played by the OpenH264 Video Codec provided by Cisco Systems, Inc., which Credenza downloads from there. *Settings › Video* turns it off. Its license is in `/usr/share/licenses/credenza/openh264.txt`, and
   [here](../packaging/rpm/licenses/openh264.txt).
 
+## Drivers
+
+Everything needed to show a picture is there. Fedora leaves out what makes videos in H.264 on graphics cards, so for videos of the screen, cards by Intel and AMD need drivers from
+[RPM Fusion](https://rpmfusion.org), another collection of packages for Fedora. They are open source, and 10 to 15 MB to download.
+
+- Credenza asks once whether to install them. *Settings › Utilities › Hardware* has them too, and says whether the screen can be recorded.
+- They are installed like an update, see below, and work after a restart.
+- *Not out for this version yet* means that RPM Fusion has not followed the last update of Fedora. Try again after some days.
+
 ## Updating it
 
 *Settings › Utilities › Update the system* looks for updates of Credenza and of everything else. Choose it again to install them, and once more to restart. You can play meanwhile.
@@ -78,7 +87,7 @@ The same menu has *Before the last update*, for when Credenza runs and shows not
 
 ## What it is made of
 
-Packages of Fedora, unchanged, and those of Credenza. It is not made by the Fedora Project, which does not support it either. Each release has a list of all packages, whose source is in the
+Packages of Fedora, unchanged, and those of Credenza. Those of RPM Fusion are only there once you have agreed to that. It is not made by the Fedora Project, which does not support it either. Each release has a list of all packages, whose source is in the
 [repositories of Fedora](https://src.fedoraproject.org), and their licenses are in `/usr/share/licenses`.
 
 ## Making it

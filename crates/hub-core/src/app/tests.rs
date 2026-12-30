@@ -4,6 +4,7 @@ mod captures;
 mod cards;
 mod collections;
 mod display;
+mod drivers;
 mod input;
 mod menu;
 mod network;

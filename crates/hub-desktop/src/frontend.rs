@@ -13,9 +13,10 @@ use std::time::{Duration, Instant};
 use hub_browser::Browser;
 use hub_core::language::MessageTexts;
 use hub_core::{
-    BiosQuestion, BiosStage, ContentKind, Core, DisplayRequest, Drive, Edit, Emulator, Field,
-    Files, GameSettings, Group, InputStyle, KeptItem, Lack, Layout, Match, NetworkRequest,
-    Preferences, RETROARCH, Scope, Secret, Service, SettingsRequest, Target, Upkeep,
+    BiosQuestion, BiosStage, ContentKind, Core, DisplayRequest, Drive, DriverRequest, Edit,
+    Emulator, Field, Files, GameSettings, Group, InputStyle, KeptItem, Lack, Layout, Match,
+    NetworkRequest, Preferences, RETROARCH, Scope, Secret, Service, SettingsRequest, Target,
+    Upkeep,
 };
 use hub_display::images::own::OwnImages;
 use hub_display::theme::look::default_theme;
@@ -36,6 +37,7 @@ use crate::config::{Config, ConfigCommand, Setting};
 use crate::connections::Connections;
 use crate::dirs::Dirs;
 use crate::displays::Displays;
+use crate::drivers::Drivers;
 use crate::first_installs::FirstInstalls;
 use crate::folders;
 use crate::handoff::now;
@@ -108,6 +110,7 @@ pub struct Frontend {
     /// Whether the computer can be started again and turned off from here.
     ends_computer: Cell<bool>,
     /// What was last heard of the update of the machine, which is asked for from time to time.
+    drivers: Drivers,
     system_update: RefCell<Option<system_update::News>>,
     system_update_timer: slint::Timer,
     this: Weak<Self>,
@@ -188,6 +191,7 @@ impl Frontend {
             getting: RefCell::default(),
             restarts: Cell::default(),
             ends_computer: Cell::default(),
+            drivers: Drivers::look(),
             system_update: RefCell::default(),
             system_update_timer: slint::Timer::default(),
             this: this.clone(),
@@ -365,6 +369,7 @@ impl Frontend {
                     (self.texts().no_update)(&error)
                 }
             },
+            SettingsRequest::Drivers(request) => self.see_to_drivers(request),
             SettingsRequest::OpenBrowser => {
                 let plan = self.browser.as_ref().and_then(Browser::launch_plan);
                 if let Some(plan) = plan {
@@ -823,6 +828,9 @@ impl Frontend {
         let look = move || {
             if let Some(frontend) = this.upgrade() {
                 frontend.hear_of_system_update(system_update::look());
+                if frontend.drivers.follow() {
+                    frontend.refresh();
+                }
             }
         };
         look();
@@ -840,6 +848,29 @@ impl Frontend {
         if before.is_none() && news.is_some_and(|news| news.went_back) {
             self.session
                 .set_notice(self.storage.texts().settings.went_back);
+        }
+    }
+
+    /// Does what the user wants about drivers. Returns what to tell them.
+    fn see_to_drivers(&self, request: DriverRequest) -> String {
+        let done = match request {
+            DriverRequest::Ask => {
+                self.session.ask_for_drivers();
+                Ok(())
+            }
+            DriverRequest::Install => self.drivers.install(),
+            DriverRequest::Refuse => {
+                let missing = self.drivers.shown(&self.storage.settings.borrow()).missing;
+                self.storage.settings.borrow_mut().refuse(&missing);
+                Ok(())
+            }
+        };
+        match done {
+            Ok(()) => String::new(),
+            Err(error) => {
+                tracing::warn!(%error, "no drivers were installed");
+                (self.texts().no_update)(&error)
+            }
         }
     }
 
@@ -1436,6 +1467,7 @@ impl Frontend {
                 .as_ref()
                 .map(|news| news.update.clone()),
             hardware: hardware::look(),
+            drivers: self.drivers.shown(&self.storage.settings.borrow()),
             output: setup.output,
             ends_computer: self.ends_computer.get(),
             hidden: self.storage.hidden.borrow().clone(),

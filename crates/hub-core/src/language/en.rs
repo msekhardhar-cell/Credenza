@@ -18,6 +18,7 @@ fn all(names: &[&str]) -> String {
 }
 use crate::bluetooth::BluetoothTrouble;
 use crate::conditions::Status;
+use crate::drivers::Driver;
 use crate::drives::DriveNotice;
 use crate::edits::Field;
 use crate::hardware::{PartKind, PartState};
@@ -308,6 +309,7 @@ pub(super) const TEXTS: Texts = Texts {
             UpdateState::Ready => "Restart to finish".into(),
             UpdateState::Failed(UpdateStep::Look) => "Could not look for updates".into(),
             UpdateState::Failed(UpdateStep::Download) => "Could not be downloaded".into(),
+            UpdateState::Failed(UpdateStep::Match) => "Not out for this version yet".into(),
             UpdateState::Failed(UpdateStep::Install) => "Could not be installed".into(),
             UpdateState::Failed(UpdateStep::GoBack) => "Could not go back".into(),
         },
@@ -332,6 +334,27 @@ pub(super) const TEXTS: Texts = Texts {
             PartState::Replaced => "Drawn by the processor",
             PartState::NoDriver => "No driver",
         },
+        recording: "Recording the screen",
+        records: |can| if can { "Works" } else { "Not possible" },
+        drivers: "Drivers",
+        drivers_missing: |size| format!("Not installed · {size} MB"),
+        drivers_question: |which, size| {
+            let cards: Vec<_> = which
+                .iter()
+                .map(|driver| match driver {
+                    Driver::IntelVideo => "Intel",
+                    Driver::AmdVideo => "AMD",
+                })
+                .collect();
+            let cards = cards.join(" and ");
+            format!(
+                "Install the video drivers for {cards}, to record the screen? \
+                 {size} MB of open-source software from RPM Fusion, which is not part of Fedora."
+            )
+        },
+        drivers_options: ["Not now", "Install"],
+        drivers_ready: "The drivers are installed. They work once the computer has restarted.",
+        drivers_ready_options: ["Later", "Restart"],
         take_out: |drive| format!("Take out {drive}"),
         drive_leaving: "Finishing",
         drive_notice: |notice| match notice {

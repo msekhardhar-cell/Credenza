@@ -80,6 +80,14 @@ pub struct Recorder {
     thread: Option<JoinHandle<()>>,
 }
 
+/// Whether a graphics card here can make videos. It has to show that, which can take some seconds.
+pub fn can_record() -> bool {
+    #[cfg(target_os = "linux")]
+    return gstreamer::init().is_ok() && encoder::find().is_some();
+    #[cfg(not(target_os = "linux"))]
+    return false;
+}
+
 impl Recorder {
     /// One that tells `tell` what becomes of everything, on another thread. `screen` is where the
     /// compositor listens for Hub, if there is one. Nothing is opened before it is needed.

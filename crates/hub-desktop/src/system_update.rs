@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use hub_core::{SystemUpdate, UpdateRequest, UpdateState, UpdateStep};
+use hub_core::{Driver, SystemUpdate, UpdateRequest, UpdateState, UpdateStep};
 use serde::Deserialize;
 
 /// What `update-system` writes. It is there from the start of the machine on.
@@ -50,6 +50,16 @@ pub fn ask(request: UpdateRequest) -> Result<(), String> {
         UpdateRequest::GoBack => "back",
     };
     system::start(&format!("credenza-update@{what}.service"))
+}
+
+/// Has the machine install these drivers, in the way of an update. Returns why not.
+pub fn ask_for_drivers(drivers: &[Driver]) -> Result<(), String> {
+    system::start(&unit_of(drivers))
+}
+
+fn unit_of(drivers: &[Driver]) -> String {
+    let ids: String = drivers.iter().map(|it| format!("-{}", it.id())).collect();
+    format!("credenza-update@drivers{ids}.service")
 }
 
 #[derive(Deserialize)]
@@ -106,6 +116,7 @@ fn read(says: &[u8]) -> Result<News, serde_json::Error> {
         "failed" => UpdateState::Failed(match &*says.during {
             "check" => UpdateStep::Look,
             "download" => UpdateStep::Download,
+            "match" => UpdateStep::Match,
             "back" => UpdateStep::GoBack,
             _ => UpdateStep::Install,
         }),
@@ -192,9 +203,20 @@ mod tests {
     }
 
     #[test]
+    fn drivers_are_asked_for_by_their_names_in_order() {
+        // The rule of polkit knows no others.
+        let all = "credenza-update@drivers-intel-amd.service";
+        assert_eq!(unit_of(&Driver::ALL), all);
+        let one = unit_of(&[Driver::AmdVideo]);
+        assert_eq!(one, "credenza-update@drivers-amd.service");
+    }
+
+    #[test]
     fn a_failure_says_where() {
         let failed = state(r#"{"state":"failed","during":"download"}"#);
         assert_eq!(failed, UpdateState::Failed(UpdateStep::Download));
+        let failed = state(r#"{"state":"failed","during":"match"}"#);
+        assert_eq!(failed, UpdateState::Failed(UpdateStep::Match));
     }
 
     #[test]

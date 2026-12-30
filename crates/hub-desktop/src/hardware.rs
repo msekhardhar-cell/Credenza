@@ -25,8 +25,7 @@ pub fn look() -> Vec<Part> {
 
 /// The parts of the system in `root` that Hub can make use of, whether they have a driver or not.
 fn parts(root: &Path) -> Vec<Part> {
-    let cards = entries(&root.join("sys/bus/pci/devices"));
-    let cards = cards.into_iter().filter_map(|card| {
+    let cards = pci_devices(root).into_iter().filter_map(|card| {
         let kind = kind_of_card(&read(&card, "class"))?;
         let id = card.file_name()?.to_string_lossy().into_owned();
         let known = fs::read_to_string(root.join(format!("run/udev/data/+pci:{id}")));
@@ -62,6 +61,16 @@ fn part(at: &Path, kind: PartKind, name: String) -> Part {
         false => PartState::NoDriver,
     };
     Part { kind, name, state }
+}
+
+/// All that is on the PCI bus of the system in `root`.
+pub fn pci_devices(root: &Path) -> Vec<PathBuf> {
+    entries(&root.join("sys/bus/pci/devices"))
+}
+
+/// Whether that is the class of a graphics card.
+pub fn is_graphics(class: &str) -> bool {
+    kind_of_card(class) == Some(PartKind::Graphics)
 }
 
 /// What a card with this class of PCI is for.
@@ -103,7 +112,7 @@ fn entries(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// What the kernel says in the file `name`, or nothing.
-fn read(folder: &Path, name: &str) -> String {
+pub fn read(folder: &Path, name: &str) -> String {
     let said = fs::read_to_string(folder.join(name)).unwrap_or_default();
     said.trim().into()
 }

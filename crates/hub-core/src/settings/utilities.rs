@@ -2,6 +2,7 @@
 
 use crate::asking::Ending;
 use crate::browser::Browser;
+use crate::drivers::DriverRequest;
 use crate::hardware::PartState;
 use crate::system_update::{UpdateRequest, UpdateState};
 
@@ -109,7 +110,33 @@ impl SettingsPages {
             let words: Vec<_> = words.filter(|word| !word.is_empty()).collect();
             Row::new((texts.part)(part.kind), Action::Nothing).value(words.join(" · "))
         });
-        rows.collect()
+        let records = self.preferences.drivers.records.map(|records| {
+            let state = (texts.records)(records);
+            Row::new(texts.recording, Action::Nothing).value(state)
+        });
+        rows.chain(records).chain(self.drivers_row()).collect()
+    }
+
+    /// The drivers that are missing, or how far installing them is.
+    pub(super) fn drivers_row(&self) -> Option<Row> {
+        let texts = &self.texts().settings;
+        let drivers = &self.preferences.drivers;
+        if drivers.missing.is_empty() {
+            return None;
+        }
+        let state = self.preferences.system_update.as_ref();
+        let state = state.map_or(&UpdateState::Unknown, |update| &update.state);
+        let request = match state {
+            UpdateState::Ready => SettingsRequest::EndComputer(Ending::Restart),
+            state if state.is_under_way() => SettingsRequest::Refresh,
+            _ => SettingsRequest::Drivers(DriverRequest::Ask),
+        };
+        let has_failed = drivers.is_asked_for && matches!(state, UpdateState::Failed(_));
+        let value = match state.is_under_way() || has_failed {
+            true => (texts.update_state)(state),
+            false => (texts.drivers_missing)(drivers.size()),
+        };
+        Some(Row::new(texts.drivers, Action::Request(request)).value(value))
     }
 
     /// Whether there is a browser to open or to remove.

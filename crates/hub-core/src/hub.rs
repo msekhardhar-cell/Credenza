@@ -225,6 +225,12 @@ where
         self.renderer.present(&self.state.view());
     }
 
+    /// Asks whether to install drivers; see [`AppState::ask_for_drivers`].
+    pub fn ask_for_drivers(&mut self) {
+        self.state.ask_for_drivers();
+        self.renderer.present(&self.state.view());
+    }
+
     /// Asks nothing any more.
     pub fn stop_asking(&mut self) {
         self.state.stop_asking();

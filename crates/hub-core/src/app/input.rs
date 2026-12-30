@@ -3,10 +3,12 @@
 use hub_traits::{NavInput, Target as Pick, Way};
 
 use crate::asking::{
-    About, BiosQuestion, BiosStage, Ending, KEEP, LEAVE, RESTART, SIGN_IN, TURN_OFF,
+    About, BiosQuestion, BiosStage, Ending, INSTALL, KEEP, LEAVE, RESTART, RESTART_NOW, SIGN_IN,
+    TURN_OFF,
 };
 use crate::cues::Place;
 use crate::display::DisplayRequest;
+use crate::drivers::DriverRequest;
 use crate::edits::Target;
 use crate::layout::ViewType;
 use crate::music::MusicAction;
@@ -295,6 +297,18 @@ impl AppState {
                     };
                     return self.answer_about_display(request);
                 }
+                (About::Drivers { .. }, answer) => {
+                    let request = match answer {
+                        INSTALL => DriverRequest::Install,
+                        _ => DriverRequest::Refuse,
+                    };
+                    return self.answer_about_drivers(request);
+                }
+                (About::DriversReady, RESTART_NOW) => {
+                    self.stop_asking();
+                    let restart = SettingsRequest::EndComputer(Ending::Restart);
+                    return Some(Effect::Settings(restart));
+                }
                 (About::Bios(question), 0) if question.stage != BiosStage::Looking => {
                     let question = question.clone();
                     self.stop_asking();
@@ -305,10 +319,18 @@ impl AppState {
             NavInput::Back if matches!(asking.about, About::KeepingDisplay) => {
                 return self.answer_about_display(DisplayRequest::Back);
             }
+            NavInput::Back if matches!(asking.about, About::Drivers { .. }) => {
+                return self.answer_about_drivers(DriverRequest::Refuse);
+            }
             NavInput::Back => self.stop_asking(),
             _ => {}
         }
         None
+    }
+
+    fn answer_about_drivers(&mut self, request: DriverRequest) -> Option<Effect> {
+        self.stop_asking();
+        Some(Effect::Settings(SettingsRequest::Drivers(request)))
     }
 
     fn answer_about_display(&mut self, request: DisplayRequest) -> Option<Effect> {

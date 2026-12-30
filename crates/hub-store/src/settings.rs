@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use hub_core::{
-    ClockStyle, ContentKind, DateStyle, DisplayChoice, DisplayMode, FolderUse, GamepadStyle,
-    KeyLayout, KeyboardStyle, Language, Layout, MouseStyle, Music, MusicPlace, Output, PcGame,
-    Query, Service, TimeStyle, TimeZone, Vibration, Volumes,
+    ClockStyle, ContentKind, DateStyle, DisplayChoice, DisplayMode, Driver, FolderUse,
+    GamepadStyle, KeyLayout, KeyboardStyle, Language, Layout, MouseStyle, Music, MusicPlace,
+    Output, PcGame, Query, Service, TimeStyle, TimeZone, Vibration, Volumes,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,7 @@ const ACCENT: &str = "accent";
 const OVERLAY_KEY: &str = "overlay.key";
 const HAS_CODEC: &str = "video.openh264";
 const HAD_FIRST_START: &str = "first-start.over";
+const REFUSED_DRIVERS: &str = "drivers.refused";
 const CLOCK: &str = "time.format";
 const SHOWS_DATE: &str = "time.date";
 const DATE: &str = "time.date-format";
@@ -369,6 +370,21 @@ impl Settings {
         self.put_json(HAD_FIRST_START, Some(true));
     }
 
+    /// Whether the user does not want to be asked about any of these drivers.
+    pub fn refuses(&self, drivers: &[Driver]) -> bool {
+        let refused: Vec<String> = self.json(REFUSED_DRIVERS).unwrap_or_default();
+        let mut ids = drivers.iter().map(|driver| driver.id());
+        ids.all(|id| refused.iter().any(|refused| refused == id))
+    }
+
+    pub fn refuse(&mut self, drivers: &[Driver]) {
+        let mut refused: Vec<String> = self.json(REFUSED_DRIVERS).unwrap_or_default();
+        refused.extend(drivers.iter().map(|driver| driver.id().to_owned()));
+        refused.sort_unstable();
+        refused.dedup();
+        self.put_json(REFUSED_DRIVERS, Some(refused));
+    }
+
     /// How loud the sounds of the interface are, in percent.
     pub fn sound_volume(&self) -> Option<u32> {
         self.json(SOUND_VOLUME)
@@ -703,6 +719,7 @@ pub(crate) mod tests {
         assert!(settings.has_codec() && !settings.had_first_start());
         settings.set_codec(false);
         settings.end_first_start();
+        settings.refuse(&[Driver::IntelVideo]);
         let time = TimeStyle {
             clock: ClockStyle::Hours12,
             shows_date: true,
@@ -728,6 +745,9 @@ pub(crate) mod tests {
         assert_eq!((read.fullscreen(), read.size()), (Some(false), Some(90)));
         assert_eq!(read.accent(), Some([95, 208, 197]));
         assert!(read.had_first_start() && !read.has_codec());
+        assert!(read.refuses(&[Driver::IntelVideo]));
+        // Another card was put in.
+        assert!(!read.refuses(&Driver::ALL));
         assert_eq!(read.time(), time);
         let volumes = (read.sound_volume(), read.music_volume());
         assert_eq!(volumes, (Some(70), Some(0)));

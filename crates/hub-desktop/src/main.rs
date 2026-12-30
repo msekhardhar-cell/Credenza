@@ -40,6 +40,7 @@ mod console;
 mod covers;
 mod dirs;
 mod displays;
+mod drivers;
 mod enrichment;
 mod first_installs;
 mod folders;

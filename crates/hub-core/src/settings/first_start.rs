@@ -55,6 +55,7 @@ impl SettingsPages {
             rows.push(row.value(size.unwrap_or_default()).icon(ViewIcon::Display));
         }
         rows.push(self.output_row().icon(ViewIcon::Sound));
+        rows.extend(self.drivers_row().map(|row| row.icon(ViewIcon::Utilities)));
         let end = Row::new(texts.settings.first_start_over, Action::EndFirstStart);
         rows.push(end.icon(ViewIcon::Play));
         rows

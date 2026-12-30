@@ -1,5 +1,6 @@
 //! A question over everything else, which has to be answered before anything goes on.
 
+use crate::drivers::Driver;
 use crate::language::Texts;
 use crate::library::ItemId;
 use crate::system::System;
@@ -16,6 +17,13 @@ pub(crate) const KEEP: usize = 1;
 /// The answer that opens the page of the network, of the
 /// [`sign_in_options`](crate::language::NetworkTexts::sign_in_options).
 pub(crate) const SIGN_IN: usize = 1;
+
+/// The answer that installs drivers, of the
+/// [`drivers_options`](crate::language::SettingsTexts::drivers_options).
+pub(crate) const INSTALL: usize = 1;
+/// The answer that starts the computer again with them, of the
+/// [`drivers_ready_options`](crate::language::SettingsTexts::drivers_ready_options).
+pub(crate) const RESTART_NOW: usize = 1;
 
 /// What the computer is to do once Hub has ended (ADR-0097).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -69,6 +77,13 @@ pub(crate) enum About {
     SigningIn,
     /// Whether to go on with a display that is tried out.
     KeepingDisplay,
+    /// Whether to install these drivers, which are so large.
+    Drivers {
+        which: Vec<Driver>,
+        size: u32,
+    },
+    /// Whether to start the computer again, now that they are there.
+    DriversReady,
     Bios(BiosQuestion),
 }
 
@@ -92,6 +107,8 @@ impl Asking {
             } => &texts.leave_options[..RESTART],
             About::SigningIn => &texts.network.sign_in_options,
             About::KeepingDisplay => &texts.settings.keep_display_options,
+            About::Drivers { .. } => &texts.settings.drivers_options,
+            About::DriversReady => &texts.settings.drivers_ready_options,
             About::Bios(question) => match question.stage {
                 BiosStage::Looking => &texts.bios.looking_options,
                 BiosStage::Missing | BiosStage::NotThere => &texts.bios.options,
@@ -104,6 +121,8 @@ impl Asking {
             About::Leaving { .. } => texts.leave_question.into(),
             About::SigningIn => texts.network.sign_in_question.into(),
             About::KeepingDisplay => texts.settings.keep_display_question.into(),
+            About::Drivers { which, size } => (texts.settings.drivers_question)(which, *size),
+            About::DriversReady => texts.settings.drivers_ready.into(),
             About::Bios(question) => {
                 let title = match question.stage {
                     BiosStage::Looking => texts.bios.looking,
