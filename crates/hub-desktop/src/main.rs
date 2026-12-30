@@ -84,6 +84,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use hub_audio::Audio;
 use hub_display::theme::look;
 use hub_display::window::boot::Boot;
+use hub_store::OpenError;
 use hub_supervisor::{Backend, PlayerSupervisor};
 use hub_traits::NavInput;
 use slint_interpreter::{ComponentHandle, ComponentInstance};
@@ -98,6 +99,7 @@ use own_screen::{OnOwnScreen, OwnScreen};
 use remote::Asked;
 use session::Scan;
 use setup::Setup;
+use storage::Storage;
 
 /// How often to look what gamepads do.
 const POLL_EVERY: Duration = Duration::from_millis(16);
@@ -208,11 +210,11 @@ fn name_windows() {
 /// Runs Hub itself, with its data in the folder `data` if that is named, unless it runs already.
 fn run(started: Instant, start: Start, data: Option<PathBuf>) -> Result<After> {
     let windowed = start.fullscreen == Some(false);
-    let open_screen = || OwnScreen::open(&supervisor().0, windowed);
+    let open_screen = |display: Option<&str>| OwnScreen::open(&supervisor().0, windowed, display);
     let dirs = match Dirs::resolve(data) {
         Ok(dirs) => dirs,
         Err(error) => {
-            let screen = open_screen()?;
+            let screen = open_screen(None)?;
             name_windows();
             let error = recovery::say(error, windowed);
             screen.iter().for_each(|screen| screen.close());
@@ -226,10 +228,20 @@ fn run(started: Instant, start: Start, data: Option<PathBuf>) -> Result<After> {
     if let Asked::Answer(answer) = remote::ask(&dirs.bus_name, wanted)? {
         return cli::say(&answer?).map(|()| After::End);
     }
-    // Every window of Hub is on it, so it comes first.
-    let screen = open_screen().context("the screen cannot be had")?;
+    // Which display is chosen is in there, and the user is asked about it on the screen if there is a need.
+    let opened = recovery::open(&dirs.database, &dirs.own_images);
+    let displays = opened
+        .as_ref()
+        .ok()
+        .map(|it| it.settings.borrow().displays());
+    let display = displays.and_then(|displays| displays.display);
+    // Every window of Hub is on it.
+    let screen = open_screen(display.as_deref()).context("the screen cannot be had")?;
     tracing::debug!(elapsed = ?started.elapsed(), "own screen open");
-    let after = run_on(screen.clone(), (started, start), dirs);
+    if own_screen::is_all_there_is() {
+        system_update::say_what_draws(own_screen::is_by_processor());
+    }
+    let after = run_on(screen.clone(), (started, start), dirs, opened);
     screen.iter().for_each(|screen| screen.close());
     after
 }
@@ -239,10 +251,11 @@ fn run_on(
     screen: Option<Rc<OwnScreen>>,
     (started, start): (Instant, Start),
     dirs: Dirs,
+    opened: Result<Storage, OpenError>,
 ) -> Result<After> {
     let windowed = start.fullscreen == Some(false);
     name_windows();
-    let storage = recovery::open(&dirs.database, &dirs.own_images, windowed)?;
+    let storage = recovery::see_to(opened, (&dirs.database, &dirs.own_images), windowed)?;
     let mut setup = Setup::new(&storage.settings.borrow(), &dirs.default_roots);
     if let Some(fullscreen) = start.fullscreen {
         setup.display.fullscreen = fullscreen;

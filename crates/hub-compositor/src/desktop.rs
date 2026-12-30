@@ -13,8 +13,7 @@ use wayland_client::protocol::wl_output::{self, WlOutput};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 
-/// How the names begin of where displays are connected that are part of the machine.
-const BUILT_IN: [&str; 3] = ["eDP", "LVDS", "DSI"];
+use crate::displays::is_built_in;
 
 /// Says all displays there are, now and whenever these are others.
 pub fn displays() -> Result<Channel<Vec<Display>>> {
@@ -92,9 +91,10 @@ impl Heard {
             Some(Display {
                 id: port.clone(),
                 name: output.name.clone().unwrap_or_else(|| port.clone()),
-                built_in: BUILT_IN.iter().any(|begin| port.starts_with(begin)),
+                built_in: is_built_in(&port),
                 port,
                 modes: Vec::new(),
+                other_card: false,
             })
         });
         let mut displays: Vec<_> = displays.collect();

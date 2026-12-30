@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Asks the QEMU of vm.sh for something: qmp.py <socket> shot <file> <head> | key <keys>... | type <text> | <json>"""
+"""Asks the QEMU of vm.sh for something: qmp.py <socket> shot <file> <head | second> | key <keys>... | type <text> | <json>"""
 
 import json
 import socket
@@ -36,7 +36,9 @@ def main():
     machine = Machine(sys.argv[1])
     what, rest = sys.argv[2], sys.argv[3:]
     if what == "shot":
-        machine.ask("screendump", filename=rest[0], format="png", device="gpu", head=int(rest[1]))
+        is_second = rest[1] == "second"
+        device, head = ("second", 0) if is_second else ("gpu", int(rest[1]))
+        machine.ask("screendump", filename=rest[0], format="png", device=device, head=head)
     elif what == "key":
         for keys in rest:
             machine.press(keys)

@@ -3,11 +3,16 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use hub_core::DisplayChoice;
 use hub_players::compositor::{self, Said};
 
 use crate::own_screen::OwnScreen;
+
+/// How long the display to show on has to be at another graphics card before Hub goes there. Some televisions
+/// seem to be pulled out for a moment while they turn on.
+const GOES_AFTER: Duration = Duration::from_secs(2);
 
 /// The displays, and what is wanted of them.
 pub struct Displays {
@@ -20,6 +25,8 @@ pub struct Displays {
     tried: RefCell<DisplayChoice>,
     /// How large the picture was last, while there was one.
     size: Cell<Option<(u32, u32)>>,
+    /// Since when the one to show on is at another graphics card, if it is.
+    elsewhere: Cell<Option<Instant>>,
 }
 
 impl Displays {
@@ -30,15 +37,24 @@ impl Displays {
             told: RefCell::default(),
             tried: RefCell::default(),
             size: Cell::default(),
+            elsewhere: Cell::default(),
         }
     }
 
     /// Takes in what was `said`, if it is about them. Returns whether the picture has another size
     /// than before now.
     pub fn hear(&self, said: Said) -> bool {
-        let Said::Displays { all, shown, trial } = said else {
+        let Said::Displays {
+            all,
+            shown,
+            trial,
+            elsewhere,
+        } = said
+        else {
             return false;
         };
+        let since = self.elsewhere.get().unwrap_or_else(Instant::now);
+        self.elsewhere.set(elsewhere.then_some(since));
         if all.is_empty()
             && let Some(there) = &mut *self.there.borrow_mut()
         {
@@ -57,6 +73,12 @@ impl Displays {
         let was = self.size.get();
         self.size.set(size.or(was));
         size.is_some() && was.is_some() && size != was
+    }
+
+    /// Whether the one to show on is at another graphics card, for which Hub has to start anew (ADR-0105).
+    pub fn is_elsewhere(&self) -> bool {
+        let since = self.elsewhere.get();
+        since.is_some_and(|since| since.elapsed() >= GOES_AFTER)
     }
 
     /// The displays there are, of which this is the `choice`.

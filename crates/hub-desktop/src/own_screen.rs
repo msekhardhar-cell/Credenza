@@ -20,8 +20,8 @@ use crate::programs::own_program;
 const VARIABLE: &str = "CREDENZA_COMPOSITOR";
 /// Where programs look for a display.
 const DISPLAY: &str = "WAYLAND_DISPLAY";
-/// How long it has to open.
-const OPENS_WITHIN: Duration = Duration::from_secs(8);
+/// How long it has to open. At the start of a machine it may wait for the driver of the graphics card.
+const OPENS_WITHIN: Duration = Duration::from_secs(30);
 
 /// Where its displays are, if there is one. Set once, before anything else is opened.
 static PLACE: OnceLock<Place> = OnceLock::new();
@@ -141,8 +141,12 @@ pub struct OwnScreen {
 }
 
 impl OwnScreen {
-    /// Opens it, if it was [prepared](prepare).
-    pub fn open(supervisor: &PlayerSupervisor, windowed: bool) -> Result<Option<Rc<Self>>> {
+    /// Opens it, if it was [prepared](prepare), for the display with this id if one is chosen.
+    pub fn open(
+        supervisor: &PlayerSupervisor,
+        windowed: bool,
+        display: Option<&str>,
+    ) -> Result<Option<Rc<Self>>> {
         let Some(place) = PLACE.get() else {
             return Ok(None);
         };
@@ -152,7 +156,7 @@ impl OwnScreen {
             true if windowed => On::Window,
             true => On::Desktop,
         };
-        let plan = compositor::plan(&program, &place.folder, on);
+        let plan = compositor::plan(&program, &place.folder, on, display);
         let plan = plan.env(DISPLAY, &place.outside);
         let (sender, reports) = channel();
         // Nobody is left to tell once Hub has ended.

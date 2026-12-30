@@ -13,6 +13,8 @@
 mod arrow;
 mod backend;
 mod capture;
+#[cfg(feature = "direct")]
+mod cards;
 mod desktop;
 #[cfg(feature = "direct")]
 mod direct;
@@ -86,7 +88,7 @@ fn run(options: &Options) -> Result<()> {
     let handle = events.handle();
 
     let screen = match options.direct {
-        true => on_console(&events),
+        true => on_console(&events, options.display.as_deref()),
         false => in_window(&events, options.windowed),
     };
     let mut screen = match screen {
@@ -139,9 +141,9 @@ fn run(options: &Options) -> Result<()> {
     ended
 }
 
-/// Has the console, without a desktop.
-fn on_console(events: &EventLoop<'static, Screen>) -> Result<Screen> {
-    let direct = Direct::open(&events.handle())?;
+/// Has the console, without a desktop, to show on the display that is `chosen` if it can.
+fn on_console(events: &EventLoop<'static, Screen>, chosen: Option<&str>) -> Result<Screen> {
+    let direct = Direct::open(&events.handle(), chosen)?;
     let mut screen = Screen::new(Display::new()?, events, Backend::Direct(Box::new(direct)))?;
     // Nothing else could have the keyboard.
     screen.focus(true);

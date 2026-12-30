@@ -2,6 +2,7 @@
 //! memory, and libinput says what is done with the keyboard and the mouse. Who sits at the machine
 //! may have both, which logind sees to; it takes them away while another console is on.
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -9,7 +10,9 @@ use calloop::LoopHandle;
 use hub_pipe::compositor::{Display, DisplayMode};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
-use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, GbmBufferedSurface};
+use smithay::backend::drm::{
+    DrmDevice, DrmDeviceFd, DrmDeviceNotifier, DrmEvent, GbmBufferedSurface,
+};
 use smithay::backend::egl::{EGLContext, EGLDisplay};
 use smithay::backend::input::InputEvent;
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
@@ -19,20 +22,20 @@ use smithay::backend::renderer::element::{RenderElement, RenderElementStates};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
-use smithay::backend::udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu};
+use smithay::backend::udev::{UdevBackend, UdevEvent, all_gpus};
 use smithay::output::Mode as OutputMode;
-use smithay::reexports::drm::control::connector::{self, Interface};
+use smithay::reexports::drm::control::connector;
 use smithay::reexports::drm::control::{Device, Mode, ModeFlags, ModeTypeFlags, crtc, property};
 use smithay::reexports::input::event::{DeviceEvent, EventTrait};
 use smithay::reexports::input::{
     AccelProfile, Device as InputDevice, Event as InputEventOf, Libinput,
 };
 use smithay::reexports::rustix::fs::OFlags;
-use smithay::utils::{DeviceFd, Physical, Size};
+use smithay::utils::{Clock, DeviceFd, Monotonic, Physical, Size};
 
 use crate::backend::{Backend, MouseStyle, Shown};
-use crate::displays::{Looked, Wanted};
-use crate::edid;
+use crate::cards::{self, Card};
+use crate::displays::{Looked, There, Wanted};
 use crate::screen::Screen;
 
 /// How large the screen is taken to be while there is none.
@@ -41,6 +44,8 @@ const USUAL_SIZE: (i32, i32) = (1280, 720);
 const USUAL_TIME: Duration = Duration::from_micros(16_667);
 /// How the colors of a pixel are written, the best first. Every screen has one of these.
 const COLORS: [Fourcc; 2] = [Fourcc::Xrgb8888, Fourcc::Argb8888];
+/// How often to look whether the driver of the graphics card is there.
+const LOOK_EVERY: Duration = Duration::from_millis(50);
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 type Surface = GbmBufferedSurface<GbmAllocator<DrmDeviceFd>, ()>;
@@ -64,6 +69,14 @@ struct Lit {
 pub struct Direct {
     renderer: GlesRenderer,
     gbm: GbmDevice<DrmDeviceFd>,
+    /// What the kernel calls the graphics card.
+    card: String,
+    /// Those that could not be had.
+    broken: Vec<String>,
+    /// What is connected to the other cards.
+    others: Vec<Display>,
+    /// Whether the display that is wanted is among those.
+    is_elsewhere: bool,
     connected: Vec<Connected>,
     /// None while no display is connected, or it is not known yet which one is wanted.
     lit: Option<Lit>,
@@ -85,18 +98,21 @@ pub struct Direct {
     drm: DrmDevice,
 }
 
-impl Direct {
-    /// Takes the screen, the keyboard and the mouse of the console that this was started on.
-    pub fn open(events: &LoopHandle<'static, Screen>) -> Result<Self> {
-        let (mut session, notifier) =
-            LibSeatSession::new().context("it takes a login at the machine itself")?;
-        let seat = session.seat();
-        let card = primary_gpu(&seat).ok().flatten();
-        let card = card.or_else(|| all_gpus(&seat).ok()?.into_iter().next());
-        let card = card.context("there is no graphics card")?;
+/// A graphics card that can draw and show.
+struct Opened {
+    name: String,
+    drm: DrmDevice,
+    flips: DrmDeviceNotifier,
+    gbm: GbmDevice<DrmDeviceFd>,
+    renderer: GlesRenderer,
+}
+
+impl Opened {
+    fn new(session: &mut LibSeatSession, name: &str) -> Result<Self> {
+        let path = Path::new("/dev/dri").join(name);
         let flags = OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
-        let file = session.open(&card, flags);
-        let file = file.with_context(|| format!("cannot open {}", card.display()))?;
+        let file = session.open(&path, flags);
+        let file = file.with_context(|| format!("cannot open {}", path.display()))?;
         let file = DrmDeviceFd::new(DeviceFd::from(file));
         let (drm, flips) = DrmDevice::new(file.clone(), true)?;
         let gbm = GbmDevice::new(file)?;
@@ -106,7 +122,80 @@ impl Direct {
             let display = EGLDisplay::new(gbm.clone())?;
             GlesRenderer::new(EGLContext::new(&display)?)?
         };
-        tracing::info!(card = %card.display(), atomic = drm.is_atomic(), "drawing without a desktop");
+        Ok(Self {
+            name: name.into(),
+            drm,
+            flips,
+            gbm,
+            renderer,
+        })
+    }
+}
+
+/// The graphics cards of this `seat`, the best first for the display that is `chosen`.
+fn find_cards(seat: &str, chosen: Option<&str>) -> Vec<Card> {
+    let paths = all_gpus(seat).unwrap_or_else(|error| {
+        tracing::error!(%error, "the graphics cards are not known");
+        Vec::new()
+    });
+    let name = |path: PathBuf| Some(path.file_name()?.to_str()?.to_owned());
+    let names = paths.into_iter().filter_map(name);
+    let cards = names.map(|name| Card::read(Path::new(cards::PLACE), &name));
+    let mut cards: Vec<_> = cards.collect();
+    cards::sort(&mut cards, chosen);
+    cards
+}
+
+/// The same, once the driver of the best one is there. At the start of a machine that can come after this.
+fn wait_for_cards(seat: &str, chosen: Option<&str>) -> Vec<Card> {
+    let mut has_waited = false;
+    loop {
+        let cards = find_cards(seat, chosen);
+        // That clock begins when the machine starts.
+        let since_start = Clock::<Monotonic>::new().now().into();
+        if !cards::is_early(cards.first(), since_start) {
+            return cards;
+        }
+        if !std::mem::replace(&mut has_waited, true) {
+            tracing::info!("waiting for the driver of the graphics card");
+        }
+        std::thread::sleep(LOOK_EVERY);
+    }
+}
+
+impl Direct {
+    /// Takes the screen, the keyboard and the mouse of the console that this was started on. The graphics
+    /// card is the one of the display that is `chosen`, if that is there.
+    pub fn open(events: &LoopHandle<'static, Screen>, chosen: Option<&str>) -> Result<Self> {
+        let (mut session, notifier) =
+            LibSeatSession::new().context("it takes a login at the machine itself")?;
+        let seat = session.seat();
+        let mut broken = Vec::new();
+        let mut opened = None;
+        for card in wait_for_cards(&seat, chosen) {
+            match Opened::new(&mut session, &card.name) {
+                Ok(card) => {
+                    opened = Some(card);
+                    break;
+                }
+                Err(error) => {
+                    tracing::error!(
+                        card = card.name,
+                        "this graphics card cannot be had: {error:#}"
+                    );
+                    broken.push(card.name);
+                }
+            }
+        }
+        let opened = opened.context("there is no graphics card that shows anything")?;
+        let Opened {
+            name: card,
+            drm,
+            flips,
+            gbm,
+            renderer,
+        } = opened;
+        tracing::info!(card, atomic = drm.is_atomic(), "drawing without a desktop");
 
         let mut input = Libinput::new_with_udev(LibinputSessionInterface::from(session.clone()));
         let seated = input.udev_assign_seat(&seat);
@@ -142,9 +231,15 @@ impl Direct {
             screen.switched(matches!(event, SessionEvent::ActivateSession));
         });
         switched.map_err(|error| failed(error.to_string()))?;
-        let plugged = events.insert_source(UdevBackend::new(&seat)?, |event, (), screen| {
-            if let UdevEvent::Changed { .. } = event {
-                screen.look_again();
+        let own = drm.device_id();
+        let plugged = events.insert_source(UdevBackend::new(&seat)?, move |event, (), screen| {
+            match event {
+                // Nothing can be shown any more, nor can another card take over what is drawn (ADR-0104).
+                UdevEvent::Removed { device_id } if device_id == own => {
+                    tracing::error!("the graphics card is gone");
+                    screen.stop();
+                }
+                _ => screen.look_again(),
             }
         });
         plugged.map_err(|error| failed(error.to_string()))?;
@@ -152,6 +247,10 @@ impl Direct {
         Ok(Self {
             renderer,
             gbm,
+            card,
+            broken,
+            others: Vec::new(),
+            is_elsewhere: false,
             connected: Vec::new(),
             lit: None,
             tried: Vec::new(),
@@ -209,6 +308,8 @@ impl Direct {
             return Looked::default();
         }
         self.connected = self.find();
+        // After that, which has the kernel look again.
+        self.look_elsewhere(wanted.display.as_deref());
         let displays: Vec<_> = self.connected.iter().map(|it| it.display.clone()).collect();
         let attempts = wanted.attempts(&displays);
         let to_try: Vec<_> = attempts
@@ -270,11 +371,32 @@ impl Direct {
         }
     }
 
+    /// Finds out what is connected to other cards, and whether the display that is to show is there.
+    fn look_elsewhere(&mut self, chosen: Option<&str>) {
+        let mut cards = find_cards(&self.session.seat(), chosen);
+        cards.retain(|card| !self.broken.contains(&card.name));
+        self.is_elsewhere = cards::is_elsewhere(&cards, &self.card);
+        let others = cards.into_iter().filter(|card| card.name != self.card);
+        let others = others.flat_map(|card| card.displays).filter(|other| {
+            // One display can be plugged into both.
+            !self.connected.iter().any(|own| own.display.id == other.id)
+        });
+        self.others = others
+            .map(|display| Display {
+                other_card: true,
+                ..display
+            })
+            .collect();
+    }
+
     /// The displays there are, and which one shows, and how.
-    pub fn displays(&self) -> (Vec<Display>, Option<(String, DisplayMode)>) {
-        let all = self.connected.iter().map(|it| it.display.clone());
-        let shown = self.lit.as_ref().map(|lit| (lit.id.clone(), lit.mode));
-        (all.collect(), shown)
+    pub fn displays(&self) -> There {
+        let own = self.connected.iter().map(|it| &it.display);
+        There {
+            all: own.chain(&self.others).cloned().collect(),
+            shown: self.lit.as_ref().map(|lit| (lit.id.clone(), lit.mode)),
+            is_elsewhere: self.is_elsewhere,
+        }
     }
 
     /// The displays that are connected, by where they are.
@@ -287,26 +409,12 @@ impl Direct {
         let infos = infos.filter(|info| info.state() == connector::State::Connected);
         let mut all: Vec<Connected> = infos.map(|info| self.describe(&info)).collect();
         all.sort_by(|one, other| one.display.port.cmp(&other.display.port));
-        // Some makers give all of a model the same serial number.
-        for at in 1..all.len() {
-            let (before, rest) = all.split_at_mut(at);
-            let display = &mut rest[0].display;
-            if before.iter().any(|other| other.display.id == display.id) {
-                display.id = format!("{}@{}", display.id, display.port);
-            }
-        }
+        cards::tell_apart(all.iter_mut().map(|it| &mut it.display));
         all
     }
 
     fn describe(&self, info: &connector::Info) -> Connected {
         let port = format!("{}-{}", info.interface().as_str(), info.interface_id());
-        let said = self.edid(info.handle()).and_then(|edid| edid::read(&edid));
-        let (id, name) = match said {
-            Some(said) if said.has_serial => (said.id, said.name),
-            // Two of the same model are told apart by where they are.
-            Some(said) => (format!("{}@{port}", said.id), said.name),
-            None => (port.clone(), None),
-        };
         // One that shows every other line at a time is for old televisions, and most cards do not.
         let is_whole = |mode: &&Mode| !mode.flags().contains(ModeFlags::INTERLACE);
         let mut modes: Vec<_> = info.modes().iter().filter(is_whole).copied().collect();
@@ -322,14 +430,8 @@ impl Direct {
         Connected {
             connector: info.handle(),
             display: Display {
-                id,
-                name: name.unwrap_or_else(|| port.clone()),
-                port,
-                built_in: matches!(
-                    info.interface(),
-                    Interface::EmbeddedDisplayPort | Interface::LVDS | Interface::DSI
-                ),
                 modes: shown,
+                ..cards::display(port, self.edid(info.handle()).as_deref())
             },
             modes,
         }

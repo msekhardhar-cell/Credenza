@@ -590,6 +590,19 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Tried* in a virtual machine without a desktop: a game, a video, a comic and music, each with Hub killed, with the compositor killed and with Credenza left. Nothing was left after 1.2 seconds, and
     the state of the game was there each time. An update whose Hub ends at once was undone after its first start.
     With the Flatpak in GNOME: the same with a game and a video, and a game that crashed brought Hub back with a message. *Not tried:* the emulators beside RetroArch, and games for the PC.
+- **0105 — The graphics card that has the display does all the work** without a desktop: Hub, games and videos (`cards.rs`). No picture goes from one card to another.
+  Of several cards with displays it is the one of the display that is chosen, then one that is plugged in, then the one in the processor.
+  - *Why not the faster card for games, as notebooks do it:* that takes a way for pictures between each two makers, and the player can only be on one of them. *Cost:* where the socket belongs to the
+    weaker card, games run on that.
+  - Another card takes another compositor, so Hub starts anew: when a display of it is chosen, and when the display that shows is pulled out and another card has one. Not while something is played,
+    and only after two seconds, as some televisions seem to be pulled out for a moment. What the compositor needs for its choice is in the database, which is therefore opened before the screen.
+  - The other cards are read from `/sys` and not opened, so that one that sleeps goes on doing that.
+  - *The picture that the firmware left* (`simpledrm`) is no card: it is gone once the driver of the real one is there, and the picture stood still. Hub waits for that driver, until 20 seconds after the
+    machine started. Then it takes what there is, and the processor draws.
+  - *A card that is gone* ends the compositor, and so everything (ADR-0104).
+  - *An update after which the processor draws, and a card did before,* is undone (ADR-0103). Hub says in a file which of them it is.
+  - Two cards that are both plugged in are not supported: it takes one of them by the same rule, and nobody tries that.
+  - *Tried* with virtual cards only: a late driver, none at all, two cards, one that is taken away, and such an update.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

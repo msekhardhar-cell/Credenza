@@ -11,8 +11,16 @@ use hub_pipe::compositor::{Display, DisplayMode, Said, TRIAL};
 
 use crate::screen::Screen;
 
+/// How the names begin of where displays are connected that are part of the machine.
+const BUILT_IN: [&str; 3] = ["eDP-", "LVDS-", "DSI-"];
+
 /// How long Hub has to say what is wanted, before the first display is turned on without that.
 pub const SAID_WITHIN: Duration = Duration::from_millis(500);
+
+/// Whether a display at this `port` is a part of the machine.
+pub fn is_built_in(port: &str) -> bool {
+    BUILT_IN.iter().any(|begin| port.starts_with(begin))
+}
 
 /// What the user wants.
 #[derive(Clone, PartialEq, Default, Debug)]
@@ -61,6 +69,16 @@ fn nearest(wanted: DisplayMode, modes: &[DisplayMode]) -> Option<DisplayMode> {
         .filter(same)
         .min_by_key(|mode| far(mode))
         .copied()
+}
+
+/// The displays there are.
+#[derive(Default)]
+pub struct There {
+    pub all: Vec<Display>,
+    /// Which one shows, and how, if that is known.
+    pub shown: Option<(String, DisplayMode)>,
+    /// Whether the one that is wanted is at another graphics card.
+    pub is_elsewhere: bool,
 }
 
 /// What came of looking for a display.
@@ -156,9 +174,18 @@ impl Screen {
     }
 
     fn tell_displays(&mut self) {
-        let (all, shown) = self.backend.displays();
+        let There {
+            all,
+            shown,
+            is_elsewhere,
+        } = self.backend.displays();
         let trial = self.wishes.trial.is_some();
-        let said = Said::Displays { all, shown, trial };
+        let said = Said::Displays {
+            all,
+            shown,
+            trial,
+            elsewhere: is_elsewhere,
+        };
         if let Some(pipe) = &self.pipe
             && self.wishes.told.as_ref() != Some(&said)
         {
@@ -192,6 +219,7 @@ mod tests {
             port: id.into(),
             built_in,
             modes: modes.into(),
+            other_card: false,
         }
     }
 

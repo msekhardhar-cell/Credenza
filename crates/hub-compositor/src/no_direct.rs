@@ -9,17 +9,15 @@ use smithay::backend::renderer::element::RenderElement;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::utils::{Physical, Size};
 
-use hub_pipe::compositor::{Display, DisplayMode};
-
 use crate::backend::{MouseStyle, Shown};
-use crate::displays::{Looked, Wanted};
+use crate::displays::{Looked, There, Wanted};
 use crate::screen::Screen;
 
 /// Which there cannot be.
 pub enum Direct {}
 
 impl Direct {
-    pub fn open(_: &LoopHandle<'static, Screen>) -> Result<Self> {
+    pub fn open(_: &LoopHandle<'static, Screen>, _: Option<&str>) -> Result<Self> {
         bail!("this build of Credenza needs a desktop");
     }
 
@@ -33,7 +31,7 @@ impl Direct {
         match *self {}
     }
 
-    pub fn displays(&self) -> (Vec<Display>, Option<(String, DisplayMode)>) {
+    pub fn displays(&self) -> There {
         match *self {}
     }
 

@@ -62,6 +62,10 @@ pub struct Display {
     /// What it can show, the one it prefers first. None on a desktop, which sees to that.
     #[serde(default)]
     pub modes: Vec<DisplayMode>,
+    /// Whether it is plugged into another graphics card than the one that draws. How it can show
+    /// something is not known then.
+    #[serde(default)]
+    pub other_card: bool,
 }
 
 /// What Hub asks the compositor for.
@@ -140,6 +144,10 @@ pub enum Said {
         /// Whether that is on trial.
         #[serde(default)]
         trial: bool,
+        /// Whether the one to show on is at another graphics card. One card does all the work, so
+        /// that takes a compositor that is started anew.
+        #[serde(default)]
+        elsewhere: bool,
     },
     /// The player shows something.
     Shown,

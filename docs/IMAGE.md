@@ -62,6 +62,7 @@ Plug in a USB stick or drive, and it is opened by itself.
 
 - The update is made in a copy, so nothing happens if the power goes or the network breaks off.
 - If Credenza does not run after it, the computer goes back to how it was before, by itself. If the screen stays black for some minutes, turn the computer off and on again.
+- The same happens if the graphics card does not draw any more after it.
 - *Undo the last update* is for one that works, but not as you like. Your content and settings stay in both cases.
 - Known networks and paired gamepads stay too.
 

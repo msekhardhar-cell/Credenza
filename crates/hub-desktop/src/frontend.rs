@@ -239,6 +239,12 @@ impl Frontend {
         self.restarts.get()
     }
 
+    /// Has Hub start anew.
+    fn restart(&self) {
+        self.restarts.set(true);
+        let _ = slint::quit_event_loop();
+    }
+
     /// The window and its themes.
     pub fn appearance(&self) -> &Appearance {
         &self.appearance
@@ -444,8 +450,7 @@ impl Frontend {
                 String::new()
             }
             SettingsRequest::Restart => {
-                self.restarts.set(true);
-                let _ = slint::quit_event_loop();
+                self.restart();
                 String::new()
             }
             SettingsRequest::EndComputer(ending) => {
@@ -867,6 +872,16 @@ impl Frontend {
         }
         let choice = self.storage.settings.borrow().displays();
         self.session.set_displays(self.displays.there(choice));
+    }
+
+    /// Goes to the graphics card that has the display to show on, if that is another one and nothing is
+    /// played.
+    pub fn follow_display(&self) {
+        let goes = self.displays.is_elsewhere() && !self.session.is_playing();
+        if goes && !self.restarts() {
+            tracing::info!("the display is at another graphics card");
+            self.restart();
+        }
     }
 
     /// Opens the page that the network wants to be seen before anything else, in the browser that

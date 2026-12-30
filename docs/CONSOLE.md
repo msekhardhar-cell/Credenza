@@ -28,6 +28,9 @@ prefers. Displays can be plugged in and out while something is played. If there 
 *Settings › Display* has another one, another resolution or another refresh rate. It asks whether to keep that, and goes back after 15 seconds if nobody answers, as you may not see anything then. What you choose is
 used again whenever that display is plugged in. A video of the screen that is being recorded ends when the resolution changes, and is saved.
 
+With a graphics card beside the one in the processor, the one that the display is plugged into does all the work, so games are as fast as that one is. If both have a display, it is the one you
+choose in *Settings › Display*, or else that of the card that is plugged in. Credenza starts anew to go from one card to the other, which it never does while something is played.
+
 ## Keyboard, mouse and gamepads
 
 *Settings › Input* has the layout of the keyboard, which is that of the system at first, how keys repeat, and how the mouse is. The dead zone and
@@ -62,4 +65,4 @@ name and a certificate, are in the list but cannot be joined here. An address of
 - Suspending, and turning the display off when nobody is there.
 - Programs that only know X11: there is nothing to show them.
 - HDR, and more than one display at a time.
-- Displays that are connected to a second graphics card, as some sockets of notebooks are.
+- Two graphics cards that are both plugged in. One beside the one in the processor works.

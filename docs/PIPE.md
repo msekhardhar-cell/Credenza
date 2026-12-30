@@ -85,11 +85,11 @@ It has no messages of its own. Told to end, it stops copying and deletes what is
 | Hub | `mouse` | `speed`, `accelerates`, `scroll`, `natural`, `left_handed` | How each mouse is. Only without a desktop. `speed` is from -5 to 5, and `scroll` in percent |
 | Program | `listens` | `by_processor` | Windows can come. `by_processor` if there is no graphics card that draws |
 | Program | `fails` | `why` | There is no screen to be had. It ends |
-| Program | `displays` | `all`, `shown`, `trial` | What there is to show on, whenever that is something else. Each has `id`, `name`, `port`, `built_in` and `modes`, the one it prefers first; a desktop does not tell the modes. `shown` is the id of the one that shows, and its mode, and `trial` whether that is on trial |
+| Program | `displays` | `all`, `shown`, `trial`, `elsewhere` | What there is to show on, whenever that is something else. Each has `id`, `name`, `port`, `built_in`, `modes`, the one it prefers first, and `other_card`, if it is plugged into another graphics card than the one that draws; the modes are not told for those, nor by a desktop. `shown` is the id of the one that shows, and its mode, and `trial` whether that is on trial. `elsewhere` if the one to show on is at another graphics card, which takes a compositor that is started anew |
 | Program | `shown` | | The player shows something, for the first time since `plays` |
 | Program | `overlay` | | Shift+Tab was pressed |
 
-It starts nothing. With `--direct` it has the screen itself, without a desktop ([`CONSOLE.md`](./CONSOLE.md)). In the folder that `--folder` names there is a Wayland display for each layer, from the back to the front:
+It starts nothing. With `--direct` it has the screen itself, without a desktop ([`CONSOLE.md`](./CONSOLE.md)), and `--display` names the display that is chosen, by which the graphics card is. In the folder that `--folder` names there is a Wayland display for each layer, from the back to the front:
 
 | Display | Whose windows |
 |---|---|

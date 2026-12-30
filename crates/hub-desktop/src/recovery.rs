@@ -45,12 +45,21 @@ fn made(copy: &Backup) -> String {
     format!("{} {}", style.day(&made, texts), style.time(&made, texts))
 }
 
-/// Opens the database at `path`, with the user's images in `images`. If it cannot be used, the user is asked what to do, in a
+/// Opens the database at `path`, with the user's images in `images`.
+pub fn open(path: &Path, images: &Path) -> Result<Storage, OpenError> {
+    // A command may have it for a moment.
+    patiently(|| Storage::open(path, images))
+}
+
+/// What there is to use, once it was `opened`. If it cannot be used, the user is asked what to do, in a
 /// window or, unless `windowed`, on the whole screen. An error means to quit.
-pub fn open(path: &Path, images: &Path, windowed: bool) -> Result<Storage> {
+pub fn see_to(
+    mut opened: Result<Storage, OpenError>,
+    (path, images): (&Path, &Path),
+    windowed: bool,
+) -> Result<Storage> {
     loop {
-        // A command may have it for a moment.
-        let error = match patiently(|| Storage::open(path, images)) {
+        let error = match opened {
             Ok(storage) => return Ok(storage),
             Err(error) => error,
         };
@@ -79,6 +88,7 @@ pub fn open(path: &Path, images: &Path, windowed: bool) -> Result<Storage> {
                 return Err(error).with_context(|| format!("cannot use {}", path.display()));
             }
         }
+        opened = open(path, images);
     }
 }
 

@@ -16,6 +16,8 @@ efi=/boot/efi
 # "new" is an update that has not started yet, "tried" one that has, "kept" one that works, and "undone" one that is to
 # go. grub-start.cfg reads it.
 trials=$efi/EFI/credenza/trial.env
+# Whether the graphics card drew before the last update: "card" or "processor", as Credenza says in a file of the same name.
+drew=/var/lib/credenza/graphics
 # How long Credenza has to run, in seconds, for an update to be kept.
 proven=60
 
@@ -121,6 +123,7 @@ install() {
     follow_start
     umount "$next"
 
+    keep_drew
     drop root-previous
     rename root-next root-previous
     # Before, as an old system on trial does no harm, and a new one without a trial could.
@@ -129,6 +132,17 @@ install() {
     dnf5 -q clean packages || true
     tell ready
 }
+
+# What Credenza says about what draws, if it runs.
+draws() { cat "/run/user/$(id -u credenza)/credenza-graphics" 2>/dev/null || true; }
+
+keep_drew() {
+    mkdir -p "${drew%/*}"
+    draws >"$drew"
+}
+
+# Whether the update has taken the driver of the graphics card away. Credenza runs then, but hardly.
+is_slower() { [ "$(cat "$drew" 2>/dev/null)" = card ] && [ "$(draws)" = processor ]; }
 
 # Whether the copy has all that it takes to start.
 is_whole() {
@@ -211,14 +225,15 @@ trial() {
         wait $!
         age=$(age)
         age=${age:-0}
-        if [ "$age" -ge "$proven" ]; then
+        if [ -e "$gave_up" ] || is_slower; then
+            echo "it does not"
+            trap - TERM
+            systemctl reboot
+            return
+        elif [ "$age" -ge "$proven" ]; then
             trap - TERM
             decide kept
             echo "it does"
-            return
-        elif [ -e "$gave_up" ]; then
-            echo "it does not"
-            systemctl reboot
             return
         fi
     done

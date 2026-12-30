@@ -10,6 +10,20 @@ use serde::Deserialize;
 /// What `update-system` writes. It is there from the start of the machine on.
 const SAYS: &str = "/run/credenza/update.json";
 
+/// Where Hub says what draws, below the folder of the session. An update after which no graphics card does that
+/// any more is undone.
+const DRAWS: &str = "credenza-graphics";
+
+/// Says whether the processor has to draw, where the machine is updated from here.
+pub fn say_what_draws(by_processor: bool) {
+    let folder = std::env::var_os("XDG_RUNTIME_DIR").filter(|_| Path::new(SAYS).exists());
+    let Some(folder) = folder else { return };
+    let what = if by_processor { "processor" } else { "card" };
+    if let Err(error) = fs::write(Path::new(&folder).join(DRAWS), what) {
+        tracing::warn!(%error, "an update could take the driver of the graphics card away unnoticed");
+    }
+}
+
 /// What the machine says about its updates.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct News {

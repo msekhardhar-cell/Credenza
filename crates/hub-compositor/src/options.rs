@@ -6,12 +6,13 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 
 pub const USAGE: &str = "\
-Usage: hub-compositor [--windowed | --direct] --folder <path>
+Usage: hub-compositor [--windowed | --direct [--display <id>]] --folder <path>
 
 Shows Credenza and the programs that it opens in one window, or without a desktop.
 
   --windowed       in a window rather than on the whole screen
   --direct         on the console it is started from, where there is no desktop
+  --display <id>   the display to show on, if it is there
   --folder <path>  where programs find it: there are the displays \"hub\", \"around\",
                    \"player\" and \"over\" in there, for WAYLAND_DISPLAY
 
@@ -21,6 +22,8 @@ It speaks with Credenza over the standard input and output.";
 pub struct Options {
     pub windowed: bool,
     pub direct: bool,
+    /// The id of the display that is chosen, by which the graphics card is.
+    pub display: Option<String>,
     /// Where the sockets are.
     pub folder: PathBuf,
 }
@@ -28,11 +31,16 @@ pub struct Options {
 impl Options {
     pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Self> {
         let mut arguments = arguments.into_iter();
-        let (mut windowed, mut direct, mut folder) = (false, false, None);
+        let (mut windowed, mut direct) = (false, false);
+        let (mut display, mut folder) = (None, None);
         while let Some(option) = arguments.next() {
             match option.to_str() {
                 Some("--windowed") => windowed = true,
                 Some("--direct") => direct = true,
+                Some("--display") => {
+                    let id = arguments.next().and_then(|id| id.into_string().ok());
+                    display = Some(id.context("no display is named")?);
+                }
                 Some("--folder") => {
                     let path = arguments.next().map(PathBuf::from);
                     let path = path.filter(|path| path.is_absolute());
@@ -45,9 +53,13 @@ impl Options {
         if windowed && direct {
             bail!("without a desktop there is no window");
         }
+        if display.is_some() && !direct {
+            bail!("the desktop has the displays");
+        }
         Ok(Self {
             windowed,
             direct,
+            display,
             folder,
         })
     }
@@ -66,6 +78,7 @@ mod tests {
         let options = |windowed, direct| Options {
             windowed,
             direct,
+            display: None,
             folder: "/run/a".into(),
         };
         assert_eq!(typed("--folder /run/a").unwrap(), options(false, false));
@@ -77,7 +90,11 @@ mod tests {
             typed("--direct --folder /run/a").unwrap(),
             options(false, true)
         );
+        let chosen = typed("--direct --display SAM-1 --folder /run/a").unwrap();
+        assert_eq!(chosen.display.as_deref(), Some("SAM-1"));
         for wrong in [
+            "--direct --folder /a --display",
+            "--display SAM-1 --folder /a",
             "",
             "--windowed",
             "--folder",

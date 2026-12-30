@@ -13,10 +13,10 @@ use smithay::reexports::winit::dpi::PhysicalPosition;
 use smithay::reexports::winit::window::{CursorGrabMode, Fullscreen, Window};
 use smithay::utils::{Logical, Physical, Point, Size, Transform};
 
-use hub_pipe::compositor::{Display, DisplayMode};
+use hub_pipe::compositor::Display;
 
 use crate::direct::Direct;
-use crate::displays::{Looked, Wanted};
+use crate::displays::{Looked, There, Wanted};
 
 /// What Mesa calls itself where it draws by the processor.
 const PROCESSORS: [&str; 2] = ["llvmpipe", "softpipe"];
@@ -214,9 +214,12 @@ impl Backend {
     }
 
     /// The displays there are, and which one shows, and how, if that is known.
-    pub fn displays(&self) -> (Vec<Display>, Option<(String, DisplayMode)>) {
+    pub fn displays(&self) -> There {
         match self {
-            Self::Window(window) => (window.displays.clone(), None),
+            Self::Window(window) => There {
+                all: window.displays.clone(),
+                ..There::default()
+            },
             Self::Direct(direct) => direct.displays(),
         }
     }

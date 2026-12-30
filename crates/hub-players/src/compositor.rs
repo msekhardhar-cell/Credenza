@@ -36,15 +36,18 @@ pub enum On {
     Console,
 }
 
-/// How to start the `compositor`, which opens its displays in this `folder`.
-pub fn plan(compositor: &Path, folder: &Path, on: On) -> LaunchPlan {
+/// How to start the `compositor`, which opens its displays in this `folder`. On the console the `display` that
+/// is chosen says which graphics card does the work.
+pub fn plan(compositor: &Path, folder: &Path, on: On, display: Option<&str>) -> LaunchPlan {
     let option = match on {
         On::Desktop => None,
         On::Window => Some("--windowed"),
         On::Console => Some("--direct"),
     };
+    let display = display.filter(|_| on == On::Console);
     let plan = LaunchPlan::new(compositor)
         .args(option)
+        .args(display.into_iter().flat_map(|id| ["--display", id]))
         .arg("--folder")
         .arg(folder);
     plan.piped(hub_pipe::quit())
@@ -168,6 +171,7 @@ pub fn display(said: pipe::Display) -> Display {
         name: said.name,
         port: said.port,
         is_built_in: said.built_in,
+        is_at_other_card: said.other_card,
         modes: said.modes.into_iter().map(mode).collect(),
     }
 }
@@ -192,9 +196,15 @@ mod tests {
 
     #[test]
     fn it_is_told_where_programs_look_for_it() {
-        let plan = plan("hub-compositor".as_ref(), "/run/a".as_ref(), On::Window);
-        assert_eq!(plan.args_slice(), ["--windowed", "--folder", "/run/a"]);
-        assert!(plan.pipe().is_some());
+        let on = |on| plan("hub-compositor".as_ref(), "/run/a".as_ref(), on, Some("TV"));
+        let window = on(On::Window);
+        assert_eq!(window.args_slice(), ["--windowed", "--folder", "/run/a"]);
+        assert!(window.pipe().is_some());
+        let console = on(On::Console);
+        assert_eq!(
+            console.args_slice(),
+            ["--direct", "--display", "TV", "--folder", "/run/a"]
+        );
     }
 
     #[test]

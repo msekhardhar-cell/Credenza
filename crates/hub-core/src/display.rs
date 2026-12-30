@@ -25,6 +25,8 @@ pub struct Display {
     pub is_built_in: bool,
     /// What it can show, the one it prefers first. None on a desktop, which sees to that.
     pub modes: Vec<DisplayMode>,
+    /// Whether another graphics card has it than the one that draws now.
+    pub is_at_other_card: bool,
 }
 
 /// What the user wants of displays, whether they are connected or not.
@@ -92,10 +94,19 @@ impl Displays {
 
     /// What to ask for, to have this display shown on, or the best one.
     pub(crate) fn on(&self, display: Option<&Display>) -> DisplayRequest {
-        self.ask(DisplayChoice {
+        let choice = DisplayChoice {
             display: display.map(|display| display.id.clone()),
             ..self.choice.clone()
-        })
+        };
+        let may_be_at_other_card = match display {
+            Some(display) => display.is_at_other_card,
+            None => self.all.iter().any(|display| display.is_at_other_card),
+        };
+        // Hub starts anew for that, and nothing would be left of a trial.
+        match may_be_at_other_card {
+            true => DisplayRequest::Set(choice),
+            false => self.ask(choice),
+        }
     }
 
     /// What to ask for, to have `display` show something in this `mode`.
@@ -162,6 +173,7 @@ pub(crate) mod tests {
             port: "HDMI-A-1".into(),
             is_built_in: false,
             modes: vec![UHD, HD, FAST, mode(1920, 1080, 50_000)],
+            is_at_other_card: false,
         };
         let panel = Display {
             id: "panel".into(),
@@ -222,5 +234,16 @@ pub(crate) mod tests {
         displays.choice = choice(Some("tv"), &[]);
         // Which one that is, is not known here.
         assert_eq!(displays.on(None), DisplayRequest::Try(choice(None, &[])));
+    }
+
+    #[test]
+    fn a_display_of_another_card_cannot_be_tried() {
+        let mut displays = displays(UHD);
+        displays.choice = choice(Some("tv"), &[]);
+        displays.all[1].is_at_other_card = true;
+        let panel = displays.all[1].clone();
+        let set = DisplayRequest::Set;
+        assert_eq!(displays.on(Some(&panel)), set(choice(Some("panel"), &[])));
+        assert_eq!(displays.on(None), set(choice(None, &[])));
     }
 }

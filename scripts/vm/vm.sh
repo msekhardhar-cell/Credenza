@@ -12,9 +12,9 @@
 #   vm.sh sync <list> <from>  copies the files in this list from below a folder to the same place in the machine
 #   vm.sh install [build]      copies the programs that build.sh made, and the RetroArch in target/, to ~/credenza
 #   vm.sh console <command>   types it at the first console, where the user is logged in, and presses Enter
-#   vm.sh shot <file.png> [head]   takes a picture of what its screen shows
-#   vm.sh plug <1 | 2> [size]  plugs one of its two displays in, which prefers this size, such as 1920x1080
-#   vm.sh pull <1 | 2>        pulls it out. At first there is only the first one
+#   vm.sh shot <file.png> [head]   takes a picture of what its screen shows, or that of the "second" card
+#   vm.sh plug <1 | 2 | 3> [size]  plugs one of its displays in, which prefers this size, such as 1920x1080
+#   vm.sh pull <1 | 2 | 3>      pulls it out. At first there is only the first one
 #   vm.sh key <keys>...       presses keys, by the names of QEMU, such as ret or ctrl-alt-f2
 #   vm.sh type <text>         types small letters, digits and a few signs
 #   vm.sh qmp <json>          asks QEMU itself
@@ -22,6 +22,7 @@
 #   vm.sh fresh               forgets all that was done since "create" or "keep"
 #
 # VM_GPU has another graphics card than the usual one, which can only be drawn on by the processor.
+# VM_SECOND=yes puts a second one into the machine as it starts, with a display that is plugged in and out as number 3.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 # One machine and one build for all worktrees.
@@ -57,11 +58,18 @@ wait_for() {
 }
 start() {
     if runs; then return; fi
+    local second=()
+    if [ -n "${VM_SECOND:-}" ]; then
+        # On a bus of its own, as in a slot.
+        second=(-device pcie-root-port,id=slot1,chassis=1
+            -device '{"driver":"virtio-gpu-pci","id":"second","bus":"slot1","xres":1600,"yres":900,"outputs":[{"name":"Beamer"}]}'
+            -vnc unix:"$here/display3",display=second)
+    fi
     qemu-system-x86_64 -name credenza-test -machine q35,accel=kvm -cpu host -smp "${VM_CPUS:-6}" -m "${VM_MEMORY:-6G}" \
         -drive file="$here/disk.qcow2",if=virtio -drive file="$here/seed.iso",if=virtio,format=raw,readonly=on \
         -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:"$port"-:22 \
         -vga none -device "$gpu" -display "${VM_DISPLAY:-none}" \
-        -vnc unix:"$here/display1",display=gpu,head=0 -vnc unix:"$here/display2",display=gpu,head=1 \
+        -vnc unix:"$here/display1",display=gpu,head=0 -vnc unix:"$here/display2",display=gpu,head=1 "${second[@]}" \
         -device virtio-keyboard-pci -device virtio-mouse-pci \
         -device qemu-xhci,id=usb \
         -audiodev none,id=nothing -device ich9-intel-hda -device hda-duplex,audiodev=nothing \
@@ -69,6 +77,7 @@ start() {
     wait_for
     # Else it cannot be pulled out: QEMU only hears of what is new.
     plug 1 1280 720
+    if [ -n "${VM_SECOND:-}" ]; then plug 3 1600 900; fi
 }
 plug() { python3 "$root/scripts/vm/plug.py" "$here/display$1" "$2" "$3"; }
 stop() {

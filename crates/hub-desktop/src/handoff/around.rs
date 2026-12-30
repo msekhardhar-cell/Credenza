@@ -167,6 +167,7 @@ impl Handoff {
                 Said::Overlay => self.over.asked.set(true),
             }
         }
+        self.frontend.follow_display();
     }
 
     /// Starts what is around players once the window of Hub is there, before anything is played.
