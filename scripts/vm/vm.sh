@@ -4,6 +4,7 @@
 #
 #   vm.sh create              downloads Fedora, and installs what Credenza needs (some minutes)
 #   vm.sh start | stop        turns it on or off
+#   vm.sh ready               turns it on, and creates it before if that was never done to its end
 #   vm.sh run <command>       runs it as the user of the machine, who is logged in at its first console
 #   vm.sh root <command>      the same as root
 #   vm.sh put <from> <to>     copies files or folders into it
@@ -114,6 +115,11 @@ DATA
     remote tester 'systemctl --user preset-all' 2>/dev/null
     keep
 }
+ready() {
+    if runs; then return; fi
+    qemu-img snapshot -l "$here/disk.qcow2" 2>/dev/null | grep -qw created || (create)
+    start
+}
 keep() {
     stop
     qemu-img snapshot -d created "$here/disk.qcow2" 2>/dev/null || true
@@ -127,7 +133,7 @@ install() {
     if [ -d "$main/target/retroarch" ]; then copy "$main/target/retroarch" tester@127.0.0.1:credenza/; fi
 }
 case ${1:-} in
-create | start | stop | keep) "$1" ;;
+create | start | stop | ready | keep) "$1" ;;
 install) install "${2:-}" ;;
 run) shift; remote tester "$@" ;;
 root) shift; remote root "$@" ;;

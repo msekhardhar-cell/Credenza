@@ -160,16 +160,17 @@ These are project laws. Do not violate them without explicit human approval.
 
 
 ```sh
-cargo build                 # build everything
-cargo run -p hub-desktop    # run the app (the desktop adapter binary)
-cargo test                  # run tests
+make                # list all commands
+make build          # build everything
+make run            # run the app in a window; ARGS="..." adds options
+make fmt            # format
+make check          # format check, clippy in a container, all tests
+make test P=hub-core                # the tests of one crate
 cargo run -p hub-desktop -- theme   # commands for making themes (docs/THEMES.md)
-cargo fmt --all             # format
-cargo clippy --all-targets --all-features -- -D warnings   # lint (must be clean)
 ```
 
-Before committing, `cargo fmt`, `cargo clippy` (zero warnings), and `cargo test`
-must all pass.
+Before committing, `make check` must pass, with zero warnings.
+A new target only calls cargo or a script: what is worked out belongs in the script.
 
 ## Verify before reporting
 

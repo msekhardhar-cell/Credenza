@@ -76,10 +76,11 @@ machine that starts into Credenza: see [`docs/IMAGE.md`](./docs/IMAGE.md). Windo
 
 
 ```sh
-cargo build                  # Credenza, the music-player, the comic-reader, the file-explorer and the hub-compositor
-vendor/retroarch/build.sh    # RetroArch with its cores and shaders, for games
-cargo run -p hub-desktop     # add "-- --windowed" for a window
+make retroarch    # RetroArch with its cores and shaders, for games
+make run          # builds Credenza and its programs, and opens it in a window
 ```
+
+`make` alone lists all commands.
 
 Videos need `mpv` in `PATH`. Credenza looks in the usual folders for music, videos, ROMs and comics;
 choose others in Settings.

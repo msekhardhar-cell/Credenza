@@ -21,12 +21,13 @@ It says what holds and why, in short; measurements and what was tried for each d
 ## 2. Getting started
 
 ```sh
-cargo build                              # Hub and its four programs; "cargo run" alone builds only Hub
-vendor/retroarch/build.sh                # into target/retroarch; downloads about 300 MB the first time
-cargo run -p hub-desktop -- --windowed   # without the option it fills the screen
+make retroarch    # into target/retroarch; downloads about 300 MB the first time
+make run          # builds Hub and its four programs, and opens Hub in a window
+make check        # before committing: format, clippy and all tests
 ```
 
-Before committing: `cargo fmt --all`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test`.
+`make` alone lists all commands. `make build` has the `hub-compositor` for desktops alone; clippy runs in a container, where the libraries for the rest are.
+There is no `make clean`: `target/` also has the drives of the virtual machines, RetroArch and the images.
 
 ### Content
 
@@ -118,17 +119,17 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
 `target/vm`. It takes `podman`, `qemu`, `xorriso` and some 10 GB.
 
 ```sh
-scripts/vm/vm.sh create                      # once; "vm.sh" alone says what else there is
+scripts/vm/vm.sh ready                       # creates it the first time; "vm.sh" alone says what else there is
 scripts/vm/build.sh build --release          # cargo in a container that has the libraries of the machine
 scripts/vm/vm.sh install                     # what was built, to ~/credenza there
-scripts/vm/test.sh                           # all tests, built in the container and run in the machine
+scripts/vm/test.sh                           # all tests, built in the container and run in the machine; "make vm-test" does it all
 scripts/vm/trial.sh direct decorated <file in the machine> 9 record
 ```
 
 A trial starts Hub at the console, plays the file, and leaves pictures, the log and the video in `target/vm/trials`. `nested` in place of `direct` has a small
 compositor stand in for a desktop. `inside/wifi.sh` and `inside/bluetooth.sh` there make networks and radios that only the kernel has, and `inside/devices.py` a gamepad and a mouse. `vm.sh plug 2 1920x1080` and `vm.sh pull 2` do so with the second display, and with the first by `1`. The data folder there is `~/data`, and `scripts/vm/inside/setup.sh` says where the content is.
 
-The image (ADR-0098) has a machine of its own:
+The image (ADR-0098) has a machine of its own. `make vm` makes both and opens a window with it; step by step:
 
 ```sh
 packaging/rpm/build.sh                       # target/rpm/repo, which the image is made of and is updated from
