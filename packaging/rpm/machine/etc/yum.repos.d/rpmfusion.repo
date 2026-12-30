@@ -1,10 +1,11 @@
-# Drivers that Fedora leaves out (ADR-0106). They are off until the user has asked for one.
+# Drivers that Fedora leaves out (ADR-0106, ADR-0108), and nothing else: there are other builds of what Fedora has, such as
+# ffmpeg, which dnf would take in its place. The image is made with this file too.
 [rpmfusion-free]
 name=RPM Fusion for Fedora $releasever - Free
 metalink=https://mirrors.rpmfusion.org/metalink?repo=free-fedora-$releasever&arch=$basearch
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-free
 gpgcheck=1
-enabled=0
+includepkgs=intel-media-driver,libva-intel-driver,mesa-va-drivers-freeworld
 skip_if_unavailable=1
 
 [rpmfusion-free-updates]
@@ -12,7 +13,7 @@ name=RPM Fusion for Fedora $releasever - Free - Updates
 metalink=https://mirrors.rpmfusion.org/metalink?repo=free-fedora-updates-released-$releasever&arch=$basearch
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-free
 gpgcheck=1
-enabled=0
+includepkgs=intel-media-driver,libva-intel-driver,mesa-va-drivers-freeworld
 skip_if_unavailable=1
 
 [rpmfusion-nonfree]
@@ -20,7 +21,7 @@ name=RPM Fusion for Fedora $releasever - Nonfree
 metalink=https://mirrors.rpmfusion.org/metalink?repo=nonfree-fedora-$releasever&arch=$basearch
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-nonfree
 gpgcheck=1
-enabled=0
+includepkgs=intel-media-driver,libva-intel-driver,mesa-va-drivers-freeworld
 skip_if_unavailable=1
 
 [rpmfusion-nonfree-updates]
@@ -28,5 +29,5 @@ name=RPM Fusion for Fedora $releasever - Nonfree - Updates
 metalink=https://mirrors.rpmfusion.org/metalink?repo=nonfree-fedora-updates-released-$releasever&arch=$basearch
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-nonfree
 gpgcheck=1
-enabled=0
+includepkgs=intel-media-driver,libva-intel-driver,mesa-va-drivers-freeworld
 skip_if_unavailable=1

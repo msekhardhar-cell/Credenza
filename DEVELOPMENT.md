@@ -631,17 +631,29 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - Two cards that are both plugged in are not supported: it takes one of them by the same rule, and nobody tries that.
   - *Tried* with virtual cards only: a late driver, none at all, two cards, one that is taken away, and such an update.
 - **0106 — Drivers that Fedora leaves out come from RPM Fusion, once the user agrees** (`drivers.rs`, and `update-system drivers-…`), and only where Hub is all there is.
+  Changed by ADR-0108: those for Intel and AMD are in the image, so nobody is asked about them any more.
   Now that is what encodes H.264 on cards by Intel and AMD, without which there are no videos of the screen.
   - *What is missing is found by trying:* if no encoder of `hub-recorder` makes a few frames, the driver for the maker of the card is offered. There is no table of cards. For Intel there are two, for
     new and for old cards; both are installed, and `libva` takes the one that works. Afterwards the same trial says in *Settings › Utilities › Hardware* whether the screen can be recorded.
   - *The user is asked once*, when there is a network and the first start is over, with the size, where it is from and the kind of license. It is a row of the first start too, and of *Hardware*. Whoever says no
     is only asked again when another card needs something else.
   - *It is installed like an update* (ADR-0103): in a copy, which has to show that it works.
-  - *The repositories and their keys are in `credenza-machine`*, turned off. The copy with a driver turns them on, so later updates have the driver too. What the user may start as `root` is still a fixed list.
+  - *The repositories and their keys are in `credenza-machine`*. What the user may start as `root` is still a fixed list.
   - *A driver of AMD fits one version of Mesa only*, and RPM Fusion is some days before or behind Fedora. While they do not match, it cannot be installed, which Hub says; and an update leaves both as they are and
     brings the rest (`--no-best`), where `dnf5` would do nothing at all.
   - *Not in the Flatpak*, which may not change the system, and has codecs of its own. Films in H.265 are still not played (ADR-0101).
   - *Tried* in a virtual machine whose card says that it is by Intel or AMD: asking, installing, starting again, a driver that does not match, and updates. The driver for Intel encodes with the settings of `hub-recorder` on a real card (UHD Graphics of 2020). *Not tried:* the older driver for Intel, and any card by AMD.
+- **0108 — The drivers that encode H.264 on cards by Intel and AMD are in the image**, from RPM Fusion: `intel-media-driver`, `libva-intel-driver` and `mesa-va-drivers-freeworld`. It changes ADR-0106.
+  *Why:* they are small and open source, and the screen can be recorded from the first start on, without a question, a network or a restart. Universal Blue, which Bazzite is made of, does the same. Fedora leaves H.264 out
+  for its patents, which the maintainer accepts for a project of this size that earns nothing.
+  - *RPM Fusion is on from the start, for these three packages only* (`includepkgs`), or `dnf5` would take its `ffmpeg` in place of that of Fedora. A driver that is added has to be added there too. The image is made with the
+    same file, `rpmfusion.repo`.
+  - *`libva-intel-media-driver` of Fedora is gone*, as it is the same driver with less in it.
+  - *Cost:* the driver of AMD fits one version of Mesa only. While RPM Fusion is behind Fedora, no image can be made, and Mesa waits on all machines, not only on those by AMD.
+  - *Asking and installing stay in the code*, for the driver of NVIDIA (`PLAN_GPU.md`).
+  - *Playing films is as before* (ADR-0101): H.264 by the codec of Cisco, and no H.265.
+  - *Tried:* the image in a virtual machine whose card says that it is by AMD: with the driver nobody is asked, and without it Hub offers it and `update-system` installs it. The driver for Intel, with GStreamer
+    and all else out of the image, encodes 1080p on a real card (UHD Graphics of 2020). *Not tried:* a recording by Hub on the image with a real card, the older driver for Intel, and any card by AMD.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

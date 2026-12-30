@@ -9,7 +9,7 @@
 - **Giữ Fedora.** Kernel đã có `sched_ext`, `ntsync`, nhịp 1000 Hz, `xe` và `amdgpu` cho card đời cũ. Shim và kernel đã ký.
 - **Card có màn hình làm hết:** Hub, trò chơi, video. Cả hai card đều có màn hình thì theo trang *Display*, chưa chọn thì card rời rồi iGPU. CPU chỉ vẽ khi card có màn hình không có driver (ADR-0105).
 - **Không hỗ trợ máy có hai card rời.** iGPU cùng một card rời thì có.
-- **RPM Fusion:** có, cho driver NVIDIA và gói video của Intel, AMD. Chỉ tải sau khi người dùng đồng ý.
+- **RPM Fusion:** có. Gói video của Intel và AMD nằm sẵn trong image (ADR-0108, đổi ngày 2026-12-30). Driver NVIDIA chỉ tải sau khi người dùng đồng ý.
 - **NVIDIA:** driver chính hãng, bảng mã card nằm trong mã nguồn, module dựng trên máy người dùng (akmods) để khớp kernel. GTX 16 và RTX trở lên trước; GTX 900 và GTX 10 để sau, bằng nhánh 580xx.
 - **AMD:** không có máy thật, chỉ thử bằng QEMU. Tài liệu phải ghi "AMD: chưa thử trên card thật".
 

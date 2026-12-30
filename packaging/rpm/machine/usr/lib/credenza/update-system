@@ -30,11 +30,6 @@ tell() {
     mv "$here/update.new" "$here/update.json"
 }
 
-# The repositories of RPM Fusion are there from the start, and off until the user wants something of them. That of
-# Credenza has nothing to do with it.
-from_fusion=(--enablerepo='rpmfusion-*' --disablerepo=credenza)
-uses_fusion=
-
 # What is being done, if that is to be told when it fails.
 during=
 # Also for what nobody thought of.
@@ -119,8 +114,8 @@ install() {
     change --no-best upgrade
 }
 
-# Drivers that Fedora leaves out (ADR-0106), for the graphics cards that Credenza found. For Intel there is one for new
-# and one for old cards, of which the system takes the one that works.
+# Drivers that Fedora leaves out (ADR-0106), for the graphics cards that Credenza found. The image has those there are now
+# (ADR-0108). For Intel there is one for new and one for old cards, of which the system takes the one that works.
 drivers() {
     local maker packages=()
     for maker in ${1//-/ }; do
@@ -131,12 +126,12 @@ drivers() {
         esac
     done
     during=download
-    follow downloading dnf5 -y "${from_fusion[@]}" install --downloadonly "${packages[@]}" || {
+    # The repository of Credenza has nothing to do with it.
+    follow downloading dnf5 -y --disablerepo=credenza install --downloadonly "${packages[@]}" || {
         if grep -q '^Failed to resolve' "$here/last.log"; then during=match; fi
         fail "nothing was downloaded"
     }
-    uses_fusion=yes
-    change "${from_fusion[@]}" install "${packages[@]}"
+    change --disablerepo=credenza install "${packages[@]}"
 }
 
 # Does this with dnf5 in a copy of the system, and has that be the next to start.
@@ -151,11 +146,6 @@ change() {
     mount --bind /dev "$next/dev"
     mount -t tmpfs tmpfs "$next/run"
     mount --bind /var "$next/var"
-    # Later updates look there too, from the copy on.
-    if [ -n "$uses_fusion" ]; then
-        mkdir -p "$next/etc/dnf/repos.override.d"
-        printf '[rpmfusion-*]\nenabled=1\n' >"$next/etc/dnf/repos.override.d/60-credenza-drivers.repo"
-    fi
     follow installing in_next dnf5 -y --cacheonly "$@" || fail "the copy could not be updated"
     umount "$next"/{var,run,dev,sys}
     # Nothing in there could ask for their labels. The few that this kernel does not know yet follow at the first start.

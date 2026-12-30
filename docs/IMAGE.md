@@ -58,12 +58,11 @@ Plug in a USB stick or drive, and it is opened by itself.
 
 ## Drivers
 
-Everything needed to show a picture is there. Fedora leaves out what makes videos in H.264 on graphics cards, so for videos of the screen, cards by Intel and AMD need drivers from
-[RPM Fusion](https://rpmfusion.org), another collection of packages for Fedora. They are open source, and 10 to 15 MB to download.
+Cards by Intel and AMD have all they need, to show a picture and to make videos of the screen. What makes videos in H.264 is from [RPM Fusion](https://rpmfusion.org), another collection of packages
+for Fedora, as Fedora leaves it out.
 
-- Credenza asks once whether to install them. *Settings › Utilities › Hardware* has them too, and says whether the screen can be recorded.
-- They are installed like an update, see below, and work after a restart.
-- *Not out for this version yet* means that RPM Fusion has not followed the last update of Fedora. Try again after some days.
+- *Settings › Utilities › Hardware* says whether the screen can be recorded. Some cards cannot do that at all.
+- It is not tried on a real card by AMD.
 
 ## Updating it
 
@@ -87,7 +86,7 @@ The same menu has *Before the last update*, for when Credenza runs and shows not
 
 ## What it is made of
 
-Packages of Fedora, unchanged, and those of Credenza. Those of RPM Fusion are only there once you have agreed to that. It is not made by the Fedora Project, which does not support it either. Each release has a list of all packages, whose source is in the
+Packages of Fedora, unchanged, and those of Credenza. The drivers that make videos in H.264 are of [RPM Fusion](https://rpmfusion.org). It is not made by the Fedora Project, which does not support it either. Each release has a list of all packages, whose source is in the
 [repositories of Fedora](https://src.fedoraproject.org), and their licenses are in `/usr/share/licenses`.
 
 ## Making it
