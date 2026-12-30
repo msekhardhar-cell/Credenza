@@ -406,7 +406,7 @@ pub const PADS: [Pad; 22] = [
         "betop",
         Recorded {
             calls_itself: Calls::Gamepad,
-            mapping: "a:b0,b:b1,back:b10,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b12,\
+            mapping: "a:b0,b:b1,back:b10,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,\
                 leftshoulder:b6,leftstick:b13,lefttrigger:b8,leftx:a0,lefty:a1,rightshoulder:b7,\
                 rightstick:b14,righttrigger:b9,rightx:a2,righty:a3,start:b11,x:b3,y:b4",
             others: FOUR_FIELDS,
