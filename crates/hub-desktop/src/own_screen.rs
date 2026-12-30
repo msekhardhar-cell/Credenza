@@ -127,13 +127,17 @@ fn new_folder() -> Option<PathBuf> {
     Some(folder.join(format!("credenza-{}", now.as_millis())))
 }
 
+/// What the compositor is called where it is said that it is gone.
+pub const COMPOSITOR: &str = "the hub-compositor";
+
 /// The compositor, for as long as Hub runs.
 pub struct OwnScreen {
     running: Box<dyn Running>,
     reports: Receiver<Report>,
     /// Whether it fills the screen of the desktop.
     fills: Cell<bool>,
-    is_lost: Cell<bool>,
+    /// What ended before Hub, which nobody had asked for.
+    lost: Cell<Option<&'static str>>,
 }
 
 impl OwnScreen {
@@ -157,7 +161,7 @@ impl OwnScreen {
             running: supervisor.start(&plan, Box::new(report)),
             reports,
             fills: Cell::new(!windowed),
-            is_lost: Cell::default(),
+            lost: Cell::default(),
         };
         let until = Instant::now() + OPENS_WITHIN;
         loop {
@@ -192,17 +196,22 @@ impl OwnScreen {
                 Report::Running { .. } => {}
                 Report::Ended(_) | Report::Failed(_) => {
                     tracing::error!(?report, "the screen of Credenza is gone");
-                    self.is_lost.set(true);
-                    let _ = slint::quit_event_loop();
+                    self.lose(COMPOSITOR);
                 }
             }
         }
         said
     }
 
-    /// Whether it ended before Hub, which nobody had asked for.
-    pub fn is_lost(&self) -> bool {
-        self.is_lost.get()
+    /// Ends Hub, as `part` of it is gone: they all end together (ADR-0104).
+    pub fn lose(&self, part: &'static str) {
+        self.lost.set(Some(part));
+        let _ = slint::quit_event_loop();
+    }
+
+    /// The part that is gone, if one is.
+    pub fn lost(&self) -> Option<&'static str> {
+        self.lost.get()
     }
 
     /// Says a `line` to it.

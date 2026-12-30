@@ -577,12 +577,14 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *When Hub is gone*, the pipe breaks, which the compositor and our programs take for `quit`. *When the compositor is gone*, Hub notices, ends the players as above, and itself with an error.
   - *Other programs know nothing of the pipe*, so systemd binds each of them (`BindsTo`) to the unit of the compositor: it asks them to exit when that is gone, whatever ended it.
     In a Flatpak there is no such unit. What runs in the sandbox loses its display there, and what runs outside is bound to the scope of the Flatpak.
+  - *The program around players* (ADR-0090) is a part of Hub like the compositor: when it is gone or cannot start, Hub ends too. It was started again before.
   - *A player that fails* is no failure of Hub, which is back and says so, as before.
   - *Without a desktop*, `exit` at the command line starts Credenza again. After an update, one failure is enough to go back to the system before (ADR-0103).
   - *RetroArch went round for ever* once its display was gone with something still to be read, so `display.patch` has it exit as when it is asked to, and it saves a state then too.
   - *Cost:* a crash of Hub takes the game with it. Other emulators than RetroArch may lose what was not saved.
   - *Tried* in a virtual machine without a desktop: a game, a video, a comic and music, each with Hub killed, with the compositor killed and with Credenza left. Nothing was left after 1.2 seconds, and
-    the state of the game was there each time. An update whose Hub ends at once was undone after its first start. *Not tried:* the emulators beside RetroArch, and games for the PC.
+    the state of the game was there each time. An update whose Hub ends at once was undone after its first start.
+    With the Flatpak in GNOME: the same with a game and a video, and a game that crashed brought Hub back with a message. *Not tried:* the emulators beside RetroArch, and games for the PC.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

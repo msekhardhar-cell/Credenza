@@ -317,7 +317,7 @@ fn run_on(
     }
     // It also breaks if the screen is gone, and then there is still something to be ended.
     let ran = slint::run_event_loop().context("running the Slint event loop");
-    let is_lost = screen.is_some_and(|screen| ran.is_err() || screen.is_lost());
+    let lost = screen.and_then(|it| it.lost().or(ran.is_err().then_some(own_screen::COMPOSITOR)));
     let failure = commands
         .take()
         .and_then(|commands: Rc<Commands>| commands.close());
@@ -334,8 +334,8 @@ fn run_on(
     app.frontend.captures().close();
     app.frontend.close_installs();
     app.storage.store.close();
-    if is_lost {
-        bail!("the hub-compositor has ended, and Credenza with it");
+    if let Some(part) = lost {
+        bail!("{part} has ended, and Credenza with it");
     }
     ran?;
     match failure {

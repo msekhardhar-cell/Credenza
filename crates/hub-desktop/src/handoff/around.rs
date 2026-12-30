@@ -178,7 +178,7 @@ impl Handoff {
         }
     }
 
-    /// Starts what is around players, unless it is there.
+    /// Starts what is around players, unless it is there. Ends Hub if that cannot be.
     pub(super) fn surround(&self) {
         let is_there = self.over.around.borrow().is_some();
         let Some(socket) = own_screen::socket(Layer::Around).filter(|_| !is_there) else {
@@ -187,7 +187,10 @@ impl Handoff {
         let window = self.frontend.appearance().window();
         let plan = match surround::plan(&socket, window.window().size().height) {
             Ok(plan) => plan,
-            Err(error) => return tracing::error!("nothing is around players: {error:#}"),
+            Err(error) => {
+                tracing::error!("nothing is around players: {error:#}");
+                return self.lose_around();
+            }
         };
         let (report, reports) = reporter();
         self.over.around.replace(Some(Around {
@@ -219,10 +222,16 @@ impl Handoff {
         }
     }
 
-    /// Takes in what came from around the player. Returns what was chosen in the overlay.
+    fn lose_around(&self) {
+        if let Some(screen) = &self.screen {
+            screen.lose("the program around players");
+        }
+    }
+
+    /// Takes in what came from around the player. Returns what was chosen in the overlay. Ends Hub if
+    /// the program is gone.
     pub(super) fn follow_around(&self) -> Vec<Choice> {
         let mut chosen = Vec::new();
-        let mut is_over = false;
         if let Some(around) = &*self.over.around.borrow() {
             for report in around.reports.try_iter() {
                 match report {
@@ -236,18 +245,10 @@ impl Handoff {
                         Some(surround::Said::Chosen { .. }) | None => {}
                     },
                     Report::Ended(_) | Report::Failed(_) => {
-                        tracing::info!(?report, "nothing is around the player any more");
-                        is_over = true;
+                        tracing::error!(?report, "nothing is around the player any more");
+                        self.lose_around();
                     }
                 }
-            }
-        }
-        if is_over {
-            // It is started again with the next player.
-            let was_open = self.has_overlay();
-            self.end_around();
-            if was_open {
-                self.set_aside(false);
             }
         }
         chosen
