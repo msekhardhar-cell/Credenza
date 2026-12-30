@@ -1,50 +1,60 @@
+<div align="center">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/logo/lockup-dark.svg">
-  <img src="./assets/logo/lockup-light.svg" alt="Credenza" height="96">
+  <img src="./assets/logo/lockup-light.svg" alt="Credenza" height="88">
 </picture>
 
-# Credenza
+**Frontend mã nguồn mở cho game, phim, nhạc và truyện tranh trên TV, dành cho Linux**
 
-Game, video, nhạc và truyện tranh trên TV, điều khiển bằng tay cầm. Dành cho Linux, viết bằng Rust.
+[![CI](https://github.com/zen8labs/Credenza/actions/workflows/ci.yml/badge.svg)](https://github.com/zen8labs/Credenza/actions/workflows/ci.yml)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](./LICENSE)
+![Platform: Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-lightgrey.svg)
 
-[English](./README.md) · Tiếng Việt
+[Video demo](https://youtu.be/51VVQfnSZNw) · [Cài đặt](#cài-đặt) · [Tài liệu](#tài-liệu) · [Báo lỗi](https://github.com/zen8labs/Credenza/issues) · [English](./README.md)
 
-Credenza tạo thư viện từ các thư mục của bạn và mở từng nội dung bằng trình phát phù hợp: game bằng
-[RetroArch](https://www.retroarch.com) và các giả lập khác, video bằng [mpv](https://mpv.io), nhạc và truyện bằng trình phát riêng của Credenza.
+<img src="./docs/images/library.webp" alt="Thư viện video trong Credenza">
 
-**Tình trạng:** đang ở giai đoạn đầu, chưa có bản phát hành.
+</div>
+
+Credenza biến một chiếc PC Linux thành máy giải trí cho mọi nội dung bạn có. Phần mềm quét các thư mục thành một thư viện duy nhất, duyệt bằng tay cầm, và mở từng nội dung bằng trình phát chuyên dụng: RetroArch và các giả lập độc lập, mpv, cùng trình nghe nhạc và trình đọc truyện của riêng dự án.
+
+Nếu bạn đang dùng EmulationStation để chơi game và Kodi cho phần còn lại, Credenza gộp cả hai vào một giao diện.
 
 ## Tính năng
 
-- **Thư viện:** ảnh bìa và mô tả lấy từ file của bạn, hoặc từ mạng nếu bạn cho phép; có bộ sưu tập, mục yêu thích và mở tiếp từ chỗ đang dở.
-- **Game:** các máy chơi game cổ điển, PlayStation 2 và 3, PSP, Dreamcast, Xbox, và game PC cho Linux. Giả lập được tự tải và cài đặt sẵn; file BIOS mà một số máy cần thì bạn tự thêm.
-- **Giao diện:** mỗi loại nội dung có theme riêng, dùng được ngay, chỉnh được, và [viết bằng Slint](./docs/THEMES.md) nếu bạn muốn tự làm.
-- **Toàn màn hình hoặc trang trí:** game có ảnh bìa và tay cầm xung quanh, nhạc có lời bài hát và đĩa than quay.
-- **Lớp phủ:** nút *Guide* mở nhạc và trình duyệt ngay trên nội dung đang chạy.
-- **Chụp và quay:** [ảnh và video](./docs/CAPTURES.md) màn hình, bấm từ tay cầm.
-- **Công cụ:** [trình quản lý file](./docs/FILE_EXPLORER.md), trình duyệt web, và [dòng lệnh](./docs/COMMAND_LINE.md) cho script.
+- **38 hệ máy, cấu hình sẵn.** Đi kèm RetroArch với 28 core. Flycast, PCSX2, PPSSPP, RPCS3 và xemu được tải về và thiết lập ngay lần chạy đầu.
+- **Game PC.** Thêm bất kỳ chương trình Linux nào vào cạnh các ROM.
+- **Đọc metadata có sẵn.** `.nfo` của Kodi, `gamelist.xml` của EmulationStation, `ComicInfo.xml`, tag nhạc và lời bài hát `.lrc`. Tuỳ chọn tải thêm từ TMDB, TVmaze, MusicBrainz, RAWG, Comic Vine và libretro.
+- **Theme.** Có sẵn 12 theme, viết bằng [Slint](https://slint.dev), sửa file là thấy ngay.
+- **Chế độ trang trí.** Khung máy sáng lên theo nút bạn bấm, ánh sáng nền quanh video, đĩa than quay cùng lời bài hát chạy theo nhạc.
+- **Overlay trong game.** Điều khiển nhạc và trình duyệt web ngay trên nội dung đang chạy.
+- **Chụp và quay màn hình.** Ảnh và video H.264, bấm từ tay cầm, không cần OBS.
+- **Tự động hoá.** [Dòng lệnh](./docs/COMMAND_LINE.md) để mở nội dung, xem trạng thái và cấu hình mọi thứ.
+
+<table>
+  <tr>
+    <td><img src="./docs/images/consoles.webp" alt="Các hệ máy ở màn hình chính"></td>
+    <td><img src="./docs/images/game.webp" alt="Game Boy Advance trong chế độ trang trí"></td>
+  </tr>
+  <tr>
+    <td><img src="./docs/images/music.webp" alt="Trình nghe nhạc với lời bài hát"></td>
+    <td><img src="./docs/images/comic.webp" alt="Trình đọc truyện"></td>
+  </tr>
+</table>
 
 ## Cài đặt
 
-Dành cho máy tính 64-bit (x86-64). Có hai cách:
-
-| | Dành cho | Bạn có |
-|---|---|---|
-| **Flatpak** | máy đang dùng Linux có desktop | một ứng dụng như mọi ứng dụng khác |
-| **Image** | máy chỉ để dùng với TV | cả một hệ thống, bật lên là vào Credenza |
-
-Khi chưa có [bản phát hành](https://github.com/zen8labs/Credenza/releases) đầu tiên, bạn tự dựng file cài:
+> [!NOTE]
+> Credenza đang ở giai đoạn đầu và chưa có [bản phát hành](https://github.com/zen8labs/Credenza/releases) dựng sẵn, nên cả hai gói dưới đây đều được dựng từ mã nguồn.
 
 ```sh
-git clone https://github.com/zen8labs/Credenza.git
-cd Credenza
+git clone https://github.com/zen8labs/Credenza.git && cd Credenza
 ```
-
-Trong lần chạy đầu, Credenza tải các giả lập và trình duyệt, khoảng 700 MB.
 
 ### Flatpak
 
-Cần có `git`, `make` và `flatpak`.
+Cho PC đang chạy Linux có desktop. Yêu cầu `flatpak` và `make`.
 
 ```sh
 make flatpak
@@ -52,27 +62,49 @@ flatpak install --user target/flatpak/credenza-*.flatpak
 flatpak run io.github.magiskboy.Credenza
 ```
 
-### Image
+### Image khởi động
 
-Cần có `git`, `make`, `podman`, Rust cài bằng [rustup](https://rustup.rs) và một ổ đĩa từ 16 GB. Image chưa có driver cho card NVIDIA.
+Cho máy chuyên dùng với TV: hệ thống tối giản từ các gói của Fedora, bật lên là vào thẳng Credenza, cập nhật nguyên khối và quay lại được bản cũ. Để dựng cần `podman`, `make` và [rustup](https://rustup.rs); để chạy cần máy UEFI có đồ hoạ Intel hoặc AMD và ổ đĩa 16 GB.
 
 ```sh
 make image    # target/image/credenza-<phiên bản>-x86_64.img.xz
 ```
 
-Ghi file đó vào ổ đĩa bằng [balenaEtcher](https://etcher.balena.io), rồi khởi động máy từ ổ đĩa ấy.
-**Việc này xoá toàn bộ ổ đĩa.** Các bước đầy đủ có trong [`docs/IMAGE.md`](./docs/IMAGE.md) (tiếng Anh).
+Ghi vào ổ đĩa bằng [balenaEtcher](https://etcher.balena.io) hoặc Rufus. **Thao tác này xoá toàn bộ ổ đĩa đích.** Xem [hướng dẫn chi tiết](./docs/IMAGE.md).
 
-## Phát triển
+### File BIOS
+
+Một số hệ máy cần BIOS trích từ máy của chính bạn. Đặt file vào thư mục ROM, Credenza sẽ tự tìm. Dự án không kèm game hay file BIOS nào.
+
+## Tài liệu
+
+Tài liệu hiện chỉ có tiếng Anh.
+
+| | |
+|---|---|
+| [Image khởi động](./docs/IMAGE.md) | Ghi image, lần chạy đầu, cập nhật, khôi phục |
+| [Bộ sưu tập](./docs/COLLECTIONS.md) | Metadata và ảnh cho hệ máy, phim bộ, album |
+| [Theme](./docs/THEMES.md) | Tuỳ chỉnh và viết theme |
+| [Dòng lệnh](./docs/COMMAND_LINE.md) | Viết script, mở từ Steam |
+| [Video](./docs/VIDEO.md) · [Nhạc](./docs/MUSIC_PLAYER.md) · [Truyện](./docs/COMIC_READER.md) | Điều khiển và tuỳ chọn của từng trình phát |
+| [Chụp, quay](./docs/CAPTURES.md) · [Quản lý file](./docs/FILE_EXPLORER.md) | Ảnh, video màn hình và file |
+
+## Dựng từ mã nguồn
 
 ```sh
-make retroarch    # một lần, để chơi game
-make run          # dựng Credenza và mở trong cửa sổ
-make              # liệt kê mọi lệnh
+make retroarch    # một lần, tải khoảng 300 MB
+make run          # dựng và chạy trong cửa sổ
+make check        # lint và kiểm thử
 ```
 
-[`DEVELOPMENT.md`](./DEVELOPMENT.md) cho biết cần cài những gì và mọi thứ hoạt động ra sao. Người đóng góp, dù là người hay agent, đều theo [`AGENT.md`](./AGENT.md).
+Thư viện cần cài và kiến trúc nằm trong [DEVELOPMENT.md](./DEVELOPMENT.md); gõ `make` để xem mọi lệnh.
+
+## Đóng góp
+
+Hoan nghênh báo lỗi và pull request. Hãy đọc [AGENT.md](./AGENT.md) trước: đó là các nguyên tắc thiết kế và quy ước, áp dụng cho cả người lẫn coding agent.
 
 ## Giấy phép
 
-[GPL-3.0-only](./LICENSE). Những thành phần đi kèm có giấy phép riêng; một số core libretro không được dùng cho mục đích thương mại.
+[GPL-3.0-only](./LICENSE). Các thành phần đi kèm giữ giấy phép riêng; một số core libretro không cho phép dùng thương mại.
+
+<sub>Ảnh màn hình dùng nội dung tự do: phim mở của Blender Foundation (CC BY), Apotris của akouzoukos (GPL-3.0), "Cherry" của Josh Woodward (CC BY 4.0) và Pepper&Carrot của David Revoy (CC BY 4.0). Tên các hệ máy là nhãn hiệu của chủ sở hữu tương ứng, không liên quan tới dự án này.</sub>
