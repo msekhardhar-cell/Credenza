@@ -174,8 +174,6 @@ pub fn run() -> Result<()> {
                 }
                 Heard::Asked(Asked::Hide) => overlay.hide(),
                 Heard::Asked(Asked::Press(pressed)) => press(pressed.nav()),
-                // What is around it stays, which goes on.
-                Heard::Gone => overlay.hide(),
                 Heard::Quit => {
                     let _ = slint::quit_event_loop();
                 }

@@ -1,0 +1,19 @@
+diff --git a/input/common/wayland_common.c b/input/common/wayland_common.c
+--- a/input/common/wayland_common.c
++++ b/input/common/wayland_common.c
+@@ -1166,7 +1166,14 @@
+    fd.events                    = POLLIN | POLLOUT | POLLERR | POLLHUP;
+ 
+    while (wl_display_prepare_read(wl->dpy))
+-      wl_display_dispatch_pending(wl->dpy);
++   {
++      /* Nothing is taken out any more once the display is gone. */
++      if (wl_display_dispatch_pending(wl->dpy) < 0)
++      {
++         frontend_driver_set_signal_handler_state(1);
++         return;
++      }
++   }
+ 
+    wl_display_flush(wl->dpy);
+ 

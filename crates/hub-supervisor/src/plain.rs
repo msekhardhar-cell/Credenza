@@ -59,9 +59,7 @@ pub(crate) fn run(
         }
     };
     // Nothing here can be found again.
-    report(Report::Running {
-        ticket: String::new(),
-    });
+    report(Report::Running { unit: None });
     scripts::started(plan);
     let ended = follow(&mut child, (events, &mut talk), report);
     talk.finish(events, report);

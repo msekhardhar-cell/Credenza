@@ -32,6 +32,7 @@ pub struct LaunchPlan {
     scripts: Scripts,
     of_system: bool,
     pipe: Option<String>,
+    ends_with: Option<String>,
     working_folder: Option<PathBuf>,
 }
 
@@ -59,6 +60,7 @@ impl LaunchPlan {
             scripts: Scripts::default(),
             of_system: false,
             pipe: None,
+            ends_with: None,
             working_folder: None,
         }
     }
@@ -88,6 +90,18 @@ impl LaunchPlan {
     /// The line that asks the program to end, if it is one that [listens](Self::piped).
     pub fn pipe(&self) -> Option<&str> {
         self.pipe.as_deref()
+    }
+
+    /// Has the program end as soon as this `unit` of systemd does, if systemd starts it.
+    #[must_use]
+    pub fn ends_with(mut self, unit: impl Into<String>) -> Self {
+        self.ends_with = Some(unit.into());
+        self
+    }
+
+    /// The unit of systemd that the program [ends with](Self::ends_with).
+    pub fn last_unit(&self) -> Option<&str> {
+        self.ends_with.as_deref()
     }
 
     /// Starts the program, and the scripts around it, in the folder at `path` rather than in that
@@ -218,8 +232,8 @@ pub enum Ended {
 pub enum Report {
     /// It runs.
     Running {
-        /// What it can be found by later, even by another Hub; see [`Supervisor::attach`].
-        ticket: String,
+        /// The unit of systemd that it is, if systemd started it.
+        unit: Option<String>,
     },
     /// It wrote this line, if its plan is a [piped](LaunchPlan::piped) one.
     Said(String),
@@ -261,11 +275,6 @@ pub trait Supervisor {
     ///
     /// Letting go of input and audio before, and taking them back after, is up to the caller.
     fn start(&self, plan: &LaunchPlan, report: Reporter) -> Box<dyn Running>;
-
-    /// Finds a player that was started before, perhaps by a Hub that is gone, and tells
-    /// `report` that it runs and how it ends, but not what it says. It does not hear anything
-    /// either. `None` if it does not run any more.
-    fn attach(&self, ticket: &str, report: Reporter) -> Option<Box<dyn Running>>;
 }
 
 /// A player that was started. It goes on when this is dropped.

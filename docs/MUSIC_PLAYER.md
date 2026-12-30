@@ -125,8 +125,8 @@ is only until another queue is opened. The device is never kept.
 ## Credenza
 
 With `--stdio` the player speaks to Credenza over its standard input and output, and waits for what it is to play.
-[`PIPE.md`](./PIPE.md) has what they say. The music goes on when the window is left, also without D-Bus. If
-Credenza is gone, the player ends, unless its window is there.
+[`PIPE.md`](./PIPE.md) has what they say. The music goes on when the window is left, also without D-Bus. The
+player ends with Credenza.
 
 `music-player devices` says what can be played on in the same way, and nothing else.
 

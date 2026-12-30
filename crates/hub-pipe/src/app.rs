@@ -18,10 +18,8 @@ const SAID_WITHIN: Duration = Duration::from_secs(1);
 pub enum Heard<T> {
     /// Hub asks for something.
     Asked(T),
-    /// The program is to end. Nothing comes after that.
+    /// The program is to end, as Hub says so or is gone itself. Nothing comes after that.
     Quit,
-    /// Hub itself is gone. Nothing comes after that, and what is said is lost.
-    Gone,
 }
 
 /// Speaks to Hub. When this is dropped, it waits a moment until everything is said.
@@ -88,7 +86,7 @@ impl Pipe {
                 }
             }
             tracing::info!("Hub is gone");
-            hear(Heard::Gone);
+            hear(Heard::Quit);
         })?;
         Ok(())
     }

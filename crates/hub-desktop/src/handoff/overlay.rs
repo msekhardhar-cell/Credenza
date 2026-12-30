@@ -63,7 +63,7 @@ impl Handoff {
             // One that is not on the screen of Hub, if there is that, covers it.
             let framed = playing.framed.as_ref();
             let is_seen = framed.is_some_and(|framed| framed.since.is_some());
-            let runs = playing.item.is_some() && playing.ticket.is_some();
+            let runs = playing.item.is_some() && playing.runs;
             let runs = runs && (is_seen || self.screen.is_none());
             return runs.then(|| playing.title.clone());
         }

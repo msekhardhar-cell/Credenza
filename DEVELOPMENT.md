@@ -350,7 +350,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 ### Handoff
 
 - **0015, 0035 — `hub-supervisor` follows the whole process tree**: a transient systemd unit, or else a process group. Stopping asks,
-  and kills after 10 seconds. Players do not end with Hub, which finds them again at its next start (Linux only). A player that is a
+  and kills after 10 seconds. Players end with Hub (ADR-0104). A player that is a
   Flatpak itself cannot be stopped.
 - **0072 — In a Flatpak, what comes with Hub runs in the sandbox, and programs of the system outside**, by the user's systemd.
   `LaunchPlan::of_system` says which; nothing is guessed from a path. The sandbox so no longer protects the system from Hub.
@@ -359,7 +359,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0080 — Hub itself hears Select and Start, pressed twice, for whatever has the screen**, also a player of its own. It asks the
   player to exit as stopping always does (ADR-0035, ADR-0075), so mpv keeps its position and RetroArch saves a state, and kills it
   when it does not: 10 seconds later, 13 for Hub's own programs. *Why:* the player saw to it before, so there was no way out of one that
-  hung. Once is not enough, as games use both buttons. RetroArch still hears them as well, for when Hub is gone; both asking does no harm.
+  hung. Once is not enough, as games use both buttons. RetroArch still hears them as well; both asking does no harm.
 - **0084 — The overlay is a window of Hub's own over the player**, with the browser and the music, for all four types. It takes back
   the "no overlay" of ADR-0012. *Why no library in the player,* as Steam has: every graphics API and emulator would need its own, and
   invariant 1 forbids it. The desktop stacks the windows.
@@ -380,8 +380,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
     program can only have windows in one Wayland display. Its display is another one than that of the player, so nobody has to guess whose a window is.
   - *A held game* stands still while the compositor goes on, so GNOME does not find that it does not respond. The compositor hears Shift+Tab itself, without the portal.
   - *A frame is drawn as soon as it comes.* Players are answered only when the desktop wants the next one; one that fell a frame behind catches up (`pace.rs`).
-  - *If it ends before the game is seen*, the game starts without it, once. `CREDENZA_COMPOSITOR=off` always does so. After a restart of Hub the pipe is gone, and
-    the overlay is a window of the desktop as before.
+  - *If it ends before the game is seen*, the game starts without it, once. `CREDENZA_COMPOSITOR=off` always does so.
   - *A window of another size* than its part of the screen is scaled to fit, smoothly and in its shape; a dialog keeps its size unless it is too large.
     Bars that an emulator draws beside a picture in 4:3 are in its frame, and stay.
   - *The mouse is held* for a program that asks for it, as shooters do, until something of Hub or of the desktop is in front (`lock.rs`). Smithay's window only says
@@ -391,13 +390,12 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   None of them has a title bar any more, as the compositor draws none and asks programs to draw none. It replaces gamescope, an unofficial build of 43 MB
   that knew nothing of places on the screen and pictures. *How:* they run outside of the sandbox of a Flatpak, where the compositor cannot, as it needs the libraries in there.
   So it is started first, without a program and with a socket that both sides find (`$XDG_RUNTIME_DIR/app/<id>/`), and Hub starts the program once it listens. Hub follows
-  the program itself: how it ended, a launcher that ends before its game, holding it, and finding it again after a restart are the same as for everything else.
+  the program itself: how it ended, a launcher that ends before its game, and holding it are the same as for everything else.
   - *A program that only knows X11* never comes to the compositor, whose window only opens with the first frame. The desktop shows it, with its title bar if it has one, and the overlay
     is a window of the desktop. SDL, Qt and GTK are asked to take Wayland where they can. *Why no X11 yet:* Xwayland is a second way for everything, from windows to the clipboard.
     Until then nothing has such a game fill the screen. `{width}` and `{height}` stay for the emulators of the user.
   - *If it ends within five seconds and was never seen*, it starts without the compositor, once.
-  - *When Hub is gone*, the compositor goes on until the last program it shows is.
-  - *The gamescope that Hub installed before* is removed at the next start, unless a game is still being played. The games stay.
+  - *The gamescope that Hub installed before* is removed at the next start. The games stay.
 - **0090 — Content is shown on the full screen or decorated** (`Mode` in `hub-core`). Decorated, it has a part of the screen, and Hub designs the rest for
   what it is. Full screen is what counts if nothing is set. *Display* sets it for a type, a console or collection, or an item; the overlay changes it at once,
   for that item. It takes the place of *Place on screen* from ADR-0088, whose values are still read.
@@ -427,9 +425,8 @@ changed it, and add a new number for a new decision. Numbers are never used agai
     into memory of the graphics card and read a frame later, so no program waits for it. Encoding is in Hub. *Measured* at 1080p60: every frame of a numbered clip is in the
     video, and a game loses none, recorded or not.
   - *No permission is asked*, neither for that nor for Shift+Tab.
-  - *If the compositor cannot start*, Hub starts itself anew without it, and then nothing can be recorded. If a player ends within five seconds and was never seen, the desktop gets to show it, once.
-  - *When Hub is gone*, it goes on until what is played is over. A new Hub has a new one.
-  - *Cost:* if the compositor crashes, Hub and what is played are gone too. Videos have no HDR any more, on the full screen either. Programs that only know X11 are still shown by the desktop: without
+  - *If the compositor cannot start*, neither does Hub (ADR-0104). If a player ends within five seconds and was never seen, the desktop gets to show it, once.
+  - *Cost:* videos have no HDR any more, on the full screen either. Programs that only know X11 are still shown by the desktop: without
     the overlay, and not in a recording. `credenza` cannot bring a Hub that runs to the front. Input methods of the desktop, and its clipboard, do not reach what is
     inside, which counts for searching and the browser. The layout of the keyboard is set in Hub (ADR-0093).
 - **0092 — Without a desktop, the `hub-compositor` has the screen itself** ([`docs/CONSOLE.md`](./docs/CONSOLE.md)). Hub looks for a display, and if there is none, neither
@@ -438,9 +435,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
     the devices, also in a unit of systemd; it draws with OpenGL into GBM and flips pages. `DrmOutputManager` of smithay does more, for several displays, which there are not.
   - *One display:* the one that is plugged in from outside before the one that is built in, with the mode it prefers, unless something else is chosen (ADR-0096). Without any, everything goes on at 60 Hz and shows once there is one.
   - *The pointer* is drawn by the compositor, as nobody else does. *Ctrl+Alt+F1 to F12* go to other consoles; meanwhile nothing is drawn or heard, and what is played goes on.
-  - *When Hub ends, what is played does too*, unlike on a desktop (ADR-0035): it had the only screen, and a new Hub could not have it. Players are asked to end first, so nothing is lost. If Hub crashes,
-    the compositor ends as well, and the console is back.
-  - *If it cannot start*, Hub says so on the console, and ends. Nothing is tried on a desktop.
+  - *If it cannot start*, Hub says so on the console, and ends.
   - *Drawing by the processor:* the compositor says whether it has to (`listens`), and only then Hub allows mpv to do so. mpv would turn to X11 otherwise, and end.
     It is told to draw quickly rather than finely then (`--profile=fast`): as it draws usually, it left out about half of the pictures of a film of 1920×1080 on four cores.
   - *A feature of the crate*, `direct`, which the Flatpak leaves out: its runtime has neither libseat nor libinput.
@@ -533,7 +528,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Starting:* UEFI only. shim, which Microsoft signed, then grub and the kernel, which Fedora signed, so that Secure Boot can stay on; Fedora has no signed systemd-boot. Only shim and grub are on the EFI partition, where an update brings them (ADR-0103).
     The kernels are in btrfs with everything else, so that a snapshot has them too. `kernel-install` writes an entry for each, and grub shows them when F4 is pressed.
   - *Three subvolumes*, `root`, `var` and `home`: going back to an earlier system leaves what the user and the machine have (ADR-0103). The root partition takes the rest of the drive at the first start (`systemd-repart`).
-  - *The user `credenza` is logged in at the first console*, by getty and not by a service, so that there is a session as after any login, and a command line once Hub is left. Hub starts again when it fails, but not after three times within a minute.
+  - *The user `credenza` is logged in at the first console*, by getty and not by a service, so that there is a session as after any login, and a command line once Hub is left. When Hub ends, for whatever reason, the command line stays (ADR-0104).
     Neither that user nor `root` has a password, so neither can be logged in to; Hub is never `root`. What it asks for, such as Wi-Fi or turning off, everybody at the screen may do as Fedora has it. No service listens to the network.
   - *It calls itself Credenza*, as whoever changes Fedora may not call it that: `generic-release` takes the place of `fedora-release`, with an `os-release` of our own, and the firmware shows the name too.
     Only the folder `EFI/fedora` is still there, as the signed grub looks for its configuration in it.
@@ -562,7 +557,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   1. The packages are downloaded, and then installed in `root-next`, a snapshot of the running system. If the power goes, or anything fails, nothing has changed.
   2. `root-next` and `root` change places in one step of the kernel (`RENAME_EXCHANGE`). What was `root` is `root-previous`, and runs until the machine starts again.
   3. grub starts an update once (`trial=new`, then `tried`, in a file on the partition of the firmware, as grub cannot write to btrfs). When Credenza has run for a minute, it is `kept`.
-     If that is never said, the next start is with `root-previous`, which then becomes `root` again, and Hub says so. If Credenza fails three times, or the kernel does, the machine
+     If that is never said, the next start is with `root-previous`, which then becomes `root` again, and Hub says so. If Credenza fails, or the kernel does, the machine
      restarts by itself for that. The update that was undone is dropped, so that *Undo* never leads to one.
   - *Why not Fedora CoreOS or bootc:* they do the same with more of their own around it. This is one script, and the machine stays an ordinary Fedora.
   - *Why not an update at the next start, as a desktop does it:* the user would wait in front of it, and going back would still take a snapshot.
@@ -575,6 +570,19 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - Hub looks for updates only when the user asks for it.
   - RetroArch is a package of its own, with the time of its last change as its release, so that nobody downloads it again for each Credenza.
   - *Left out:* going on to the next Fedora. An update of Credenza can bring that, as it brings `update-system`.
+- **0104 — Hub, the `hub-compositor` and all that they opened end together**, however one of the two ends. On a desktop, the app is closed then; without one, the command line is there.
+  It changes ADR-0035, where players went on and the next Hub found them, ADR-0091, where Hub went on without a compositor, and ADR-0098, where the machine started Hub again up to three times.
+  *Why:* each of these was a second way to run that had to be written, tried and explained, for the sake of a rare failure. Now there is one state after any failure, and it is the same as before the start.
+  - *When Hub ends as it should*, it asks all players to exit and waits, so that their positions and games are saved. It says `quit` to the compositor last.
+  - *When Hub is gone*, the pipe breaks, which the compositor and our programs take for `quit`. *When the compositor is gone*, Hub notices, ends the players as above, and itself with an error.
+  - *Other programs know nothing of the pipe*, so systemd binds each of them (`BindsTo`) to the unit of the compositor: it asks them to exit when that is gone, whatever ended it.
+    In a Flatpak there is no such unit. What runs in the sandbox loses its display there, and what runs outside is bound to the scope of the Flatpak.
+  - *A player that fails* is no failure of Hub, which is back and says so, as before.
+  - *Without a desktop*, `exit` at the command line starts Credenza again. After an update, one failure is enough to go back to the system before (ADR-0103).
+  - *RetroArch went round for ever* once its display was gone with something still to be read, so `display.patch` has it exit as when it is asked to, and it saves a state then too.
+  - *Cost:* a crash of Hub takes the game with it. Other emulators than RetroArch may lose what was not saved.
+  - *Tried* in a virtual machine without a desktop: a game, a video, a comic and music, each with Hub killed, with the compositor killed and with Credenza left. Nothing was left after 1.2 seconds, and
+    the state of the game was there each time. An update whose Hub ends at once was undone after its first start. *Not tried:* the emulators beside RetroArch, and games for the PC.
 - **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and

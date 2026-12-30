@@ -36,7 +36,6 @@ use thiserror::Error;
 
 pub use backup::{Backup, backups, go_back, set_aside};
 pub use players::PlayerSetting;
-pub use sessions::RunningSession;
 pub use settings::{NotText, Settings};
 pub use themes::KeptField;
 

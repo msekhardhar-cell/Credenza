@@ -34,6 +34,8 @@ struct Place {
     has_desktop: bool,
     /// Whether no graphics card draws, once that is known.
     by_processor: OnceLock<bool>,
+    /// The unit of systemd that everything ends with, if there is one (ADR-0104).
+    unit: OnceLock<String>,
 }
 
 /// Whether this was started on a desktop. Only true to that before [`prepare`].
@@ -89,6 +91,7 @@ pub fn prepare() -> Result<()> {
             outside,
             has_desktop,
             by_processor: OnceLock::new(),
+            unit: OnceLock::new(),
         })
         .is_ok()
     {
@@ -111,16 +114,6 @@ pub fn leave(command: &mut Command) {
     }
 }
 
-/// How to start this Hub once more, without such a screen, as it could not be opened.
-pub fn without() -> Result<Command> {
-    let program = std::env::current_exe().context("finding out where Credenza is")?;
-    let mut command = Command::new(program);
-    command.args(std::env::args_os().skip(1));
-    command.env(VARIABLE, "off");
-    leave(&mut command);
-    Ok(command)
-}
-
 /// A folder that is not there yet, where programs of the system find it from outside of the sandbox of
 /// a Flatpak too.
 fn new_folder() -> Option<PathBuf> {
@@ -140,6 +133,7 @@ pub struct OwnScreen {
     reports: Receiver<Report>,
     /// Whether it fills the screen of the desktop.
     fills: Cell<bool>,
+    is_lost: Cell<bool>,
 }
 
 impl OwnScreen {
@@ -163,6 +157,7 @@ impl OwnScreen {
             running: supervisor.start(&plan, Box::new(report)),
             reports,
             fills: Cell::new(!windowed),
+            is_lost: Cell::default(),
         };
         let until = Instant::now() + OPENS_WITHIN;
         loop {
@@ -177,14 +172,18 @@ impl OwnScreen {
                     Some(Said::Fails { why }) => bail!(why),
                     _ => {}
                 },
-                Report::Running { .. } => {}
+                Report::Running { unit } => {
+                    if let Some(unit) = unit.or_else(own_scope) {
+                        let _ = place.unit.set(unit);
+                    }
+                }
                 Report::Ended(ended) => bail!("it ended: {ended:?}"),
                 Report::Failed(error) => return Err(anyhow!("{error}")),
             }
         }
     }
 
-    /// What it said since the last time.
+    /// What it said since the last time. Ends Hub if it is gone.
     pub fn take(&self) -> Vec<Said> {
         let mut said = Vec::new();
         for report in self.reports.try_iter() {
@@ -193,10 +192,17 @@ impl OwnScreen {
                 Report::Running { .. } => {}
                 Report::Ended(_) | Report::Failed(_) => {
                     tracing::error!(?report, "the screen of Credenza is gone");
+                    self.is_lost.set(true);
+                    let _ = slint::quit_event_loop();
                 }
             }
         }
         said
+    }
+
+    /// Whether it ended before Hub, which nobody had asked for.
+    pub fn is_lost(&self) -> bool {
+        self.is_lost.get()
     }
 
     /// Says a `line` to it.
@@ -216,7 +222,7 @@ impl OwnScreen {
         self.fills.get()
     }
 
-    /// Ends it, with all that is still shown.
+    /// Ends it.
     pub fn close(&self) {
         self.running.stop();
         let until = Instant::now() + Duration::from_secs(1);
@@ -232,11 +238,25 @@ impl OwnScreen {
     }
 }
 
-/// Starts programs so that they are shown there, unless their plan says something else.
+/// The scope that a Flatpak runs in, which is over with the last of its processes. What runs outside
+/// of the sandbox can end with that.
+fn own_scope() -> Option<String> {
+    let place = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+    let unit = place.trim().rsplit('/').next()?;
+    (is_in_flatpak() && unit.ends_with(".scope")).then(|| unit.into())
+}
+
+/// Starts programs so that they are shown there, unless their plan says something else, and end with
+/// it.
 pub struct OnOwnScreen(pub PlayerSupervisor);
 
 impl Supervisor for OnOwnScreen {
     fn start(&self, plan: &LaunchPlan, report: Reporter) -> Box<dyn Running> {
+        let unit = PLACE.get().and_then(|place| place.unit.get());
+        let plan = &match unit {
+            Some(unit) => plan.clone().ends_with(unit),
+            None => plan.clone(),
+        };
         let has_display = plan.env_slice().iter().any(|(name, _)| name == DISPLAY);
         match socket(Layer::Player).filter(|_| !has_display) {
             Some(socket) => self
@@ -244,10 +264,6 @@ impl Supervisor for OnOwnScreen {
                 .start(&compositor::come(plan.clone(), &socket), report),
             None => self.0.start(plan, report),
         }
-    }
-
-    fn attach(&self, ticket: &str, report: Reporter) -> Option<Box<dyn Running>> {
-        self.0.attach(ticket, report)
     }
 }
 

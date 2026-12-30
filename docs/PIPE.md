@@ -98,7 +98,7 @@ It starts nothing. With `--direct` it has the screen itself, without a desktop (
 | `player` | What is played, and every other program that Hub opens |
 | `over` | What is opened from the overlay, such as the browser |
 
-Told to end, it just does. When Hub is gone, it ends once nothing is played any more.
+Told to end, it just does, and so it does when Hub is gone.
 
 What Hub has around a player, `hub-desktop surround`, is Hub itself. It speaks in the same way, but what it says is only
 described in `crates/hub-desktop/src/surround.rs`, as both sides are always of the same build.
@@ -110,8 +110,7 @@ described in `crates/hub-desktop/src/surround.rs`, as both sides are always of t
   standard error in place of the output, and `/dev/null` in place of the input. So a library that prints
   something does no harm, and programs that are started do not get the pipe.
 - **Listen once it can do what it is asked for**, with `Pipe::listen`. What Hub said before is not lost.
-- **Go on without Hub**, if the user can see it. If the input ends, Hub is gone, and what is said is lost. A
-  new Hub does not get the pipe back. A `music-player` without a window ends.
+- **End with Hub.** If the input ends, Hub is gone, and `Pipe::listen` says `Quit` as if Hub had asked for it.
 - **Drop the `Pipe` at the end.** That waits, for a second at most, until everything is said.
 
 ## Trying it by hand

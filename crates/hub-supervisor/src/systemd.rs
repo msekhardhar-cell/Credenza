@@ -1,7 +1,7 @@
 //! Players as units of the user's systemd, which knows every process of one, even a daemon.
 //!
-//! systemd starts the player, not Hub. So it goes on whatever becomes of Hub, and gets
-//! Hub's environment from here, as that of systemd may know nothing of the desktop. Only from
+//! systemd starts the player, not Hub. So it can end it with something else, whatever becomes of
+//! Hub, and gets Hub's environment from here, as that of systemd may know nothing of the desktop. Only from
 //! within a sandbox it does not, as nothing there says how it is outside (ADR-0072).
 
 use std::ffi::OsString;
@@ -25,9 +25,6 @@ const MANAGER: &str = "/org/freedesktop/systemd1";
 const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
 const UNIT_INTERFACE: &str = "org.freedesktop.systemd1.Unit";
 const SERVICE_INTERFACE: &str = "org.freedesktop.systemd1.Service";
-
-/// What tells tickets of this kind from others.
-const KIND: &str = "systemd";
 
 /// How long to wait for an answer of systemd.
 const ANSWER_WITHIN: Duration = Duration::from_secs(10);
@@ -130,29 +127,6 @@ pub(crate) struct Unit {
 }
 
 impl Unit {
-    /// The one with this ticket, if it still runs.
-    pub(crate) fn find(ticket: &str) -> Option<Self> {
-        let name = ticket.strip_prefix(KIND)?.trim_start().to_string();
-        let find = || {
-            let connection = connect()?;
-            let manager = manager(&connection)?;
-            manager.call::<_, _, ()>("Subscribe", &())?;
-            // Systemd forgets a unit that is over, unless somebody has asked it not to.
-            manager.call::<_, _, ()>("RefUnit", &name)?;
-            Ok((connection, manager))
-        };
-        let found: zbus::Result<_> = find();
-        let (connection, manager) = found
-            .inspect_err(|error| tracing::info!(unit = name, %error, "the player is gone"))
-            .ok()?;
-        Some(Self {
-            connection,
-            manager,
-            name,
-            unseen: None,
-        })
-    }
-
     /// Reports what becomes of it, until it is over or cannot be followed.
     pub(crate) fn run(
         &self,
@@ -164,10 +138,6 @@ impl Unit {
             tracing::error!(%error, "cannot follow the player");
             report(Report::Ended(Ended::Unknown));
         }
-    }
-
-    fn ticket(&self) -> String {
-        format!("{KIND} {}", self.name)
     }
 
     /// Does what [`run`](Self::run) says, as long as systemd answers.
@@ -279,7 +249,7 @@ impl Unit {
                 }
                 if !runs {
                     report(Report::Running {
-                        ticket: self.ticket(),
+                        unit: Some(self.name.clone()),
                     });
                 }
                 return Ok(Report::Ended(ended));
@@ -291,7 +261,7 @@ impl Unit {
             if !waits && has_started && !runs {
                 runs = true;
                 report(Report::Running {
-                    ticket: self.ticket(),
+                    unit: Some(self.name.clone()),
                 });
             }
             let event = loop {
@@ -433,6 +403,12 @@ fn properties(
         ("CollectMode", Value::from("inactive-or-failed")),
         ("AddRef", Value::from(true)),
     ];
+    if let Some(unit) = plan.last_unit() {
+        // With both, it is asked to exit as soon as that one is not active any more.
+        for property in ["BindsTo", "After"] {
+            properties.push((property, Value::from(vec![unit.to_string()])));
+        }
+    }
     let around = [
         ("ExecStartPre", &scripts.before, false),
         ("ExecStartPost", &scripts.started, true),

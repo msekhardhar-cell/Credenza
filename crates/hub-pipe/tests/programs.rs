@@ -10,7 +10,7 @@ fn main() {
         Some("talker") => unix::talker(),
         _ => {
             unix::only_messages_are_in_the_pipe();
-            unix::a_program_goes_on_without_hub();
+            unix::a_program_ends_with_hub();
             unix::a_hub_that_hangs_is_not_waited_for();
         }
     }
@@ -117,11 +117,11 @@ mod unix {
         assert!(child.wait().unwrap().success());
     }
 
-    pub fn a_program_goes_on_without_hub() {
+    pub fn a_program_ends_with_hub() {
         let mut child = start("program");
         drop((child.stdin.take(), child.stdout.take()));
         let log = log(&mut child, "ended");
-        assert!(log.contains("ended: Gone"), "{log}");
+        assert!(log.contains("ended: Quit"), "{log}");
         assert!(child.wait().unwrap().success());
     }
 

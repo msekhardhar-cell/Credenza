@@ -69,8 +69,7 @@ const STEPS: &[&str] = &[
         mapping TEXT NOT NULL
     ) STRICT, WITHOUT ROWID;",
     // What was played, in seconds since the Unix epoch. `ended` is missing while it is
-    // being played, and where nobody saw the end. `ticket` is what the player can be found
-    // by, for as long as it runs.
+    // being played, and where nobody saw the end. `ticket` is not used any more.
     "CREATE TABLE session (
         id INTEGER PRIMARY KEY,
         item INTEGER NOT NULL REFERENCES item,

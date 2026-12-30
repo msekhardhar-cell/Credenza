@@ -2,7 +2,7 @@
 //! ADR-0038).
 //!
 //! It goes on in the background, so its end does not say when Hub is back. The player says
-//! itself whether its window is there. When Hub is gone it ends, unless its window is there.
+//! itself whether its window is there. It ends with Hub.
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -95,8 +95,8 @@ pub struct Update {
     pub marked: Vec<(PathBuf, bool)>,
     /// The files that were heard, in order.
     pub heard: Vec<PathBuf>,
-    /// What the player can be found by later, once it runs.
-    pub ticket: Option<String>,
+    /// Whether the player runs since then.
+    pub began: bool,
     /// How the player ended, if it did. That comes after everything else.
     pub over: Option<Over>,
 }
@@ -126,6 +126,11 @@ impl Music {
     /// What plays, or is only paused.
     pub fn track(&self) -> Option<NowPlaying> {
         self.status.borrow().track.clone()
+    }
+
+    /// Whether there is a player, which may have nothing to play.
+    pub fn has_player(&self) -> bool {
+        self.process.borrow().is_some()
     }
 
     /// Whether the window of the player is there.
@@ -272,7 +277,7 @@ impl Music {
             };
             match report {
                 Err(TryRecvError::Empty) => return update,
-                Ok(Report::Running { ticket }) => update.ticket = Some(ticket),
+                Ok(Report::Running { .. }) => update.began = true,
                 Ok(Report::Said(line)) => self.take(&line, &mut update),
                 Ok(report) => break report,
                 Err(TryRecvError::Disconnected) => break Report::Ended(Ended::Unknown),
@@ -388,10 +393,6 @@ mod tests {
             self.0.borrow_mut().push(player);
             Box::new(FakeRunning(said))
         }
-
-        fn attach(&self, _: &str, _: Reporter) -> Option<Box<dyn Running>> {
-            None
-        }
     }
 
     impl Fake {
@@ -445,12 +446,10 @@ mod tests {
         music.play("a".into(), listening());
         assert_eq!(fake.told(), ["favorites", "open"]);
         assert!(!music.add(&[], true), "not yet");
-        fake.report(Report::Running {
-            ticket: "one".into(),
-        });
+        fake.report(Report::Running { unit: None });
         fake.plays(true, true);
         let update = music.update();
-        assert!(update.changed && update.ticket.as_deref() == Some("one"));
+        assert!(update.changed && update.began);
         assert!(music.is_shown() && music.turn().is_none());
         fake.plays(false, true);
         music.update();

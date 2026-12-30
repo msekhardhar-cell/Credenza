@@ -102,8 +102,8 @@ pub struct Handoff {
     /// Looks for reports.
     timer: slint::Timer,
     music: Music,
-    /// What the music began with, and what its player is stored with, once it runs.
-    listening: RefCell<(Option<KeptItem>, Option<String>)>,
+    /// What the music began with, and whether its player runs, so that this is stored.
+    listening: RefCell<(Option<KeptItem>, bool)>,
     music_timer: slint::Timer,
     /// Looks at the buttons that are shown around a game.
     buttons_timer: slint::Timer,
@@ -127,14 +127,12 @@ pub struct Playing {
     item: Option<KeptItem>,
     running: Box<dyn Running>,
     reports: Receiver<Report>,
-    /// What it is stored with, once it runs.
-    ticket: Option<String>,
+    /// Whether it runs, and is stored as what is played.
+    runs: bool,
     /// Whether it may have changed what is in the library.
     changes_files: bool,
     /// The item it shows now, which may be one after that.
     shown: Option<ItemId>,
-    /// Whether another Hub had started it.
-    was_found: bool,
     /// How it is shown, if that is not up to the desktop.
     framed: Option<Framed>,
     /// The mode of what has the whole screen and can have another one all the same: comics, which
@@ -142,49 +140,6 @@ pub struct Playing {
     own_mode: Option<Mode>,
     /// Whether it was counted that the item was played.
     is_counted: bool,
-}
-
-/// Finds what was being played when Hub was last heard of, if it still is. To be asked
-/// before Hub takes any device.
-pub fn still_playing(storage: &Storage, supervisor: &dyn Supervisor) -> Option<Playing> {
-    let sessions = storage.store.running_sessions();
-    let sessions = sessions.unwrap_or_else(|error| {
-        tracing::error!(%error, "cannot read what was being played");
-        Vec::new()
-    });
-    let mut playing = None;
-    for session in sessions {
-        let (report, reports) = reporter();
-        // There is one screen, so there is one player.
-        let running = match playing {
-            None => supervisor.attach(&session.ticket, report),
-            Some(_) => None,
-        };
-        let title = &session.item.title;
-        match running {
-            Some(running) => {
-                tracing::info!(title, "still being played");
-                playing = Some(Playing {
-                    title: title.clone(),
-                    shown: Some(session.item.id),
-                    was_found: true,
-                    item: Some(session.item),
-                    running,
-                    reports,
-                    ticket: Some(session.ticket),
-                    changes_files: false,
-                    framed: None,
-                    own_mode: None,
-                    is_counted: true,
-                });
-            }
-            None => {
-                tracing::info!(title, "ended while Credenza was not running");
-                storage.store.end_session(&session.ticket, None);
-            }
-        }
-    }
-    playing
 }
 
 fn reporter() -> (Reporter, Receiver<Report>) {
@@ -311,23 +266,24 @@ impl Handoff {
         }
     }
 
-    /// Stores that the music began with `item`, by the player that there is or that comes. So
-    /// it can be found again if Hub does not end as it should.
+    /// Stores that the music began with `item`, by the player that there is or that comes.
     fn store_music(&self, item: KeptItem) {
         let mut listening = self.listening.borrow_mut();
-        if let Some(ticket) = &listening.1 {
-            let store = &self.storage.store;
-            store.end_session(ticket, Some(now()));
-            store.begin_session(item.clone(), now(), ticket);
+        let store = &self.storage.store;
+        if let (Some(before), true) = &*listening {
+            store.end_session(before.id, now());
+            store.begin_session(item.clone(), now());
         }
         listening.0 = Some(item);
     }
 
     /// Stores that the player of the music is gone.
     fn end_music(&self) {
-        if let Some(ticket) = self.listening.borrow_mut().1.take() {
-            self.storage.store.end_session(&ticket, Some(now()));
+        let mut listening = self.listening.borrow_mut();
+        if let (Some(item), true) = &*listening {
+            self.storage.store.end_session(item.id, now());
         }
+        listening.1 = false;
     }
 
     /// Has the player of `plan` take the screen, or a part of it if the `frame` says so.
@@ -353,11 +309,10 @@ impl Handoff {
         self.follow(Playing {
             title,
             shown: id,
-            was_found: false,
             item,
             running,
             reports,
-            ticket: None,
+            runs: false,
             changes_files: false,
             framed,
             own_mode,
@@ -405,13 +360,12 @@ impl Handoff {
         for path in update.heard {
             self.session.add_heard(&path, now());
         }
-        if let Some(ticket) = update.ticket {
+        if update.began {
             let mut listening = self.listening.borrow_mut();
             if let Some(item) = &listening.0 {
-                let store = &self.storage.store;
-                store.begin_session(item.clone(), now(), &ticket);
+                self.storage.store.begin_session(item.clone(), now());
             }
-            listening.1 = Some(ticket);
+            listening.1 = true;
         }
         if update.over.is_some() {
             self.end_music();
@@ -427,9 +381,8 @@ impl Handoff {
         playing.running.stop();
     }
 
-    /// Takes in what the music did until now. To be called when Hub ends. The player ends then
-    /// as well, unless its window is there. Returns whether something is still shown.
-    pub fn close(&self) -> bool {
+    /// Ends all that is played, and takes in what it did until then. To be called when Hub ends.
+    pub fn close(&self) {
         if self.has_overlay() {
             self.drop_overlay();
             self.set_aside(false);
@@ -438,21 +391,12 @@ impl Handoff {
         }
         self.music_timer.stop();
         self.take_music();
-        if own_screen::is_all_there_is() {
-            self.end_all();
-        }
-        if !self.music.is_shown() {
-            self.end_music();
-        }
-        let is_left = self.playing.borrow().is_some() || self.music.is_shown();
-        if !is_left {
-            self.end_around();
-        }
-        is_left
+        self.end_all();
+        self.end_music();
+        self.end_around();
     }
 
-    /// Ends all that is played, and waits for that: the screen goes with Hub, and there is no other
-    /// (ADR-0092).
+    /// Ends all that is played, and waits for that: Hub and what it opened end together (ADR-0104).
     fn end_all(&self) {
         let until = Instant::now() + ENDS_WITHIN;
         if let Some(mut playing) = self.playing.take() {
@@ -473,16 +417,21 @@ impl Handoff {
                 }
             }
             self.follow_comic(&mut playing, &lines);
-            if let Some(ticket) = playing.ticket.take() {
-                self.storage.store.end_session(&ticket, Some(now()));
-            }
+            self.end_session(&playing);
             self.finish_viewing();
         }
-        if self.music.is_shown() {
+        if self.music.has_player() {
             self.music.stop();
             while self.take_music().is_none() && Instant::now() < until {
                 std::thread::sleep(POLL_EVERY);
             }
+        }
+    }
+
+    /// Stores that what is `playing` has ended.
+    fn end_session(&self, playing: &Playing) {
+        if let (Some(item), true) = (&playing.item, playing.runs) {
+            self.storage.store.end_session(item.id, now());
         }
     }
 
@@ -493,15 +442,6 @@ impl Handoff {
                 self.keep(&watched);
             }
         }
-    }
-
-    /// Goes on with what is already `playing`.
-    pub fn resume(&self, playing: Playing) {
-        let item = playing.item.as_ref().map(|item| item.id);
-        self.release(&playing.title, item, true);
-        self.follow(playing);
-        // The Hub before may have ended with the overlay open.
-        self.set_aside(false);
     }
 
     /// Waits for what is reported of `playing`.
@@ -603,17 +543,16 @@ impl Handoff {
         self.follow_comic(playing, &lines);
         let report = match report {
             Err(TryRecvError::Empty) => return,
-            Ok(Report::Running { ticket }) => {
+            Ok(Report::Running { .. }) => {
                 tracing::info!("the player has the screen");
-                if let (Some(item), None) = (&playing.item, &playing.ticket) {
-                    let store = &self.storage.store;
-                    store.begin_session(item.clone(), now(), &ticket);
+                if let (Some(item), false) = (&playing.item, playing.runs) {
+                    self.storage.store.begin_session(item.clone(), now());
                     // The other players say themselves how far it came.
                     let was_counted = std::mem::replace(&mut playing.is_counted, true);
                     if item.kind == ContentKind::Game && !was_counted {
                         self.session.count(item.clone(), now());
                     }
-                    playing.ticket = Some(ticket);
+                    playing.runs = true;
                 }
                 return;
             }
@@ -623,9 +562,8 @@ impl Handoff {
                 Report::Ended(Ended::Unknown)
             }
         };
-        if let Some(ticket) = playing.ticket.take() {
-            self.storage.store.end_session(&ticket, Some(now()));
-        }
+        self.end_session(playing);
+        playing.runs = false;
         let plan = playing.framed.take().and_then(|it| it.end(&report));
         // Without a desktop there is nothing else to be seen on.
         if let Some(plan) = plan.filter(|_| !own_screen::is_all_there_is()) {
@@ -638,10 +576,6 @@ impl Handoff {
         }
         self.timer.stop();
         let kind = playing.item.as_ref().map(|item| item.kind);
-        if kind == Some(ContentKind::Comic) && playing.was_found {
-            // It could not say what was read since another Hub had started it.
-            self.frontend.scans().catch_up();
-        }
         self.finish_viewing();
         self.drop_overlay();
         let title = std::mem::take(&mut playing.title);

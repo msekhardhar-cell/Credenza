@@ -74,123 +74,13 @@ pub(crate) fn run(
     };
     let group = Pid::from_child(&child);
     tracing::info!(group = group.as_raw_nonzero(), "player started");
-    report(Report::Running {
-        ticket: ticket(group),
-    });
+    report(Report::Running { unit: None });
     scripts::started(plan);
     let first = || first_ended(&mut child);
     let ended = follow(group, (events, &mut talk), report, first);
     talk.finish(events, report);
     scripts::ended(plan);
     report(Report::Ended(ended));
-}
-
-/// What tells tickets of this kind from others.
-#[cfg(target_os = "linux")]
-const KIND: &str = "processes";
-
-/// What the player that began `group` can be found by: a number alone would soon be that of
-/// something else.
-#[cfg(target_os = "linux")]
-fn ticket(group: Pid) -> String {
-    let pid = group.as_raw_nonzero();
-    match (boot(), started(group)) {
-        (Some(boot), Some(started)) => format!("{KIND} {boot} {pid} {started}"),
-        // It is over already.
-        _ => String::new(),
-    }
-}
-
-/// Only Linux says when a process was started.
-#[cfg(not(target_os = "linux"))]
-fn ticket(_: Pid) -> String {
-    String::new()
-}
-
-/// What tells this run of the system from others.
-#[cfg(target_os = "linux")]
-fn boot() -> Option<String> {
-    let id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
-    Some(id.trim().into())
-}
-
-/// When a process was started, in ticks since the system was, or `None` if it is over.
-#[cfg(target_os = "linux")]
-fn started(process: Pid) -> Option<u64> {
-    let stat = std::fs::read(format!("/proc/{}/stat", process.as_raw_nonzero())).ok()?;
-    started_in(&String::from_utf8_lossy(&stat))
-}
-
-/// The same from what `/proc` has about it.
-#[cfg(target_os = "linux")]
-fn started_in(stat: &str) -> Option<u64> {
-    // The name comes before, in parentheses, with anything in it.
-    let (_, fields) = stat.rsplit_once(')')?;
-    let mut fields = fields.split_whitespace();
-    let state = fields.next()?;
-    if state == "Z" {
-        return None;
-    }
-    fields.nth(18)?.parse().ok()
-}
-
-/// A player of a Hub that is gone.
-#[cfg(target_os = "linux")]
-pub(crate) struct Orphan {
-    group: Pid,
-    started: u64,
-    ticket: String,
-}
-
-#[cfg(target_os = "linux")]
-impl Orphan {
-    /// The one with this ticket, if it still runs.
-    pub(crate) fn find(ticket: &str) -> Option<Self> {
-        let mut parts = ticket.split(' ');
-        if parts.next() != Some(KIND) || parts.next() != boot().as_deref() {
-            return None;
-        }
-        let orphan = Self {
-            group: Pid::from_raw(parts.next()?.parse().ok()?)?,
-            started: parts.next()?.parse().ok()?,
-            ticket: ticket.into(),
-        };
-        orphan.runs().then_some(orphan)
-    }
-
-    fn runs(&self) -> bool {
-        started(self.group) == Some(self.started)
-    }
-
-    /// Follows it until everything it has started is over.
-    pub(crate) fn run(&self, events: &Receiver<Event>, report: &Reporter) {
-        report(Report::Running {
-            ticket: self.ticket.clone(),
-        });
-        // Only its parent is told how it ended.
-        let first = || (!self.runs()).then_some(Ended::Unknown);
-        report(Report::Ended(follow(
-            self.group,
-            (events, &mut Talk::default()),
-            report,
-            first,
-        )));
-    }
-}
-
-#[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_process_can_have_any_name() {
-        let stat = |state| {
-            format!("7 (a) R (b c) {state} 1 7 7 0 -1 4 0 0 0 0 0 0 0 0 20 0 1 0 98765 1 2")
-        };
-        assert_eq!(started_in(&stat("S")), Some(98765));
-        assert_eq!(started_in(&stat("Z")), None);
-        assert_eq!(started_in(""), None);
-    }
 }
 
 /// How the first process of a player ended, if it has.

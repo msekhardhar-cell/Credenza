@@ -120,7 +120,6 @@ with_both! {
     stopping_ends_everything_it_started
     one_that_does_not_want_to_stop_is_ended
     it_goes_on_when_nobody_can_stop_it
-    it_can_be_found_again
     scripts_run_around_it
     it_does_not_start_when_the_script_before_fails
     the_script_after_the_end_runs_when_it_is_stopped
@@ -368,43 +367,33 @@ fn it_goes_on_when_nobody_can_stop_it(backend: Backend) {
     assert!(matches!(end, Report::Ended(Ended::Exited(4))));
 }
 
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn it_can_be_found_again(backend: Backend) {
-    let plan = LaunchPlan::new("sh").args(["-c", "sleep 60 & wait"]);
-    let player = Player::start(backend, &plan);
-    let Report::Running { ticket } = player.next() else {
-        panic!("not running");
-    };
-    let supervisor = PlayerSupervisor::new(backend);
-    let find = || {
-        let (sender, reports) = channel();
-        let report = move |report| sender.send(report).unwrap();
-        let running = supervisor.attach(&ticket, Box::new(report))?;
-        Some(Player { running, reports })
-    };
-    let again = find().unwrap();
-    assert!(matches!(again.next(), Report::Running { ticket: same } if same == ticket));
-    again.running.stop();
-    assert_eq!(again.end(), Ended::Stopped);
-    // Whoever started it was not the one to stop it.
-    assert_eq!(player.end(), Ended::Crashed(15));
-    assert!(find().is_none(), "it is over");
-}
-
+#[cfg(target_os = "linux")]
 #[test]
-fn what_is_no_ticket_finds_nothing() {
-    let pid = std::process::id();
-    let other = [
-        String::new(),
-        "systemd no-such-unit.service".into(),
-        "processes".into(),
-        // A process that runs, but is not the one that was meant.
-        format!("processes another-boot {pid} 1"),
-    ];
-    for ticket in other {
-        let found = PlayerSupervisor::default().attach(&ticket, Box::new(|_| {}));
-        assert!(found.is_none(), "{ticket}");
+fn one_ends_with_another_whatever_ended_that() {
+    if !crate::systemd::is_there() {
+        eprintln!("not tried: there is no systemd for this user");
+        return;
     }
+    let first = Player::start(Backend::Best, &LaunchPlan::new("sleep").arg("60"));
+    let Report::Running { unit: Some(unit) } = first.next() else {
+        panic!("it is no unit");
+    };
+    let folder = Folder::new(Backend::Best, "together");
+    let (ready, left) = (folder.file("ready"), folder.file("left"));
+    let (at, to) = (ready.display(), left.display());
+    let script =
+        format!("trap 'echo 1 > {to}; exit 0' TERM; echo 1 > {at}; while :; do sleep 0.1; done");
+    let plan = LaunchPlan::new("sh").args(["-c", &script]).ends_with(&unit);
+    let second = Player::start(Backend::Best, &plan);
+    assert!(matches!(second.next(), Report::Running { .. }));
+    written(&ready);
+    let killed = std::process::Command::new("systemctl")
+        .args(["--user", "kill", "--signal=KILL", &unit])
+        .status();
+    assert!(killed.unwrap().success());
+    assert_eq!(first.end(), Ended::Crashed(9));
+    second.end();
+    written(&left);
 }
 
 #[cfg(target_os = "linux")]

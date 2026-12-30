@@ -175,7 +175,6 @@ fn act() -> Result<()> {
             match after? {
                 After::End => Ok(()),
                 After::Restart => restart::run(anew?),
-                After::WithoutScreen => restart::run(own_screen::without()?),
             }
         }
         action => cli::run(action, &Dirs::resolve(data)?),
@@ -195,8 +194,6 @@ const APP_ID: &str = "io.github.magiskboy.Credenza";
 enum After {
     End,
     Restart,
-    /// The same at once, without a screen of its own.
-    WithoutScreen,
 }
 
 /// Gives windows the name of the desktop entry, by which the system knows whose they are. There
@@ -230,33 +227,19 @@ fn run(started: Instant, start: Start, data: Option<PathBuf>) -> Result<After> {
         return cli::say(&answer?).map(|()| After::End);
     }
     // Every window of Hub is on it, so it comes first.
-    let screen = match open_screen() {
-        Ok(screen) => screen,
-        // Without a desktop there is nothing else to be seen on.
-        Err(error) if own_screen::is_all_there_is() => {
-            return Err(error.context("the screen cannot be had"));
-        }
-        Err(error) => {
-            tracing::error!("no screen of our own: {error:#}");
-            return Ok(After::WithoutScreen);
-        }
-    };
+    let screen = open_screen().context("the screen cannot be had")?;
     tracing::debug!(elapsed = ?started.elapsed(), "own screen open");
     let after = run_on(screen.clone(), (started, start), dirs);
-    // What is still played keeps it.
-    if let Some(screen) = screen.filter(|_| !matches!(after, Ok((_, true)))) {
-        screen.close();
-    }
-    after.map(|(after, _)| after)
+    screen.iter().for_each(|screen| screen.close());
+    after
 }
 
-/// Runs Hub on this `screen`, or on that of the desktop. Returns also whether something is still
-/// played there.
+/// Runs Hub on this `screen`, or on that of the desktop.
 fn run_on(
     screen: Option<Rc<OwnScreen>>,
     (started, start): (Instant, Start),
     dirs: Dirs,
-) -> Result<(After, bool)> {
+) -> Result<After> {
     let windowed = start.fullscreen == Some(false);
     name_windows();
     let storage = recovery::open(&dirs.database, &dirs.own_images, windowed)?;
@@ -293,17 +276,13 @@ fn run_on(
     let app = Rc::new(RefCell::new(None));
     let commands = Rc::new(RefCell::new(None));
     let start = {
-        let (app, commands) = (app.clone(), commands.clone());
+        let (app, commands, screen) = (app.clone(), commands.clone(), screen.clone());
         let mut asked = Some((remote, start.first));
         move || {
             let forced = std::env::var(look::THEME_VARIABLE).unwrap_or_default();
-            // What is being played has the gamepads.
-            let playing = handoff::still_playing(&storage, &supervisor());
-            if playing.is_none() {
-                input.connect(storage.gamepads.clone());
-                tracing::debug!(elapsed = ?started.elapsed(), "input open");
-            }
-            let opened = (storage, setup, scan, playing);
+            input.connect(storage.gamepads.clone());
+            tracing::debug!(elapsed = ?started.elapsed(), "input open");
+            let opened = (storage, setup, scan);
             let result = App::start(
                 dirs,
                 opened,
@@ -336,25 +315,33 @@ fn run_on(
             return Err(error);
         }
     }
-    slint::run_event_loop().context("running the Slint event loop")?;
+    // It also breaks if the screen is gone, and then there is still something to be ended.
+    let ran = slint::run_event_loop().context("running the Slint event loop");
+    let is_lost = screen.is_some_and(|screen| ran.is_err() || screen.is_lost());
     let failure = commands
         .take()
         .and_then(|commands: Rc<Commands>| commands.close());
     // The boot screen may have been closed before there was more.
     let Some(app) = app.take() else {
-        return Ok((After::End, false));
+        return ran.map(|()| After::End);
     };
     let app = app?;
     let window = app.frontend.appearance().window();
-    window.hide().context("closing the window")?;
-    let is_left = app.handoff.as_ref().is_some_and(|it| it.close());
+    if let Err(error) = window.hide() {
+        tracing::warn!(%error, "the window cannot be closed");
+    }
+    app.handoff.iter().for_each(|handoff| handoff.close());
     app.frontend.captures().close();
     app.frontend.close_installs();
     app.storage.store.close();
+    if is_lost {
+        bail!("the hub-compositor has ended, and Credenza with it");
+    }
+    ran?;
     match failure {
         Some(failure) => bail!(failure),
-        None if app.frontend.restarts() => Ok((After::Restart, is_left)),
-        None => Ok((After::End, is_left)),
+        None if app.frontend.restarts() => Ok(After::Restart),
+        None => Ok(After::End),
     }
 }
 

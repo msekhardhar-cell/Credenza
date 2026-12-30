@@ -115,7 +115,6 @@ pub fn run(options: Options) -> Result<()> {
                 let _ = slint::quit_event_loop();
             }
             // Whoever reads goes on without Hub.
-            Heard::Gone => told.store(false, Ordering::Relaxed),
             Heard::Asked(Asked::Aside { on }) => told.store(on, Ordering::Relaxed),
             Heard::Asked(Asked::Decorated { on }) => {
                 // The window may be gone.

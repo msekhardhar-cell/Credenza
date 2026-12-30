@@ -1,8 +1,7 @@
 //! `hub-supervisor` — external players, from their start to their end (ADR-0015, ADR-0035).
 //!
 //! A [`PlayerSupervisor`] starts a player on a thread of its own, which follows it until the
-//! last process of it is gone and reports that. Players are not tied to Hub: they go on when
-//! it ends.
+//! last process of it is gone and reports that. A plan can say what the player ends with.
 
 #![forbid(unsafe_code)]
 
@@ -24,8 +23,6 @@ use hub_traits::{LaunchError, LaunchPlan, Report, Reporter, Running, Supervisor}
 
 #[cfg(unix)]
 use group as processes;
-#[cfg(target_os = "linux")]
-use pipe::Talk;
 #[cfg(not(unix))]
 use plain as processes;
 
@@ -169,27 +166,6 @@ impl Supervisor for PlayerSupervisor {
             run(&plan, way, (&events, &own), report);
         });
         Box::new(Handle(sender))
-    }
-
-    #[cfg(target_os = "linux")]
-    fn attach(&self, ticket: &str, report: Reporter) -> Option<Box<dyn Running>> {
-        let (sender, events) = channel();
-        let own = sender.clone();
-        if let Some(player) = systemd::Unit::find(ticket) {
-            follow(report, move |report| {
-                player.run((&events, &own), Talk::default(), report);
-            });
-        } else {
-            let player = group::Orphan::find(ticket)?;
-            follow(report, move |report| player.run(&events, report));
-        }
-        Some(Box::new(Handle(sender)))
-    }
-
-    /// Not possible here yet.
-    #[cfg(not(target_os = "linux"))]
-    fn attach(&self, _: &str, _: Reporter) -> Option<Box<dyn Running>> {
-        None
     }
 }
 

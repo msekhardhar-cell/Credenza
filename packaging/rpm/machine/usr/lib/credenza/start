@@ -1,16 +1,10 @@
 #!/bin/bash
-# Starts Credenza, and again when it fails, but not for ever.
+# Starts Credenza. When that ends, however it does, the command line is there.
 gave_up=$XDG_RUNTIME_DIR/credenza-gave-up
 rm -f "$gave_up"
-failed=()
-while ! /usr/lib/credenza/hub-desktop; do
-    failed+=("$SECONDS")
-    if [ ${#failed[@]} -ge 3 ] && [ $((SECONDS - failed[-3])) -lt 60 ]; then
-        echo "Credenza failed three times. What went wrong: journalctl --user -b"
-        # If that is since an update, the machine goes back to the system from before it.
-        touch "$gave_up"
-        break
-    fi
-    sleep 1
-done
+if ! /usr/lib/credenza/hub-desktop; then
+    echo "Credenza ended with an error. What went wrong: journalctl --user -b"
+    # If that is since an update, the machine goes back to the system from before it.
+    touch "$gave_up"
+fi
 echo "\"exit\" starts Credenza again."

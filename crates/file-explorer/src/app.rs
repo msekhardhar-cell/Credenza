@@ -88,7 +88,6 @@ pub fn run(options: Options) -> Result<()> {
                 let _ = slint::quit_event_loop();
             }
             // Whoever looks after files goes on without Hub.
-            Heard::Gone => {}
             Heard::Asked(asked) => match asked {},
         };
         pipe.listen(hear).context("listening to Hub")?;

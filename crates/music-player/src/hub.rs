@@ -33,7 +33,6 @@ impl Hub {
             later(move |app| match heard {
                 Heard::Asked(asked) => answer(app, asked),
                 Heard::Quit => app.quit(),
-                Heard::Gone => app.go_on_alone(),
             });
         };
         let mut pipe = self.pipe.borrow_mut();

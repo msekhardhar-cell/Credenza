@@ -24,7 +24,7 @@ use crate::appearance::Appearance;
 use crate::clock::DesktopClock;
 use crate::dirs::Dirs;
 use crate::frontend::Frontend;
-use crate::handoff::{Handoff, Playing};
+use crate::handoff::Handoff;
 use crate::input::{SharedInput, ShownCombo};
 use crate::own_screen::{self, OwnScreen};
 use crate::players::Players;
@@ -54,12 +54,11 @@ pub struct App {
 }
 
 impl App {
-    /// Opens the main window: at once, or when Hub is ready if it is `booting`. What is
-    /// `playing` already keeps the devices. The
+    /// Opens the main window: at once, or when Hub is ready if it is `booting`. The
     /// themes named in `forced` outrank the configured ones; see [`Look::new`].
     pub fn start(
         dirs: Dirs,
-        (storage, setup, scan, playing): (Storage, Setup, Scan, Option<Playing>),
+        (storage, setup, scan): (Storage, Setup, Scan),
         (input, own_screen): (SharedInput, Option<Rc<OwnScreen>>),
         audio: fn() -> Audio,
         booting: Booting,
@@ -253,12 +252,8 @@ impl App {
                 (input.clone(), combo, gamepad_timer.clone()),
             )
         });
-        // No program is deleted while it may be running.
-        if !is_sample && playing.is_none() {
+        if !is_sample {
             frontend.drop_gamescope();
-        }
-        if let (Some(handoff), Some(playing)) = (&handoff, playing) {
-            handoff.resume(playing);
         }
         if !is_sample && std::env::var_os("HUB_DESKTOP_NO_INSTALLS").is_none() {
             frontend.begin_installs();

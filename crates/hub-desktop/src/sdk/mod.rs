@@ -188,7 +188,7 @@ impl Preview {
         // Beside the editor.
         setup.display.fullscreen = false;
         let scan = Scan::start(&dirs, setup.roots.clone())?;
-        let opened = (storage, setup, scan, None);
+        let opened = (storage, setup, scan);
         let app = App::start(
             dirs,
             opened,

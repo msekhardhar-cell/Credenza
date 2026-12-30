@@ -78,7 +78,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Shows what comes until Hub ends it, or is gone and nothing is played any more.
+/// Shows what comes until Hub ends it, or is gone itself.
 fn run(options: &Options) -> Result<()> {
     // Before there is another thread, which would hear them in the usual way.
     let signals = Signals::new(&[Signal::SIGTERM, Signal::SIGINT])?;
@@ -116,13 +116,6 @@ fn run(options: &Options) -> Result<()> {
         .insert_source(heard, |event, (), screen| match event {
             Event::Msg(Heard::Asked(asked)) => screen.follow(asked),
             Event::Msg(Heard::Quit) => screen.stop(),
-            // Nobody could leave what is played, and Hub could not come back to a screen that is taken.
-            Event::Msg(Heard::Gone) if !screen.backend.is_window() => screen.stop(),
-            // What is played goes on without Hub, which finds it when it is back.
-            Event::Msg(Heard::Gone) => {
-                screen.pipe = None;
-                screen.is_alone = true;
-            }
             Event::Closed => {}
         })
         .map_err(|error| insert(error.to_string()))?;

@@ -67,8 +67,8 @@ Plug in a USB stick or drive, and it is opened by itself.
 
 ## Leaving it, and helping yourself
 
-Going back on *Home* asks whether to leave, restart or turn off. *Leave* leads to a command line, as the user `credenza`, and `exit` starts Credenza again. If Credenza fails three times
-within a minute, the command line is there too, and says where to look for the reason.
+Going back on *Home* asks whether to leave, restart or turn off. *Leave* leads to a command line, as the user `credenza`, and `exit` starts Credenza again. If Credenza
+fails, the command line is there too, and says where to look for the reason.
 
 Nobody can become `root` there, as nobody has a password, and nothing listens to the network. Whoever has the computer in front of them can still get in, as with any other: press *F4* a few times while it
 starts, press `e`, add `init=/bin/bash` to the line that begins with `linux`, and press Ctrl+X.

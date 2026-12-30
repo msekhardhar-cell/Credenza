@@ -104,6 +104,5 @@ mod tests {
         ];
         let expected = expected.map(|(id, reached, time)| (ItemId::new(id), reached, time));
         assert_eq!(store.progress().unwrap(), Progress::new(expected));
-        assert_eq!(store.running_sessions().unwrap().len(), 1, "it goes on");
     }
 }

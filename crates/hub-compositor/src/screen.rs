@@ -3,7 +3,6 @@
 use std::os::unix::io::OwnedFd;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
@@ -104,10 +103,6 @@ pub struct Screen {
     /// Whether something is played, as Hub says.
     plays: bool,
     is_ending: bool,
-    /// How many programs of the player are connected.
-    players: Arc<AtomicUsize>,
-    /// Whether Hub was there, and is gone.
-    pub is_alone: bool,
     pub(crate) popups: PopupManager,
     pub(crate) seat: Seat<Self>,
     pub(crate) pointer: Pointer,
@@ -155,15 +150,11 @@ struct Protocols {
 struct Connected {
     layer: Layer,
     compositor: CompositorClientState,
-    /// How many of its kind there are.
-    count: Arc<AtomicUsize>,
 }
 
 impl ClientData for Connected {
     fn initialized(&self, _: ClientId) {}
-    fn disconnected(&self, _: ClientId, _: DisconnectReason) {
-        self.count.fetch_sub(1, Ordering::Relaxed);
-    }
+    fn disconnected(&self, _: ClientId, _: DisconnectReason) {}
 }
 
 impl Screen {
@@ -228,8 +219,6 @@ impl Screen {
             late: Vec::new(),
             plays: false,
             is_ending: false,
-            players: Arc::default(),
-            is_alone: false,
             popups: PopupManager::default(),
             seat,
             pointer: Pointer::default(),
@@ -517,11 +506,6 @@ impl Screen {
         if let Err(error) = self.display.flush_clients() {
             tracing::warn!(%error, "a program cannot be told");
         }
-        // Nobody will end this when Hub is gone, so it does with what is played.
-        let goes_on = self.plays && self.players.load(Ordering::Relaxed) > 0;
-        if self.is_alone && !goes_on && self.of(Layer::Player).is_empty() {
-            self.signal.stop();
-        }
     }
 }
 
@@ -602,18 +586,12 @@ pub fn listen(events: &LoopHandle<'static, Screen>, layer: Layer, path: &Path) -
     // A whole path is taken as it is.
     let socket = ListeningSocketSource::with_name(path.to_str().context("not UTF-8")?)?;
     let connected = events.insert_source(socket, move |stream, (), screen| {
-        let count = match layer {
-            Layer::Player => screen.players.clone(),
-            Layer::Hub | Layer::Around | Layer::Over => Arc::default(),
-        };
         let data = Connected {
             layer,
-            count: count.clone(),
             ..Connected::default()
         };
-        match screen.display.insert_client(stream, Arc::new(data)) {
-            Ok(_) => _ = count.fetch_add(1, Ordering::Relaxed),
-            Err(error) => tracing::warn!(%error, "a program cannot be connected"),
+        if let Err(error) = screen.display.insert_client(stream, Arc::new(data)) {
+            tracing::warn!(%error, "a program cannot be connected");
         }
     });
     connected.map_err(|error| anyhow!("nobody can connect: {error}"))?;
