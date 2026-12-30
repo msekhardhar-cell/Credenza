@@ -10,6 +10,14 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# The program by which those who work on Hub try gamepads without having them (ADR-0107).
+pad-test = ["dep:serde_json"]
+
+[[bin]]
+name = "pad-test"
+required-features = ["pad-test"]
+
 [dependencies]
 hub-traits = { path = "../hub-traits" }
 # Gamepads: drivers for those of Sony, Nintendo and Microsoft, and mappings for the rest.
@@ -17,6 +25,7 @@ sdl3 = { workspace = true }
 sdl3-sys = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+serde_json = { version = "1", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # A key that the desktop hears (ADR-0084). Slint has it in the build already.

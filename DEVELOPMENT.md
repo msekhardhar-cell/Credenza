@@ -129,6 +129,22 @@ scripts/vm/trial.sh direct decorated <file in the machine> 9 record
 A trial starts Hub at the console, plays the file, and leaves pictures, the log and the video in `target/vm/trials`. `nested` in place of `direct` has a small
 compositor stand in for a desktop. `inside/wifi.sh` and `inside/bluetooth.sh` there make networks and radios that only the kernel has, and `inside/devices.py` a gamepad and a mouse. `vm.sh plug 2 1920x1080` and `vm.sh pull 2` do so with the second display, and with the first by `1`. The data folder there is `~/data`, and `scripts/vm/inside/setup.sh` says where the content is.
 
+### Gamepads that are not there
+
+`pad-test` pretends to plug gamepads in, so that the kernel's own drivers take them, presses every button and checks that Hub sees the same (ADR-0107). It needs no
+screen, and works at a console, on a desktop and in the virtual machine:
+
+```sh
+scripts/vm/build.sh build --release -p hub-input --features pad-test
+scripts/vm/vm.sh put target/vm/build/release/pad-test .
+scripts/vm/vm.sh run ./pad-test run --yes --all       # or some of those that "pad-test list" shows
+scripts/vm/vm.sh run './pad-test hold --yes xbox-360'  # for Hub or a game: presses the words it reads, such as "down south"
+```
+
+It is run as the user who plays, and asks for root by itself. On a real machine every program that is open sees these gamepads.
+
+### The image
+
 The image (ADR-0098) has a machine of its own. `make vm` makes both and opens a window with it; step by step:
 
 ```sh
@@ -348,6 +364,12 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 
 - **0033 — `hub-input`, on SDL3 with the community database**, as `gilrs` does not know many clones. Buttons go by their place. One
   combo at a time, a gamepad first; one with a guessed layout counts from its first press. The user can assign buttons.
+- **0107 — `pad-test` tries gamepads without having them**: a program of `hub-input` behind the feature `pad-test`, so that nothing of it is in what users get.
+  - *Below the driver, not above:* those with a cable are at a USB port of the kernel's `vhci-hcd`, those of Bluetooth come through `uhid`. What `uinput` makes has no driver, and that is where the first errors were.
+  - *It reads with `Input`*, as Hub does while browsing and while a player has the gamepads, and says whether SDL did so by the driver or without it.
+  - *Only the part that pretends is root.* As root all else would work too, even where the user may not read a gamepad.
+  - *What the gamepads say comes from the source of the drivers*, not from real ones. So it finds what Hub, SDL and the image do wrong, but not what a maker does differently. It says nothing about radios, pairing, batteries or delays.
+  - *Not RetroArch:* `hub-input` knows no players. `pad-test hold` is for trying them by hand.
 - **0046 — One device for all sound.** Players are told by `PIPEWIRE_NODE` and `PULSE_SINK`, the `music-player` by `hub-pipe`. What there is to choose from is ADR-0094.
 - **0064 — `hub-recorder` takes in the whole screen**, whatever is on it: first through the ScreenCast portal, now from the `hub-compositor` (ADR-0091). Select with West is a picture,
   with North a video, which only the graphics card encodes. The files are all there is; the tab *Captures* lists them.

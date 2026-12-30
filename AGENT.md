@@ -188,6 +188,9 @@ checked.
    launched and that Hub regained control cleanly on exit. Do not trust
    "it compiled".
 
+`pad-test` (ADR-0107) presses buttons that every open program sees. Agents run it in the virtual machine
+only; on a real machine the maintainer runs it.
+
 State plainly what you verified and how (which command, which screenshot or log).
 If you could not run or capture it, say so explicitly — never imply a visual or
 runtime result you did not observe.

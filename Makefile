@@ -36,7 +36,7 @@ lint: ## Check the format, and run clippy in a container
 
 test: ## Run all tests, or those of one crate: P=hub-core
 ifeq ($(P),)
-	cargo test --locked --workspace --exclude hub-compositor --no-fail-fast
+	cargo test --locked --workspace --exclude hub-compositor --no-fail-fast --features hub-input/pad-test
 	cargo test --locked $(for_desktops)
 else ifeq ($(P),hub-compositor)
 	cargo test --locked $(for_desktops)

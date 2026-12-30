@@ -49,7 +49,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends $PACKAGES
           gstreamer1.0-plugins-base gstreamer1.0-plugins-good
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test --locked --no-fail-fast
+      - run: cargo test --locked --no-fail-fast --features hub-input/pad-test
 
   flatpak:
     name: Build the Flatpak

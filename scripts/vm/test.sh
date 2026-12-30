@@ -8,7 +8,7 @@ main=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-d
 vm=$root/scripts/vm/vm.sh
 list=$(mktemp)
 trap 'rm -f "$list"' EXIT
-[ $# -gt 0 ] || set -- --workspace
+[ $# -gt 0 ] || set -- --workspace --features hub-input/pad-test
 "$root/scripts/vm/build.sh" test --no-run --message-format json-render-diagnostics "$@" >"$list.json"
 # Each program of a test, with the folder of its crate; and the programs that tests start.
 python3 - "$list.json" >"$list" <<'PY'
