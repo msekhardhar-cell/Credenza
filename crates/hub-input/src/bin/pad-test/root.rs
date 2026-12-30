@@ -72,18 +72,25 @@ pub struct Root {
 }
 
 impl Root {
-    /// Starts it, for which `sudo` may ask for a password.
+    /// Starts it, for which `sudo` or `run0` may ask for a password.
     pub fn start() -> io::Result<Self> {
         if std::fs::metadata("/proc/self")?.uid() == 0 {
             let error = "run it as the user who plays; it asks for root by itself";
             return Err(io::Error::other(error));
         }
-        let mut command = Command::new("sudo");
-        command.arg("--").arg(std::env::current_exe()?).arg(WORD);
-        let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
+        let program = std::env::current_exe()?;
+        let by = |asker: &str, how: &str| {
+            Command::new(asker)
+                .args([how.as_ref(), program.as_os_str(), WORD.as_ref()])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+        };
+        let mut child = match by("sudo", "--") {
+            // The image has only that of systemd.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => by("run0", "--pipe")?,
+            child => child?,
+        };
         let (Some(orders), Some(answers)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(io::Error::other("nothing can be said to it"));
         };
