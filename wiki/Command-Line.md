@@ -1,56 +1,87 @@
-# The command line
+`credenza` starts Credenza, and controls and configures one that runs. Use it in scripts, in desktop shortcuts, or to add your games to Steam.
 
-Credenza is started with `credenza`, and the same command sets and controls it: for scripts, for a
-shortcut of the desktop, or for another launcher such as Steam. How it is built is in ADR-0069 of
-[`DEVELOPMENT.md`](../DEVELOPMENT.md).
+- [Running it](#running-it)
+- [Commands](#commands)
+- [Launching from Steam](#launching-from-steam)
+- [Settings](#settings)
+- [All settings](#all-settings)
 
-In the Flatpak it is `flatpak run io.github.magiskboy.Credenza`, and in this repository
-`cargo run -p hub-desktop --`.
+## Running it
+
+| Installed as | Command |
+|---|---|
+| Flatpak | `flatpak run io.github.magiskboy.Credenza` |
+| Bootable image | `credenza` |
+| Source, in the repository | `cargo run -p hub-desktop --` |
+
+The examples below say `credenza`. For the Flatpak, an alias saves typing:
+
+```sh
+alias credenza='flatpak run io.github.magiskboy.Credenza'
+```
+
+## Commands
 
 | | |
 |---|---|
-| `credenza` | Starts Credenza, or brings it to the front if it runs |
-| `… open <tab>` | Shows a tab: `home`, `games`, `video`, `music`, `comics`, `captures`, `settings` |
-| `… play <file>` | Plays something from the library |
-| `… play <file> --wait` | The same, and ends when that is over |
-| `… scan` | Looks for new content, and ends when that is done |
-| `… status`, `status --json` | Says whether Credenza runs, which tab is open and what plays |
-| `… overlay` | Opens the overlay over what is being played, or closes it |
-| `… quit` | Ends Credenza, and what is being played |
-| `… config …` | Settings, see below |
-| `… theme …` | Making a theme, see [`THEMES.md`](./THEMES.md) |
-| `--version`, `--help` | |
+| `credenza` | Start Credenza |
+| `credenza open <tab>` | Open a tab: `home`, `games`, `video`, `music`, `comics`, `captures`, `settings` |
+| `credenza play <file>` | Play a file of the library |
+| `credenza play <file> --wait` | The same, and return when it is over |
+| `credenza scan` | Scan the library, and return when it is done |
+| `credenza status` | Show whether Credenza runs, which tab is open and what plays. `--json` for scripts |
+| `credenza overlay` | Open or close the overlay |
+| `credenza quit` | Quit Credenza and whatever it plays |
+| `credenza config …` | [Settings](#settings) |
+| `credenza theme …` | [Making a theme](Making-a-Theme#commands) |
+| `credenza --version`, `--help` | |
 
-These come before the command:
+Options go before the command:
 
 | | |
 |---|---|
-| `--windowed`, `--fullscreen` | How Credenza starts this time, whatever is set |
-| `--data-dir <dir>` | The Credenza that keeps its data in this folder, rather than the usual one or that of `CREDENZA_DATA_DIR` |
+| `--windowed`, `--fullscreen` | Override the setting for this start |
+| `--data-dir <folder>` | Use another [data folder](Installation#where-credenza-keeps-its-data), like `CREDENZA_DATA_DIR` |
 
-A command that worked returns 0. Otherwise it says why on the error output, and returns 1.
+- The exit code is 0 on success and 1 on failure, with the reason on standard error.
+- `open` and `play` start Credenza if needed. A Credenza that `play --wait` started quits again afterwards.
+- While something is playing, Credenza opens no other tab and plays nothing else.
 
-`open` and `play` start Credenza if it does not run. `play --wait` ends that Credenza again afterwards, so it can
-be what Steam starts for a game. While something is played, Credenza does not come to the front, open a tab or
-play something else.
+## Launching from Steam
+
+1. In Steam, choose **Add a Non-Steam Game** and select any program.
+2. Open its **Properties** and set the target to `flatpak`.
+3. Set the launch options:
+
+   ```
+   run io.github.magiskboy.Credenza play "/home/me/ROMs/snes/Super Game (USA).sfc" --wait
+   ```
+
+Leave out everything after `Credenza` to add Credenza itself. The Gaming Mode of SteamOS is not supported.
 
 ## Settings
 
 ```sh
-credenza config list                       # everything, and what it is set to
+credenza config list                       # everything, and its value
 credenza config get time.zone
 credenza config set time.zone Asia/Ho_Chi_Minh
 credenza config set folders.games ~/ROMs /mnt/games
 credenza config set games.playstation-2.scale 4
 credenza config unset games.playstation-2.scale
-credenza config export hub.json            # what is not as usual
-credenza config import hub.json            # on another computer
+credenza config export credenza.json       # what differs from the defaults
+credenza config import credenza.json       # on another computer
 credenza config set key.tmdb < key.txt     # or without "<", to type it
 ```
 
-They count at once if Credenza runs. If a value is wrong, the message has those there are, and nothing is
-changed; so it is with a file to import if anything in it is wrong. `-` in the list means that nothing is
-set, and the player decides.
+- Changes apply at once if Credenza is running.
+- A wrong value is refused with a list of the right ones. An import with an error changes nothing.
+- `-` in the list means *Not set*: the player decides.
+- **For one console:** settings that begin with `games.` take its name, in small letters and with `-` for spaces, as in `games.playstation-2.scale`. A console also has `emulator` (`retroarch` or an installed emulator) and `widescreen`.
+- **Keys of services** are read from standard input, and never shown or exported.
+
+These can only be changed in Credenza: settings of single games and collections, gamepad buttons and dead zones, cores and shaders, the shelves on Home, and the colors and layout of themes.
+
+## All settings
 
 | Name | Values |
 |---|---|
@@ -63,7 +94,7 @@ set, and the player decides.
 | `time.date-format` | `iso`, `day-first`, `month-first` |
 | `time.zone` | `system`, or a name such as `Europe/Paris` |
 | `volume.sounds`, `volume.music` | 0 to 100: sounds of the interface, and background music |
-| `output` | `system`, or the name of a device for sound, as in *Settings › Sound* |
+| `output` | `system`, or the name of a device for sound, as in **Settings › Sound** |
 | `sound.volume`, `sound.microphone-volume` | 0 to 100. The system keeps these four, so they are not exported and cannot be unset |
 | `sound.mute` | `on`, `off` |
 | `sound.microphone` | The name of a device to record from. Without a desktop only, as its volume |
@@ -100,19 +131,3 @@ set, and the player decides.
 | `comics.background` | `black`, `gray`, `white` |
 | `comics.mode` | `fullscreen`, `decorated` |
 | `comics.two-pages`, `.cover-alone`, `.split-wide`, `.crop` | `on`, `off` |
-
-What is set for games can be set for one console too, as in `games.playstation-2.scale`. The name is that
-of the console in Credenza, in small letters and with `-` for spaces. A console has two more: `emulator`,
-which is `retroarch` or an emulator that is installed, and `widescreen`. Credenza takes these for any console, and what plays does what it can.
-
-**Keys are never shown or exported**, only whether there is one. They cannot be given on the command line,
-where others could see them.
-
-Not here, and set in Credenza: what counts for a single game or collection, the buttons and dead zones of gamepads, cores and
-shaders, the shelves of Home, the colors and layouts of themes, and leave to record the screen.
-
-## Asking over D-Bus
-
-A running Credenza is `io.github.magiskboy.Credenza` on the session bus. One with a data folder of its
-own has a longer name that begins like that. Its method `Run` is how the commands above get to it. It is for
-them, and can change with any version, so scripts should use the commands.

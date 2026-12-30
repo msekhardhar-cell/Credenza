@@ -2,7 +2,7 @@
 //!
 //! Hub writes to the standard input of a program and reads its standard output. Each line is a
 //! notification of JSON-RPC 2.0, so nobody waits for an answer. The standard error is for the
-//! log. `docs/PIPE.md` has all messages.
+//! log. `README.md` of this crate has all messages.
 //!
 //! Hub's side is [`line`], [`read`] and [`quit`], as `hub-supervisor` carries the lines. The side of a
 //! program is [`Pipe`].

@@ -11,9 +11,9 @@
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](./LICENSE)
 ![Platform: Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-lightgrey.svg)
 
-[Video demo](https://youtu.be/51VVQfnSZNw) · [Cài đặt](#cài-đặt) · [Tài liệu](#tài-liệu) · [Báo lỗi](https://github.com/zen8labs/Credenza/issues) · [English](./README.md)
+[Video demo](https://youtu.be/51VVQfnSZNw) · [Cài đặt](#cài-đặt) · [Tài liệu](https://github.com/zen8labs/Credenza/wiki) · [Báo lỗi](https://github.com/zen8labs/Credenza/issues) · [English](./README.md)
 
-<img src="./docs/images/library.webp" alt="Thư viện video trong Credenza">
+<img src="./wiki/images/library.webp" alt="Thư viện video trong Credenza">
 
 </div>
 
@@ -30,16 +30,16 @@ Nếu bạn đang dùng EmulationStation để chơi game và Kodi cho phần c�
 - **Chế độ trang trí.** Khung máy sáng lên theo nút bạn bấm, ánh sáng nền quanh video, đĩa than quay cùng lời bài hát chạy theo nhạc.
 - **Overlay trong game.** Điều khiển nhạc và trình duyệt web ngay trên nội dung đang chạy.
 - **Chụp và quay màn hình.** Ảnh và video H.264, bấm từ tay cầm, không cần OBS.
-- **Tự động hoá.** [Dòng lệnh](./docs/COMMAND_LINE.md) để mở nội dung, xem trạng thái và cấu hình mọi thứ.
+- **Tự động hoá.** [Dòng lệnh](https://github.com/zen8labs/Credenza/wiki/Command-Line) để mở nội dung, xem trạng thái và cấu hình mọi thứ.
 
 <table>
   <tr>
-    <td><img src="./docs/images/consoles.webp" alt="Các hệ máy ở màn hình chính"></td>
-    <td><img src="./docs/images/game.webp" alt="Game Boy Advance trong chế độ trang trí"></td>
+    <td><img src="./wiki/images/consoles.webp" alt="Các hệ máy ở màn hình chính"></td>
+    <td><img src="./wiki/images/game.webp" alt="Game Boy Advance trong chế độ trang trí"></td>
   </tr>
   <tr>
-    <td><img src="./docs/images/music.webp" alt="Trình nghe nhạc với lời bài hát"></td>
-    <td><img src="./docs/images/comic.webp" alt="Trình đọc truyện"></td>
+    <td><img src="./wiki/images/music.webp" alt="Trình nghe nhạc với lời bài hát"></td>
+    <td><img src="./wiki/images/comic.webp" alt="Trình đọc truyện"></td>
   </tr>
 </table>
 
@@ -82,7 +82,7 @@ Cho máy chuyên dùng với TV: hệ thống tối giản từ các gói của 
 make image    # target/image/credenza-<phiên bản>-x86_64.img.xz
 ```
 
-Ghi vào ổ đĩa bằng [balenaEtcher](https://etcher.balena.io) hoặc Rufus. **Thao tác này xoá toàn bộ ổ đĩa đích.** Xem [hướng dẫn chi tiết](./docs/IMAGE.md).
+Ghi vào ổ đĩa bằng [balenaEtcher](https://etcher.balena.io) hoặc Rufus. **Thao tác này xoá toàn bộ ổ đĩa đích.** Xem [hướng dẫn chi tiết](https://github.com/zen8labs/Credenza/wiki/Bootable-Image).
 
 ### File BIOS
 
@@ -90,16 +90,16 @@ Một số hệ máy cần BIOS trích từ máy của chính bạn. Đặt file
 
 ## Tài liệu
 
-Tài liệu hiện chỉ có tiếng Anh.
+Toàn bộ hướng dẫn nằm trong [wiki](https://github.com/zen8labs/Credenza/wiki), hiện chỉ có tiếng Anh.
 
 | | |
 |---|---|
-| [Image khởi động](./docs/IMAGE.md) | Ghi image, lần chạy đầu, cập nhật, khôi phục |
-| [Bộ sưu tập](./docs/COLLECTIONS.md) | Metadata và ảnh cho hệ máy, phim bộ, album |
-| [Theme](./docs/THEMES.md) | Tuỳ chỉnh và viết theme |
-| [Dòng lệnh](./docs/COMMAND_LINE.md) | Viết script, mở từ Steam |
-| [Video](./docs/VIDEO.md) · [Nhạc](./docs/MUSIC_PLAYER.md) · [Truyện](./docs/COMIC_READER.md) | Điều khiển và tuỳ chọn của từng trình phát |
-| [Chụp, quay](./docs/CAPTURES.md) · [Quản lý file](./docs/FILE_EXPLORER.md) | Ảnh, video màn hình và file |
+| Bắt đầu | [Bắt đầu nhanh](https://github.com/zen8labs/Credenza/wiki/Quick-Start) · [Thêm nội dung](https://github.com/zen8labs/Credenza/wiki/Adding-Your-Content) · [Điều khiển](https://github.com/zen8labs/Credenza/wiki/Controls) |
+| Game | [Hệ máy hỗ trợ](https://github.com/zen8labs/Credenza/wiki/Supported-Systems) · [File BIOS](https://github.com/zen8labs/Credenza/wiki/BIOS-Files) · [Giả lập và cài đặt](https://github.com/zen8labs/Credenza/wiki/Emulators-and-Settings) · [Game PC](https://github.com/zen8labs/Credenza/wiki/PC-Games) |
+| Nội dung khác | [Video](https://github.com/zen8labs/Credenza/wiki/Video) · [Nhạc](https://github.com/zen8labs/Credenza/wiki/Music) · [Truyện](https://github.com/zen8labs/Credenza/wiki/Comics) |
+| Tuỳ chỉnh | [Bộ sưu tập và metadata](https://github.com/zen8labs/Credenza/wiki/Collections-and-Metadata) · [Theme](https://github.com/zen8labs/Credenza/wiki/Themes) · [Tự làm theme](https://github.com/zen8labs/Credenza/wiki/Making-a-Theme) |
+| Nâng cao | [Dòng lệnh](https://github.com/zen8labs/Credenza/wiki/Command-Line) · [Image khởi động](https://github.com/zen8labs/Credenza/wiki/Bootable-Image) |
+| Trợ giúp | [Xử lý sự cố](https://github.com/zen8labs/Credenza/wiki/Troubleshooting) · [Hỏi đáp](https://github.com/zen8labs/Credenza/wiki/FAQ) |
 
 ## Dựng từ mã nguồn
 

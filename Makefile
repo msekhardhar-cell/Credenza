@@ -30,8 +30,9 @@ retroarch: ## Build RetroArch with its cores and shaders; downloads about 300 MB
 fmt: ## Format the code
 	cargo fmt --all
 
-lint: ## Check the format, and run clippy in a container
+lint: ## Check the format and the wiki, and run clippy in a container
 	cargo fmt --all --check
+	scripts/check-wiki.py
 	$(in_container) clippy --locked --workspace --all-targets --all-features -- -D warnings
 
 test: ## Run all tests, or those of one crate: P=hub-core

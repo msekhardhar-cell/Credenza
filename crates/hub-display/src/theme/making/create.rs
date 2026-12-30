@@ -21,7 +21,7 @@ const GUIDE: &str = include_str!("guide.md");
 /// What Claude Code reads; it has the guide included.
 const CLAUDE: &str = "@AGENTS.md\n";
 /// The documentation for people, part of which is the reference in the guide.
-const THEMES: &str = include_str!("../../../../../docs/THEMES.md");
+const THEMES: &str = include_str!("../../../../../wiki/Making-a-Theme.md");
 /// Around that part.
 const REFERENCE: [&str; 2] = ["<!-- reference -->\n", "<!-- /reference -->"];
 /// The files of the contract, in Hub's `ui` directory.
@@ -192,7 +192,7 @@ fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// What `docs/THEMES.md` says about the contract.
+/// What `wiki/Making-a-Theme.md` says about the contract.
 fn reference() -> &'static str {
     let [begin, end] = REFERENCE;
     let after = THEMES.split_once(begin).map_or("", |(_, after)| after);
@@ -282,7 +282,7 @@ mod tests {
         for surface in ui::SURFACES {
             assert!(reference.contains(&format!("`{surface}`")), "{surface}");
         }
-        for place in ["crates/", "docs/"] {
+        for place in ["crates/", "wiki/"] {
             assert!(!reference.contains(place), "{place}");
         }
     }

@@ -1,5 +1,5 @@
 -- The controls over a video, in the look of the music-player, for a gamepad, a keyboard and a
--- mouse. They take the place of what mpv shows by itself. See docs/VIDEO.md and ADR-0040.
+-- mouse. They take the place of what mpv shows by itself. See wiki/Video.md and ADR-0040.
 
 local utils = require("mp.utils")
 

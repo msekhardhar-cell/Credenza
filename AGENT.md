@@ -134,15 +134,15 @@ These are project laws. Do not violate them without explicit human approval.
 | Music          | **First-party external app** `music-player`: GStreamer (`gstreamer`, `playbin3`), `realfft` and `hub-shader` for what moves with the music, `lofty` for tags, `zbus` for MPRIS, which is for the desktop and not for Hub (ADR-0076); goes on in the background; launched & supervised like a player (ADR-0014, ADR-0038) |
 | Files          | **First-party external app** `file-explorer`: `std::fs` on a thread, `gio` for the trash and for opening files; its interface is compiled in with `slint-build`; launched & supervised like a player (ADR-0074) |
 | Browser        | **External Chromium** (child process): the newest ungoogled-chromium, which `hub-browser` finds, installs, updates and opens, checked by the SHA-256 that GitHub has (ADR-0083) |
-| Programs of ours | `hub-pipe`: lines of JSON-RPC 2.0 over the standard input and output of what Hub starts, described once for both sides; for the `comic-reader`, the `music-player`, the `file-explorer` and the `hub-compositor` (ADR-0075, ADR-0076, ADR-0088, `docs/PIPE.md`) |
+| Programs of ours | `hub-pipe`: lines of JSON-RPC 2.0 over the standard input and output of what Hub starts, described once for both sides; for the `comic-reader`, the `music-player`, the `file-explorer` and the `hub-compositor` (ADR-0075, ADR-0076, ADR-0088, `crates/hub-pipe/README.md`) |
 | Library scan   | `hub-library`: `lofty` (audio tags), `quick-xml`, `zip`, `serde_json`; one background thread, no cache (ADR-0017) |
 | Storage        | One data folder (`CREDENZA_DATA_DIR`, or the platform's default) with one SQLite database, `hub-store` on `rusqlite` (ADR-0029) |
 | Artwork        | `image` (JPEG/PNG, the decoder Slint uses): decoded and scaled on worker threads, bounded in-memory cache (ADR-0018) |
 | Online metadata | `hub-metadata`, off by default: libretro database and thumbnails, MusicBrainz + Cover Art Archive, TVmaze, TMDB, Comic Vine, RAWG (ratings of games); blocking `ureq` on background threads, answers kept in the database (ADR-0018, ADR-0024) |
 | Audio          | `cpal` — UI sounds in Hub; music audio lives in `music-player` |
 | Supervision    | `hub-supervisor`: transient systemd user unit over `zbus` (primary) + process-group fallback (ADR-0035); in a Flatpak what comes with Hub is a process group in the sandbox, and a program of the system (`LaunchPlan::of_system`) a unit outside (ADR-0072); per-player control: `hub-pipe` for the `music-player` and the `comic-reader` (ADR-0075, ADR-0076), listening to mpv over JSON-IPC (ADR-0039). RetroArch needs none (ADR-0041) |
-| Command line   | `hub-desktop` is also the command that sets and controls Hub: over D-Bus (`zbus`) if it runs, on the database otherwise; every setting has a name in `config.rs` (ADR-0069, `docs/COMMAND_LINE.md`) |
-| Theming        | `.zip` theme packages; Hub's shell and the theme's surfaces compiled together at runtime by `slint_interpreter` one theme per content type; fields users can change are to be built (ADR-0016, ADR-0019, ADR-0022, ADR-0045; made with `hub-desktop theme`, ADR-0027; `docs/THEMES.md`) |
+| Command line   | `hub-desktop` is also the command that sets and controls Hub: over D-Bus (`zbus`) if it runs, on the database otherwise; every setting has a name in `config.rs` (ADR-0069, `wiki/Command-Line.md`) |
+| Theming        | `.zip` theme packages; Hub's shell and the theme's surfaces compiled together at runtime by `slint_interpreter` one theme per content type; fields users can change are to be built (ADR-0016, ADR-0019, ADR-0022, ADR-0045; made with `hub-desktop theme`, ADR-0027; `wiki/Making-a-Theme.md`) |
 | Screen         | Full screen by default; laid out for 1280x720 and scaled to the screen with Slint's scale factor (ADR-0028) |
 | Startup        | A boot screen, `boot.slint`, while themes compile and the library is scanned (ADR-0023) |
 | Input          | `hub-input`: gamepads through SDL3 (`sdl3`, built from source, static) with the community mapping database; keyboard and mouse as Slint reports them. One combo at a time, a gamepad first (ADR-0033). The `hub-compositor` reads keys by a layout of XKB and sets up mice through libinput, as Hub tells it (ADR-0093) |
@@ -166,7 +166,7 @@ make run            # run the app in a window; ARGS="..." adds options
 make fmt            # format
 make check          # format check, clippy in a container, all tests
 make test P=hub-core                # the tests of one crate
-cargo run -p hub-desktop -- theme   # commands for making themes (docs/THEMES.md)
+cargo run -p hub-desktop -- theme   # commands for making themes (wiki/Making-a-Theme.md)
 ```
 
 Before committing, `make check` must pass, with zero warnings.
@@ -254,3 +254,5 @@ Priority when principles clash: **Correct & Safe → Clear → Simple → Fast.*
 ## Pointers
 
 - `.claude/skills/mindset` — the reasoning/decision principles.
+- `wiki/` — the guides for users, published as the GitHub wiki. What changes for users changes there in the same commit; the rules are in
+  `DEVELOPMENT.md`, *The wiki*.

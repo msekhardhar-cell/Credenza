@@ -811,6 +811,43 @@ mod tests {
         assert!(!System::PlayStation.accepts("txt"));
     }
 
+    /// The row of a system in the wiki.
+    fn row(system: System) -> String {
+        let profile = system.profile();
+        let label = profile.label;
+        let code = |name: &str| format!("`{name}`");
+        // Nobody calls a folder by two names at once.
+        let named = (!label.contains('/')).then(|| code(&normalize(label)));
+        let folders = profile.folders.iter().map(|name| code(name));
+        let folders: Vec<_> = named.into_iter().chain(folders).collect();
+        let archives: &[&str] = if profile.archives {
+            &["zip", "7z"]
+        } else {
+            &[]
+        };
+        let own = profile.own.iter().map(|it| format!("**{}**", code(it)));
+        let shared = profile.shared.iter().chain(archives).map(|it| code(it));
+        // The arcade has archives among those it shares.
+        let mut extensions: Vec<_> = own.chain(shared).collect();
+        extensions.dedup();
+        let core = profile.core.map_or("None".into(), code);
+        let (folders, extensions) = (folders.join(", "), extensions.join(", "));
+        format!("| {label} | {folders} | {extensions} | {core} |\n")
+    }
+
+    #[test]
+    fn the_wiki_has_every_system_as_it_is_here() {
+        let page = include_str!("../../../wiki/Supported-Systems.md");
+        let (_, rest) = page.split_once("<!-- systems: ").unwrap();
+        let (_, rest) = rest.split_once("-->\n").unwrap();
+        let (table, _) = rest.split_once("<!-- /systems -->").unwrap();
+        let systems = System::ALL.into_iter().filter(|it| *it != System::Pc);
+        let rows: String = systems.map(row).collect();
+        let expected =
+            format!("| System | Folder | Extensions | Core |\n|---|---|---|---|\n{rows}");
+        assert!(table == expected, "the table has to be:\n{expected}");
+    }
+
     #[test]
     fn forbidden_characters_are_replaced() {
         assert_eq!(thumbnail_name("Q*bert's Qubes"), "Q_bert's Qubes.png");

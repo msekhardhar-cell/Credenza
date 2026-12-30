@@ -1,0 +1,40 @@
+# Has the wiki on GitHub be what is in wiki/. The first page has to be created on the web once, as there is no repository
+# for the wiki before that.
+name: Wiki
+
+on:
+  push:
+    branches: [main]
+    paths: [wiki/**, .github/workflows/wiki.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki
+
+jobs:
+  publish:
+    name: Publish the wiki
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/check-wiki.py
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository }}.wiki
+          path: published
+      - run: |
+          rsync --archive --delete --exclude=.git wiki/ published/
+          cd published
+          git add --all
+          if git diff --cached --quiet; then
+              echo "Nothing has changed"
+              exit
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --message "Publish $GITHUB_SHA"
+          git push

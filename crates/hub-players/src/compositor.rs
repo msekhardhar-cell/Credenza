@@ -1,6 +1,6 @@
 //! The `hub-compositor`, in which Hub and all that it opens are shown (ADR-0088, ADR-0091).
 //!
-//! What it says is described in `docs/PIPE.md`.
+//! What it says is described in `crates/hub-pipe/README.md`.
 
 use std::path::Path;
 

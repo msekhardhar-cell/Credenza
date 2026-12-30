@@ -11,9 +11,9 @@
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](./LICENSE)
 ![Platform: Linux x86-64](https://img.shields.io/badge/platform-Linux%20x86--64-lightgrey.svg)
 
-[Demo video](https://youtu.be/51VVQfnSZNw) · [Installation](#installation) · [Documentation](#documentation) · [Report a bug](https://github.com/zen8labs/Credenza/issues) · [Tiếng Việt](./README_vi.md)
+[Demo video](https://youtu.be/51VVQfnSZNw) · [Installation](#installation) · [Documentation](https://github.com/zen8labs/Credenza/wiki) · [Report a bug](https://github.com/zen8labs/Credenza/issues) · [Tiếng Việt](./README_vi.md)
 
-<img src="./docs/images/library.webp" alt="The video library in Credenza">
+<img src="./wiki/images/library.webp" alt="The video library in Credenza">
 
 </div>
 
@@ -30,16 +30,16 @@ If you use EmulationStation for games and Kodi for the rest, Credenza is one int
 - **Decorated mode.** Bezels that light up as you press buttons, ambient light around videos, a spinning record with synced lyrics.
 - **In-game overlay.** Music controls and a web browser over anything that is running.
 - **Capture.** Screenshots and H.264 recording from the gamepad, no OBS needed.
-- **Scriptable.** A [command line](./docs/COMMAND_LINE.md) to launch, query and configure everything.
+- **Scriptable.** A [command line](https://github.com/zen8labs/Credenza/wiki/Command-Line) to launch, query and configure everything.
 
 <table>
   <tr>
-    <td><img src="./docs/images/consoles.webp" alt="Consoles on the home screen"></td>
-    <td><img src="./docs/images/game.webp" alt="A Game Boy Advance game in decorated mode"></td>
+    <td><img src="./wiki/images/consoles.webp" alt="Consoles on the home screen"></td>
+    <td><img src="./wiki/images/game.webp" alt="A Game Boy Advance game in decorated mode"></td>
   </tr>
   <tr>
-    <td><img src="./docs/images/music.webp" alt="The music player with synced lyrics"></td>
-    <td><img src="./docs/images/comic.webp" alt="The comic reader"></td>
+    <td><img src="./wiki/images/music.webp" alt="The music player with synced lyrics"></td>
+    <td><img src="./wiki/images/comic.webp" alt="The comic reader"></td>
   </tr>
 </table>
 
@@ -82,7 +82,7 @@ For a dedicated TV box: a minimal system made of Fedora packages that boots stra
 make image    # target/image/credenza-<version>-x86_64.img.xz
 ```
 
-Flash it with [balenaEtcher](https://etcher.balena.io) or Rufus. **This erases the target drive.** See the [image guide](./docs/IMAGE.md).
+Flash it with [balenaEtcher](https://etcher.balena.io) or Rufus. **This erases the target drive.** See the [image guide](https://github.com/zen8labs/Credenza/wiki/Bootable-Image).
 
 ### BIOS files
 
@@ -90,14 +90,16 @@ Some systems need a BIOS dumped from your own console. Drop it anywhere in your 
 
 ## Documentation
 
+The [wiki](https://github.com/zen8labs/Credenza/wiki) has all guides.
+
 | | |
 |---|---|
-| [Bootable image](./docs/IMAGE.md) | Flashing, first boot, updates, recovery |
-| [Collections](./docs/COLLECTIONS.md) | Metadata and artwork for consoles, shows and albums |
-| [Themes](./docs/THEMES.md) | Customizing and writing themes |
-| [Command line](./docs/COMMAND_LINE.md) | Scripting, launching from Steam |
-| [Video](./docs/VIDEO.md) · [Music](./docs/MUSIC_PLAYER.md) · [Comics](./docs/COMIC_READER.md) | Controls and options of each player |
-| [Captures](./docs/CAPTURES.md) · [Files](./docs/FILE_EXPLORER.md) | Screenshots, recordings, file management |
+| Getting started | [Quick start](https://github.com/zen8labs/Credenza/wiki/Quick-Start) · [Adding your content](https://github.com/zen8labs/Credenza/wiki/Adding-Your-Content) · [Controls](https://github.com/zen8labs/Credenza/wiki/Controls) |
+| Games | [Supported systems](https://github.com/zen8labs/Credenza/wiki/Supported-Systems) · [BIOS files](https://github.com/zen8labs/Credenza/wiki/BIOS-Files) · [Emulators and settings](https://github.com/zen8labs/Credenza/wiki/Emulators-and-Settings) · [PC games](https://github.com/zen8labs/Credenza/wiki/PC-Games) |
+| Media | [Video](https://github.com/zen8labs/Credenza/wiki/Video) · [Music](https://github.com/zen8labs/Credenza/wiki/Music) · [Comics](https://github.com/zen8labs/Credenza/wiki/Comics) |
+| Customizing | [Collections and metadata](https://github.com/zen8labs/Credenza/wiki/Collections-and-Metadata) · [Themes](https://github.com/zen8labs/Credenza/wiki/Themes) · [Making a theme](https://github.com/zen8labs/Credenza/wiki/Making-a-Theme) |
+| Advanced | [Command line](https://github.com/zen8labs/Credenza/wiki/Command-Line) · [Bootable image](https://github.com/zen8labs/Credenza/wiki/Bootable-Image) |
+| Help | [Troubleshooting](https://github.com/zen8labs/Credenza/wiki/Troubleshooting) · [FAQ](https://github.com/zen8labs/Credenza/wiki/FAQ) |
 
 ## Building from source
 

@@ -1,7 +1,7 @@
 //! The `music-player` — what to start for music and what to say to it (ADR-0014, ADR-0038,
 //! ADR-0076).
 //!
-//! Its command line is described in `docs/MUSIC_PLAYER.md`, and what is said in `docs/PIPE.md`.
+//! Its command line is described in `wiki/Music.md`, and what is said in `crates/hub-pipe/README.md`.
 
 mod background;
 mod launch;

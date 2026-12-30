@@ -1,7 +1,7 @@
 //! The `file-explorer` — what to start to look after files (ADR-0074).
 //!
 //! It plays nothing, but is started like a player. Its command line is described in
-//! `docs/FILE_EXPLORER.md`.
+//! `wiki/Files.md`.
 
 use std::path::{Path, PathBuf};
 

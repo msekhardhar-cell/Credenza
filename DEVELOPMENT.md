@@ -1,7 +1,7 @@
 # DEVELOPMENT.md
 
 Setup, architecture and decisions of Credenza, which the code and this guide call **Hub** (ADR-0070).
-Rules and invariants are in [`AGENT.md`](./AGENT.md); how each player and tool is used is in [`docs/`](./docs).
+Rules and invariants are in [`AGENT.md`](./AGENT.md); how Credenza is used is in [`wiki/`](./wiki).
 
 It says what holds and why, in short; measurements and what was tried for each decision are left out.
 
@@ -111,7 +111,28 @@ magick -size "$(cat /tmp/hub.rgba.dims)" -depth 8 RGBA:/tmp/hub.rgba hub.png
 - `CREDENZA_SHADERS=0` has Slint draw the backdrops, to compare them with the shaders.
 - For a handoff without RetroArch, put a script called `retroarch` in a folder `retroarch` beside Hub's program, with an
   empty file for the core in `cores` there. For `mpv`, put a script first in `PATH`.
-- The first-party programs have variables like these; see their pages in `docs/`.
+- The first-party programs have variables like these, for which no gamepad is read either:
+
+  | Variable | |
+  |---|---|
+  | `COMIC_READER_NAV`, `MUSIC_PLAYER_NAV`, `FILE_EXPLORER_NAV` | What to press, such as `right,menu,down,confirm`; also `back`, `key:Left`, `click:X:Y`, `wheel:-1` and `wait:500` |
+  | `…_SNAPSHOT` | A file to write the screen to at the end: raw RGBA, with the size in a file beside it. Needs `SLINT_BACKEND=winit-software`, which has no visuals |
+  | `…_SIZE` | The size of the window with `--windowed`, such as `1920x1080` |
+  | `MUSIC_PLAYER_MINUTE` | How many milliseconds a minute takes for the sleep timer and for visuals that change |
+  | `MUSIC_PLAYER_SINK` | A GStreamer element to play to, such as `fakesink sync=true`, to hear nothing |
+
+  The music-player also takes `toggle`, and `down:Left` with `up:Left` to hold a key; the file-explorer `page-up`, `page-down`, `first`, `last`, `erase`,
+  `done`, and `shot:FILE` for a snapshot in between.
+
+### The wiki
+
+`wiki/` is the source of the [GitHub wiki](https://github.com/zen8labs/Credenza/wiki), which `.github/workflows/wiki.yml` replaces with it on each push to `main`: what is
+edited on the web is lost. A page is one file, its title the name of the file, and other pages are linked by that name without `.md`.
+
+- It is for users: English, tasks first, *Credenza* and never *Hub*, no ADRs, and the labels as they are in `language/en.rs`.
+- Pictures are in `wiki/images/`, of free content only, which `Home.md` credits.
+- `scripts/check-wiki.py` finds broken links, headings and pictures. A test in `system.rs` compares the table of consoles with the code, and says what it should be.
+- `wiki/Making-a-Theme.md` is part of the program too: `credenza theme new` writes what is between its `reference` markers for AI agents.
 
 ### In a virtual machine
 
@@ -209,7 +230,7 @@ item → settings that count → LaunchPlan (pure) → supervisor starts it → 
 - **Settings of players**: item, then collection, then type; the closest counts.
 - **Interface**: one Slint window. The shell is Hub's and fixed; each content type has a theme for its pages, compiled at
   runtime together with the shell against a versioned contract (`ui/contract.slint`). A broken theme falls back to the
-  built-in one. See [`docs/THEMES.md`](./docs/THEMES.md).
+  built-in one. See [`wiki/Making-a-Theme.md`](./wiki/Making-a-Theme.md).
 
 ## 5. Dependency & version policy
 
@@ -309,7 +330,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0066 — One idea of a collection for all content**: found, automatic, or the user's own, which is picked *or* a filter, never
   both. Collections can be in others as links, without circles. A picked one is gone with the last thing in it.
 - **0086 — Files say what a collection is.** An `info.xml` and images in the folder of a console, show, artist, album, series or
-  of all movies, or beside a playlist (`docs/COLLECTIONS.md`), count over what its items give it, and under what the user
+  of all movies, or beside a playlist (`wiki/Collections-and-Metadata.md`), count over what its items give it, and under what the user
   enters (ADR-0031). *Why:* a library that is copied brings its look along, and Hub never writes there. Which folder is about
   what follows from what is in it; only movies need the name *Movies* or an `info.xml`. A title from a file is a name like one
   from the user, so layouts, favorites and edits stay with the collection. Consoles and movies are only shown by theirs:
@@ -338,7 +359,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   screen.
 - **0026 — Languages are Rust files**, so the compiler finds missing texts. Nothing stored or compared uses a translated text.
 - **0027 — `hub-desktop theme new | check | preview | pack`** make themes, with a guide for AI agents that is partly cut from
-  `docs/THEMES.md`.
+  `wiki/Making-a-Theme.md`.
 - **0028 — One interface for 1280x720, scaled as a whole** with Slint's scale factor in place of the system's.
 - **0032 — Backdrops are drawn by shaders below the Slint scene**, in one pass. Each bundled one also exists as `backdrop.slint` for
   where that is not possible: change both, and compare. Themes cannot bring shaders.
@@ -350,7 +371,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   the accent is what is on, red is for deleting and errors. Text is 16 pixels or larger.
 - **0068 — Dates, clock and time zone are set in Hub**, and change only what Hub shows.
 - **0069 — `credenza` is also a command**, which asks the running Hub over D-Bus, or opens the database if there is none. A new
-  setting needs a name in `config.rs`. Keys go in and never come out. See [`docs/COMMAND_LINE.md`](./docs/COMMAND_LINE.md).
+  setting needs a name in `config.rs`. Keys go in and never come out. See [`wiki/Command-Line.md`](./wiki/Command-Line.md).
 
 - **0077 — A button, a sign and a name mean one thing in all programs of Credenza.** Select opens the menu everywhere, over a video its
   settings, and always when it is let go, as held it is for captures. Start searches in Hub and pauses what plays; X deletes and Start
@@ -459,7 +480,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Cost:* videos have no HDR any more, on the full screen either. Programs that only know X11 are still shown by the desktop: without
     the overlay, and not in a recording. `credenza` cannot bring a Hub that runs to the front. Input methods of the desktop, and its clipboard, do not reach what is
     inside, which counts for searching and the browser. The layout of the keyboard is set in Hub (ADR-0093).
-- **0092 — Without a desktop, the `hub-compositor` has the screen itself** ([`docs/CONSOLE.md`](./docs/CONSOLE.md)). Hub looks for a display, and if there is none, neither
+- **0092 — Without a desktop, the `hub-compositor` has the screen itself** ([`wiki/Running-Without-a-Desktop.md`](./wiki/Running-Without-a-Desktop.md)). Hub looks for a display, and if there is none, neither
   Wayland nor X11, it starts the compositor with `--direct`. *Why:* a machine for the living room needs no desktop below Credenza, and the compositor had all of its screen already.
   - *One seam:* `Backend` in the `hub-compositor` is a window or the screen itself (`direct.rs`). Layers, regions, the overlay, recording and the pace know nothing of which it is. libseat gives it the card and
     the devices, also in a unit of systemd; it draws with OpenGL into GBM and flips pages. `DrmOutputManager` of smithay does more, for several displays, which there are not.
@@ -479,7 +500,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *The keyboard:* a layout from the list of the system (`evdev.xml`), or `system`, which asks `org.freedesktop.locale1`; how soon and how often a key repeats. One layout at a time, and no key to change it. No input methods.
   - *The mouse* is only there without a desktop: speed, acceleration, scrolling and which hand, for each mouse and touchpad alike, also those plugged in later. libinput does all but how far it scrolls,
     which is the compositor's. Its slowest is not used, as the pointer stands still with that.
-  - *They count at once* for Hub, players, the overlay and the browser: Hub says them to the compositor (`keyboard`, `mouse` in [`docs/PIPE.md`](./docs/PIPE.md)) at the start and whenever they change.
+  - *They count at once* for Hub, players, the overlay and the browser: Hub says them to the compositor (`keyboard`, `mouse` in [`hub-pipe/README.md`](./crates/hub-pipe/README.md)) at the start and whenever they change.
   - *Gamepads:* a dead zone for each model, and how strong they vibrate. RetroArch reads gamepads by itself and is told with each launch. It has one dead zone for all, so it gets the largest of those that are
     connected. `input_rumble_gain` gets half of what is chosen: RetroArch hands SDL twice the strength it knows, and all from half on was the same. Hub itself only hears a stick that is pushed more than 60 %, and needs no dead zone.
   - *Not told:* other emulators, of which Hub writes only the first configuration and the keys, and games for the PC. A console without sticks gets the left stick as directions, where the dead zone does nothing.
@@ -522,7 +543,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
     radio, network or device.
 - **0096 — What to show on is chosen in Hub**, in *Settings › Display*: the display, its resolution and its refresh rate. On a desktop only which display Hub fills, and only if there are several.
   *Why:* without a desktop nobody else can, and a television often prefers a mode that is not the best one for games. One display shows; the others are off.
-  - *The `hub-compositor` decides*, as displays come and go while Hub is busy or gone. Hub tells it everything that was chosen (`display` in [`docs/PIPE.md`](./docs/PIPE.md)), before its first picture, so that a display is
+  - *The `hub-compositor` decides*, as displays come and go while Hub is busy or gone. Hub tells it everything that was chosen (`display` in [`hub-pipe/README.md`](./crates/hub-pipe/README.md)), before its first picture, so that a display is
     lit once. Nothing is said for half a second: it does as if nothing was chosen. `displays.rs` has the order as a pure function, `Wanted::attempts`.
   - *The order:* the one that is chosen, then those plugged in from outside, then the one that is built in; each with the mode chosen for it if it has that, and else with what it prefers. What the card refuses is passed over.
     A rate counts as the one chosen if it is within half a hertz. Interlaced modes are left out. Plugging in another one does not disturb the one that shows, if that is still the first in this order.
@@ -551,7 +572,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Tried* in a virtual machine only: turning off with music in the background and after a film, which went on where it was left; restarting; the chosen display and sound output being there afterwards; a program that is against it; the button of the machine during a game, which logind
     sees to without Hub and which the game was saved at; `kill -9` of Hub, of the compositor and of all at once during a game; leaving with another resolution; twenty times starting and leaving; and all of it in one go: Wi-Fi with a password, the
     second display, a USB sound card, pairing, a game in full screen and decorated, off. Under a desktop: that the two answers are not there, and the desktop ending or being killed during a film and a game. *Not tried:* any real machine, and other people who are logged in.
-- **0098 — A machine without a desktop is written to a drive as one image** ([`docs/IMAGE.md`](./docs/IMAGE.md), `packaging/image`): Fedora with just what Hub needs, and Hub. No installer: whoever writes it chooses the drive.
+- **0098 — A machine without a desktop is written to a drive as one image** ([`wiki/Bootable-Image.md`](./wiki/Bootable-Image.md), `packaging/image`): Fedora with just what Hub needs, and Hub. No installer: whoever writes it chooses the drive.
   *Why:* a package would leave the drivers, the login, the sound and the start to the user. *Why not bootc,* which goes back to an earlier system by itself: its smallest image is 1058 MB without graphics, sound or mpv, and as `/usr` is read-only, what is installed later is lost.
   - *Made by mkosi* in a container. `mkosi.conf` has one list of packages, each there for a reason, without what they only recommend and without documentation. `build.sh` refuses more than 1200 MB.
     Some 170 MB on the drive are there only because packages of Fedora ask for them (GTK for GStreamer, Python for mpv, a voice for ffmpeg). Taking them out would mean own builds of those, with their security updates.
@@ -654,7 +675,7 @@ changed it, and add a new number for a new decision. Numbers are never used agai
   - *Playing films is as before* (ADR-0101): H.264 by the codec of Cisco, and no H.265.
   - *Tried:* the image in a virtual machine whose card says that it is by AMD: with the driver nobody is asked, and without it Hub offers it and `update-system` installs it. The driver for Intel, with GStreamer
     and all else out of the image, encodes 1080p on a real card (UHD Graphics of 2020). *Not tried:* a recording by Hub on the image with a real card, the older driver for Intel, and any card by AMD.
-- **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`docs/PIPE.md`](./docs/PIPE.md)).
+- **0075 — Hub and its programs speak JSON-RPC over standard input and output** (`hub-pipe`, [`hub-pipe/README.md`](./crates/hub-pipe/README.md)).
   Standard error is the log. Stopping says `quit` first, and signals after three seconds. The input ends when Hub is gone.
 - **0030 — Players are set up per type, collection and item**, few and typed. Not set means the player's default for mpv and
   Hub's own programs, and Hub's default for games. What is set in Hub wins over what mpv remembers.
@@ -703,13 +724,13 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 - **0039 — mpv plays, and Hub listens** over JSON-IPC for the position. mpv gets the whole show and Hub's gamepad mappings. From 90 %
   on a video is watched.
 - **0040 — Hub's Lua script draws the controls** in mpv and gives it commands; mpv does everything else. A second mpv makes the
-  pictures of moments. See [`docs/VIDEO.md`](./docs/VIDEO.md).
+  pictures of moments. See [`wiki/Video.md`](./wiki/Video.md).
 - **0052 — *Settings* over a video count for that playback only**; what is to stay is set in Hub.
 - **0063 — Seeking in video and music is the same**: 10 seconds a press, faster while held, and the player goes there once on release.
   `controls.lua` and `seek.rs` have the same numbers. Few shortcuts: everything else is a button one moves to, but for the menu,
   which Select opens (ADR-0077).
 
-### Music ([`docs/MUSIC_PLAYER.md`](./docs/MUSIC_PLAYER.md))
+### Music ([`wiki/Music.md`](./wiki/Music.md))
 
 - **0038 — The `music-player` uses GStreamer** (`playbin3`), and shaders of our own for what moves with the music. One player at a
   time, by its name on D-Bus. Nothing is drawn that nobody sees.
@@ -727,12 +748,12 @@ changed it, and add a new number for a new decision. Numbers are never used agai
 ### Comics and files
 
 - **0036 — The `comic-reader` works without Hub**, owns the reading position, and makes the covers. Only CBZ. See
-  [`docs/COMIC_READER.md`](./docs/COMIC_READER.md).
+  [`wiki/Comics.md`](./wiki/Comics.md).
 - **0053 — Pages glide with every frame.** Pictures are cut into bands with an alpha channel, as a whole page took longer than a frame
   to get to the graphics card.
 - **0074 — The `file-explorer` is a tool, not a fifth type.** Nothing is overwritten, what is replaced goes to the trash, and a copy has a
   hidden name until it is complete. The Flatpak may therefore write wherever the user may. See
-  [`docs/FILE_EXPLORER.md`](./docs/FILE_EXPLORER.md).
+  [`wiki/Files.md`](./wiki/Files.md).
 - **0083 — Chromium comes with Hub, as a tool like the `file-explorer`**, and is opened from Settings › Utilities. It is
   [ungoogled-chromium](https://github.com/ungoogled-software/ungoogled-chromium-portablelinux) with a profile of its own, so the
   browser of the system is left alone. `hub-browser` has all that is about it; the host only connects it.

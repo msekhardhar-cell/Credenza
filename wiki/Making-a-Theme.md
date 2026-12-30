@@ -1,101 +1,99 @@
-# Making a theme
+A theme changes how one tab of Credenza looks: games, video, music or comics. It can be as small as a few colors, or replace all seven surfaces that a page is made of. To use themes, see [Themes](Themes).
 
-A theme changes how the pages of games, video, music or comics look; each of these types has a
-theme of its own. It can be as little as a few colors, or replace the seven surfaces that make up
-a page. What Credenza does (tabs, filters, where each direction leads) stays the same in every theme.
+Surfaces are written in [Slint](https://slint.dev). Credenza loads them while it runs, so you do not have to build anything: save a file, and the window shows the change.
 
-Themes are written in [Slint](https://slint.dev), which Credenza loads while it runs. So a theme can be
-changed without building Credenza: save a file, and the window shows it.
+- [Quick start](#quick-start)
+- [Commands](#commands)
+- [Files](#files)
+- [What a theme cannot change](#what-a-theme-cannot-change)
+- [Working with an AI agent](#working-with-an-ai-agent)
+- [When something is wrong](#when-something-is-wrong)
+- [Reference](#reference)
 
-- **To use one**, choose it on the Settings tab. Those that come with Credenza need nothing else.
-- **To make one**, start with a copy of one that comes with Credenza, or with an empty one; see
-  [Commands](#commands).
+## Quick start
 
-Home, Settings, the search and what is behind a player belong to Credenza and look the same with every
-theme. So do the tabs, menus, the filter panel and questions, which are over the page: they are of
-glass, and what shows through it is the theme (ADR-0045, ADR-0062). The glass takes its hue from the theme's `background`, or from
-`accent` where that is gray, and is light over a light page and dark over a dark one.
+1. Copy a theme that comes with Credenza:
 
-## Themes that come with Credenza
+   ```sh
+   credenza theme new "My theme" --from netflix
+   ```
 
-There are twelve, three for each type, ready to use. The first is the default:
+   For the Flatpak, `credenza` is `flatpak run io.github.magiskboy.Credenza`.
+2. Open a preview with a sample library, using the folder that the command prints:
 
-| Type | Themes |
-|---|---|
-| Games | ARTFLIX style (`default`), PS4 style (`ps4`), Xbox 360 style (`xbox360`) |
-| Video | Netflix style (`netflix`), Plex style (`plex`), Cinema (`cinema`) |
-| Music | Spotify style (`spotify`), Cover Flow style (`cover-flow`), Vinyl (`vinyl`) |
-| Comics | Bookshelf (`bookshelf`), Manga (`manga`), Pop Art (`pop-art`) |
+   ```sh
+   credenza theme preview <folder>
+   ```
+3. Edit `theme.toml` and the `.slint` files. The preview follows each time you save.
+4. Check it, and make a `.zip` to share:
 
-They are in `crates/hub-display/ui/themes/`, and the default for games in `ui/surfaces/`,
-where its surfaces stand in for those other themes leave out. Credenza draws their backdrops with
-shaders where it can, which look the same as each `backdrop.slint`; to see your edits to one of
-those files, set `CREDENZA_SHADERS=0`. All are drawn for Credenza, with
-nothing taken from the products some of them resemble.
+   ```sh
+   credenza theme check <folder>
+   credenza theme pack <folder>
+   ```
 
-Two smaller examples are in [`docs/examples/themes/`](./examples/themes/): `light` sets
-colors only, `carousel` replaces three surfaces. To try one, copy it to the directory
-below.
+There are also two small examples in [`examples/themes/`](https://github.com/zen8labs/Credenza/tree/main/examples/themes): `light` only sets colors, and `carousel` replaces three surfaces.
 
 ## Commands
 
-`credenza` (in this repository, `cargo run -p hub-desktop --`) has what it takes to make a
-theme:
+| | |
+|---|---|
+| `credenza theme new <name>` | Create a theme. `--content video` says what it is for: `games`, `video`, `music`, `comics`, or several with commas. `--from <theme>` starts with a copy, `--in <folder>` puts it somewhere else than your `themes` folder |
+| `credenza theme check <folder or .zip>` | List mistakes, with file and line |
+| `credenza theme preview <folder>` | Show it with a sample library. Your own library and settings are not touched |
+| `credenza theme preview <folder> --screenshots` | Write a picture of every screen instead |
+| `credenza theme pack <folder>` | Check it, and write the `.zip` |
 
-```sh
-credenza theme new "My theme" --content video   # or --from netflix, to start with a copy
-credenza theme check <directory or .zip>        # what is wrong, with file and line
-credenza theme preview <directory>              # with a sample library; shows edits when saved
-credenza theme preview <directory> --screenshots   # writes pictures of every screen instead
-credenza theme pack <directory>                 # writes the .zip to share
-```
+These themes can be copied with `--from`:
 
-`new` puts the theme in Credenza's themes directory, so that it is on the Settings tab as well;
-`--in` names another place. `preview` leaves your library and settings alone. `pack` first
-checks the theme.
-
-### With an AI agent
-
-`new` also writes `AGENTS.md`, a guide for AI agents, `CLAUDE.md`, which makes Claude Code read
-it, and `reference/`, with the contract, the built-in surfaces and examples. Start the agent in
-the directory of the theme and say what you would like. It can check its work and look at it
-through the commands above. None of these files is part of the theme, and `pack` leaves them out,
-as it does `screenshots/` and hidden files.
+| Tab | Themes |
+|---|---|
+| Games | `default`, `ps4`, `xbox360` |
+| Video | `netflix`, `plex`, `cinema` |
+| Music | `spotify`, `cover-flow`, `vinyl` |
+| Comics | `bookshelf`, `manga`, `pop-art` |
 
 ## Files
 
-A theme is a directory, or a `.zip` of one. Put it in the `themes` directory of
-Credenza's data directory; on Linux that is `~/.local/share/credenza/themes/`.
-
 ```text
-themes/
-  my-theme/
-    theme.toml           required
-    item-card.slint      any of the seven surfaces, all optional
-    library-view.slint
-    list.slint
-    carousel.slint
-    detail-pane.slint
-    shelf-row.slint
-    backdrop.slint
-    band.svg             images, fonts and other .slint files they use
+my-theme/
+  theme.toml           required
+  item-card.slint      any of the seven surfaces, all optional
+  library-view.slint
+  list.slint
+  carousel.slint
+  detail-pane.slint
+  shelf-row.slint
+  backdrop.slint
+  band.svg             images, fonts and other .slint files they use
 ```
 
-Credenza creates the directory. Choose the theme on the Settings tab, on the
-page of the type: it is used at once, and remembered by the name of its
-directory or archive. A theme put there while Credenza runs is listed the next time that page is
-opened. One that cannot be used is listed with the reason.
+Themes are in `themes/` in the [data folder](Installation#where-credenza-keeps-its-data), as a folder or a `.zip`. Choose yours in **Settings**, on the page of the content type. Credenza remembers it by the name of the folder or archive.
 
-`CREDENZA_THEME=my-theme` chooses one for a single run, for every type it is made
-for, during which the Settings tab cannot change it. Several are separated by commas. `default` is the built-in theme.
+- **Live reload:** while the theme you use is a folder, saving a file reloads the window, with the same item in focus. After a mistake, the window stays as it was, and the log says what is wrong. Archives are not watched.
+- **For a single run:** `CREDENZA_THEME=my-theme` uses it for every type it is made for. Separate several with commas. `default` is the built-in theme.
 
-A theme reaches neither the tabs nor any other part of Credenza's own, so there is always a way back.
-A favorite, be it an item or a collection,
-has a heart in its `subtitle` and in the `facts` of the detail pane.
+## What a theme cannot change
 
-While a theme is a directory, saving any file in it reloads the window at once,
-with the same tab and card in focus. If the edit has a mistake, the window stays as
-it was and the log says what is wrong. Archives are not watched.
+Home, Settings, search, tabs, menus, the filter and dialogs belong to Credenza, so there is always a way back. They take their hue from the theme's `background`, or from `accent` if that is gray, and are light over a light page and dark over a dark one.
+
+What the buttons do is the same in every theme, too. Themes cannot have sounds of their own yet.
+
+## Working with an AI agent
+
+`new` also writes `AGENTS.md`, a guide for AI agents, and `reference/`, with the contract, the built-in surfaces and examples. Start your agent in the folder of the theme and describe what you want. It can check and look at its work with the commands above.
+
+`pack` leaves these files out, as well as `screenshots/` and hidden files.
+
+## When something is wrong
+
+Credenza falls back to the default theme for that tab, shows a notice, and writes the reason to the [log](Troubleshooting#reading-the-log).
+
+A `.zip` is refused if it is larger than 64 MiB, unpacks to more than 256 MiB, has more than 2,000 files, or contains links or paths that lead out of it.
+
+Themes that come with Credenza may draw their backdrop with a shader in place of `backdrop.slint`. To see your changes to that file in a copy, set `CREDENZA_SHADERS=0`.
+
+# Reference
 
 <!-- reference -->
 ## theme.toml
@@ -386,16 +384,3 @@ before `DetailData.credit`. For a button beside the details, `DetailData.action`
 confirming the card does, such as "Resume". Everything else in the data is in the right language already.
 
 <!-- /reference -->
-
-## When something is wrong
-
-Credenza shows the default theme for that type and a notice at the top, and writes the reason to the
-log, with file and line for a mistake in a `.slint` file.
-
-An archive is refused if it is over 64 MiB, unpacks to more than 256 MiB, has over
-2,000 files, or contains links or paths leading out of it.
-
-A theme cannot run programs, but it can make Credenza slow or hang. Install only themes
-from people you trust.
-
-A theme's own sounds are not supported yet.

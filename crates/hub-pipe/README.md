@@ -89,7 +89,7 @@ It has no messages of its own. Told to end, it stops copying and deletes what is
 | Program | `shown` | | The player shows something, for the first time since `plays` |
 | Program | `overlay` | | Shift+Tab was pressed |
 
-It starts nothing. With `--direct` it has the screen itself, without a desktop ([`CONSOLE.md`](./CONSOLE.md)), and `--display` names the display that is chosen, by which the graphics card is. In the folder that `--folder` names there is a Wayland display for each layer, from the back to the front:
+It starts nothing. With `--direct` it has the screen itself, without a desktop ([Running Without a Desktop](https://github.com/zen8labs/Credenza/wiki/Running-Without-a-Desktop)), and `--display` names the display that is chosen, by which the graphics card is. In the folder that `--folder` names there is a Wayland display for each layer, from the back to the front:
 
 | Display | Whose windows |
 |---|---|

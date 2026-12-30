@@ -408,7 +408,7 @@ mod tests {
 
     #[test]
     fn the_themes_that_come_with_hub_work() {
-        let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/themes");
+        let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/themes");
         // Imports are compared by path, and Slint resolves the `..`.
         let examples = examples.canonicalize().unwrap();
         let themes = Themes {

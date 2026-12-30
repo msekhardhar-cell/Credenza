@@ -1,6 +1,6 @@
 //! The `comic-reader` — what to start for a comic, and how far it was read (ADR-0014, ADR-0036).
 //!
-//! Its command line is described in `docs/COMIC_READER.md`, and what it says in `docs/PIPE.md`.
+//! Its command line is described in `wiki/Comics.md`, and what it says in `crates/hub-pipe/README.md`.
 
 mod launch;
 mod reader;

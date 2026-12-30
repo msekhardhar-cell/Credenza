@@ -61,7 +61,7 @@ Máy của người duy trì: Intel UHD và NVIDIA Quadro T2000, driver 595.112.
 | Cài `akmod-nvidia` 620.85.02 trong bản sao của image, trong máy ảo | Module dựng được đủ năm cái, nhưng phải gọi `akmods` riêng: gói tự gọi thì bị ngắt khi `dnf5` xong. Tải 577 MB, chiếm 2 GB |
 | Gói của AMD lệch bản với Mesa của Fedora | Gặp thật ngày 2026-12-30, vài phút trước khi Fedora theo kịp. Nếu không có `--no-best` thì mọi bản cập nhật của máy bị chặn |
 
-**Chưa thử:** `hub-compositor --direct` trên bất kỳ card thật nào, mọi card AMD, và image hiện tại trên máy NVIDIA. `docs/IMAGE.md` nói máy đó vẫn có hình do CPU vẽ, nhưng image có module `nouveau` mà không có firmware cho nó.
+**Chưa thử:** `hub-compositor --direct` trên bất kỳ card thật nào, mọi card AMD, và image hiện tại trên máy NVIDIA. `wiki/Bootable-Image.md` nói máy đó vẫn có hình do CPU vẽ, nhưng image có module `nouveau` mà không có firmware cho nó.
 
 ## 4. Rủi ro
 
